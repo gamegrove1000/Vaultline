@@ -2,14 +2,741 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Vaultline</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Vaultline — Archive</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="stylesheet" href="/src/styles/base.css" />
+    <style>
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 30;
+        display: flex;
+        align-items: center;
+        gap: var(--sp-3);
+        padding: var(--sp-2) var(--sp-3);
+        background: transparent;
+        border-bottom: 1px solid transparent;
+        transition: background-color var(--dur-panel) var(--ease-vault),
+          border-color var(--dur-panel) var(--ease-vault);
+      }
+      .topbar.scrolled {
+        background: rgba(0, 0, 0, 0.74);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border-bottom-color: var(--border-hairline);
+      }
+      .topbar-brand {
+        font-family: var(--font-display);
+        font-weight: 300;
+        font-size: 1.5rem;
+        letter-spacing: 0.2em;
+        color: var(--text-primary);
+        text-decoration: none;
+        white-space: nowrap;
+      }
+      .topbar-search {
+        flex: 1;
+        max-width: 320px;
+        background: transparent;
+        border: none;
+        border-bottom: 1px solid var(--border-hairline);
+        color: var(--text-primary);
+        font-family: var(--font-mono);
+        font-size: 0.75rem;
+        letter-spacing: 0.08em;
+        padding: 6px 0;
+        outline: none;
+        transition: border-color var(--dur-fast) var(--ease-vault);
+      }
+      .topbar-search:focus {
+        border-bottom-color: var(--brass);
+      }
+      .topbar-search::placeholder {
+        color: var(--text-faint);
+      }
+      .topbar-icons {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: var(--sp-2);
+      }
+      .icon-btn {
+        background: none;
+        border: none;
+        padding: 6px;
+        color: var(--text-muted);
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        text-decoration: none;
+        transition: color var(--dur-fast) var(--ease-vault);
+      }
+      .icon-btn:hover, .icon-btn.active {
+        color: var(--brass);
+      }
+
+      .main-shell {
+        position: relative;
+        z-index: 1;
+        padding: var(--sp-3) 0 var(--sp-12);
+      }
+      .panel-drawer {
+        max-width: 960px;
+        margin: 0 auto var(--sp-4);
+        padding: var(--sp-3);
+      }
+      .line-field {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .line-input {
+        width: 100%;
+        padding: 8px 0;
+        background: transparent;
+        border: none;
+        border-bottom: 1px solid var(--border-hairline);
+        color: var(--text-primary);
+        font-family: var(--font-body);
+        font-size: 0.9375rem;
+        outline: none;
+      }
+      .line-input:focus {
+        border-bottom-color: var(--brass);
+      }
+      .controls-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+        gap: var(--sp-3);
+        align-items: end;
+      }
+
+      /* Progress bar & queue */
+      .brass-progress {
+        width: 100%;
+        height: 2px;
+        background: var(--bg-elevated);
+        margin: var(--sp-2) 0;
+        overflow: hidden;
+      }
+      .brass-progress-fill {
+        height: 100%;
+        width: 0%;
+        background: var(--brass);
+        transition: width var(--dur-fast) var(--ease-vault);
+      }
+      .queue-list {
+        max-height: 180px;
+        overflow-y: auto;
+        border-top: 1px solid var(--border-hairline);
+        margin-top: var(--sp-2);
+      }
+      .queue-row {
+        display: flex;
+        justify-content: space-between;
+        padding: 6px 0;
+        border-bottom: 1px solid rgba(110, 93, 58, 0.16);
+        font-family: var(--font-mono);
+        font-size: 0.7rem;
+      }
+
+      /* Edge-to-edge Justified Mosaic */
+      .mosaic-viewport {
+        height: calc(100vh - 140px);
+        min-height: 460px;
+        overflow-y: auto;
+        position: relative;
+        padding: 0 2px;
+      }
+      .mosaic-spacer {
+        position: relative;
+        width: 100%;
+      }
+      .m-header {
+        position: absolute;
+        left: var(--sp-3);
+        right: var(--sp-3);
+        height: 56px;
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        border-bottom: 1px solid var(--border-hairline);
+        padding-top: 14px;
+      }
+      .m-header-title {
+        font-family: var(--font-display);
+        font-weight: 300;
+        font-size: 1.75rem;
+        letter-spacing: 0.04em;
+        color: var(--text-primary);
+      }
+      .m-row {
+        position: absolute;
+        left: 0;
+        right: 0;
+        display: flex;
+        gap: 2px;
+      }
+      .m-tile {
+        position: relative;
+        overflow: hidden;
+        background: var(--bg-elevated);
+        cursor: pointer;
+        user-select: none;
+      }
+      .m-tile.selected {
+        outline: 1px solid var(--brass);
+        outline-offset: -1px;
+      }
+      .m-tile img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+        opacity: 0;
+        transition: opacity var(--dur-panel) var(--ease-vault),
+          filter var(--dur-fast) var(--ease-vault);
+      }
+      .m-tile img.loaded {
+        opacity: 1;
+      }
+      @media (hover: hover) {
+        .m-tile:hover img.loaded {
+          filter: brightness(1.08);
+        }
+        .m-tile:hover .m-hover-cap {
+          opacity: 1;
+        }
+      }
+      .m-hover-cap {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        padding: 18px 8px 6px;
+        background: linear-gradient(transparent, rgba(7, 7, 6, 0.85));
+        font-family: var(--font-mono);
+        font-size: 0.625rem;
+        letter-spacing: 0.1em;
+        color: var(--text-primary);
+        opacity: 0;
+        transition: opacity var(--dur-fast) var(--ease-vault);
+        pointer-events: none;
+      }
+      .m-status-dot {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        z-index: 2;
+      }
+      .m-dot-safe { background: var(--brass); }
+      .m-dot-risk { background: var(--danger); }
+      .m-dot-uploading {
+        background: transparent;
+        border: 1px solid var(--text-primary);
+      }
+      .m-select-tick {
+        position: absolute;
+        top: 8px;
+        left: 8px;
+        min-width: 20px;
+        height: 20px;
+        padding: 0 5px;
+        border-radius: var(--radius-sharp);
+        border: 1px solid rgba(236, 232, 223, 0.5);
+        background: rgba(7, 7, 6, 0.65);
+        color: var(--text-primary);
+        font-family: var(--font-mono);
+        font-size: 0.625rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 3;
+        opacity: 0;
+        transition: opacity var(--dur-fast) var(--ease-vault);
+      }
+      .selection-active .m-select-tick,
+      .m-tile:hover .m-select-tick,
+      .m-tile.selected .m-select-tick {
+        opacity: 1;
+      }
+      .m-tile.selected .m-select-tick {
+        border-color: var(--brass);
+        color: var(--brass);
+        background: var(--bg-void);
+      }
+      .m-video-badge {
+        position: absolute;
+        bottom: 8px;
+        right: 8px;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 6px;
+        background: rgba(7, 7, 6, 0.78);
+        font-family: var(--font-mono);
+        font-size: 0.625rem;
+        color: var(--text-primary);
+        z-index: 2;
+      }
+
+      /* Slim Bottom Selection Bar */
+      .selection-bar {
+        position: fixed;
+        left: 50%;
+        bottom: var(--sp-3);
+        transform: translateX(-50%) translateY(120%);
+        z-index: 35;
+        display: flex;
+        align-items: center;
+        gap: var(--sp-2);
+        padding: 10px 18px;
+        background: rgba(14, 14, 12, 0.76);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border: 1px solid var(--border-active);
+        border-radius: var(--radius-sharp);
+        box-shadow: var(--shadow-float);
+        transition: transform var(--dur-panel) var(--ease-vault);
+      }
+      .selection-bar.visible {
+        transform: translateX(-50%) translateY(0);
+      }
+
+      /* Full-Screen Pure Black Photo Viewer */
+      .viewer {
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        background: #000000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        touch-action: none;
+      }
+      .viewer-stage {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .viewer-media {
+        max-width: 100vw;
+        max-height: 100vh;
+        object-fit: contain;
+        transition: opacity var(--dur-panel) var(--ease-vault),
+          transform 260ms var(--ease-vault);
+        will-change: transform, opacity;
+      }
+      .viewer-chrome {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        z-index: 62;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: var(--sp-2) var(--sp-3);
+        background: linear-gradient(rgba(0, 0, 0, 0.8), transparent);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity var(--dur-fast) var(--ease-vault);
+      }
+      .viewer.chrome-visible .viewer-chrome {
+        opacity: 1;
+        pointer-events: auto;
+      }
+      .viewer-progress {
+        position: fixed;
+        left: 0;
+        bottom: 0;
+        height: 2px;
+        width: 0%;
+        background: var(--brass);
+        z-index: 63;
+        transition: width var(--dur-fast) var(--ease-vault), opacity var(--dur-fast) var(--ease-vault);
+      }
+      .viewer-info-panel {
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: min(340px, 90vw);
+        z-index: 64;
+        background: var(--bg-surface);
+        border-left: 1px solid var(--border-hairline);
+        padding: var(--sp-4) var(--sp-3);
+        transform: translateX(100%);
+        transition: transform var(--dur-panel) var(--ease-vault);
+        overflow-y: auto;
+      }
+      .viewer-info-panel.open {
+        transform: translateX(0);
+      }
+      .info-row {
+        padding: 10px 0;
+        border-bottom: 1px solid rgba(110, 93, 58, 0.2);
+      }
+
+      .modal-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 70;
+        background: var(--bg-void);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: var(--sp-4);
+      }
+      .ceremony-col {
+        width: 100%;
+        max-width: 480px;
+      }
+      .check-row {
+        display: flex;
+        align-items: center;
+        gap: var(--sp-2);
+        padding: 12px 0;
+        border-bottom: 1px solid var(--border-hairline);
+        font-family: var(--font-mono);
+        font-size: 0.75rem;
+        color: var(--text-muted);
+      }
+      .check-row.done {
+        color: var(--text-primary);
+      }
+      .check-tick {
+        width: 18px;
+        height: 18px;
+        stroke: var(--brass);
+        stroke-width: 1.25;
+        fill: none;
+        stroke-dasharray: 28;
+        stroke-dashoffset: 28;
+        transition: stroke-dashoffset 450ms var(--ease-vault);
+      }
+      .check-row.done .check-tick {
+        stroke-dashoffset: 0;
+      }
+      .ceremony-progress {
+        position: fixed;
+        left: 0;
+        bottom: 0;
+        height: 2px;
+        width: 0%;
+        background: var(--brass);
+        transition: width 300ms var(--ease-vault);
+      }
+      @media (max-width: 768px) {
+        .topbar {
+          flex-wrap: wrap;
+          gap: 10px;
+          padding: 10px 14px;
+        }
+        .topbar-brand {
+          font-size: 1.25rem;
+          letter-spacing: 0.16em;
+        }
+        .topbar-search {
+          order: 3;
+          flex: 1 1 100%;
+          max-width: 100%;
+        }
+        .topbar-icons a[href="/devices.html"],
+        .topbar-icons a[href="/account.html"] {
+          display: none;
+        }
+        .selection-bar {
+          width: calc(100vw - 24px);
+          max-width: 520px;
+          flex-wrap: wrap;
+          justify-content: center;
+          bottom: calc(70px + env(safe-area-inset-bottom));
+        }
+        .mosaic-viewport {
+          height: calc(100dvh - 190px);
+          overflow-x: hidden;
+        }
+        .main-shell { padding-bottom: 96px; }
+      }
+      .hidden { display: none !important; }
+    </style>
   </head>
   <body>
-    <main>
-      <h1>Vaultline</h1>
-      <p id="status">Loading...</p>
+    <div class="v-test-banner">Test build. Do not store real photos yet.</div>
+    <!-- Slim Sticky Top Bar -->
+    <header id="topbar" class="topbar">
+      <a href="/index.html" class="topbar-brand" style="display:inline-flex; align-items:center; gap:10px;">
+        <img src="/logo.svg" alt="" width="22" height="22" />
+        VAULTLINE
+      </a>
+      <input id="search-input" class="topbar-search" type="text" placeholder="Search archive..." />
+      <div class="topbar-icons">
+        <span id="direct-transfer-pill" class="v-tag v-tag--brass hidden">
+          <span class="v-status-dot" style="background: var(--brass);"></span>
+          Direct
+        </span>
+        <button id="toggle-upload-btn" class="icon-btn" type="button" title="Add Originals">
+          <svg class="v-icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        </button>
+        <button id="toggle-filters-btn" class="icon-btn" type="button" title="Albums &amp; Filters">
+          <svg class="v-icon" viewBox="0 0 24 24"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+        </button>
+        <button id="lock-gallery-btn" class="icon-btn hidden" type="button" title="Lock Vault">
+          <svg class="v-icon" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        </button>
+        <a href="/cleanup.html" class="icon-btn" title="Cleanup &amp; Trash">
+          <svg class="v-icon" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+        </a>
+        <a href="/devices.html" class="icon-btn" title="Devices">
+          <svg class="v-icon" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+        </a>
+        <a href="/account.html" class="icon-btn" title="Account">
+          <svg class="v-icon" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        </a>
+      </div>
+    </header>
+
+    <main class="main-shell">
+      <!-- Unlock Bar (shown when gallery is locked) -->
+      <section id="unlock-panel" class="v-card v-border-draw panel-drawer">
+        <div class="v-mono-label" style="color: var(--brass);">ARCHIVE LOCKED</div>
+        <p class="v-display-md" style="margin: var(--sp-1) 0 var(--sp-3);">Enter your master passphrase to decrypt the index.</p>
+        <div class="controls-grid">
+          <div class="line-field">
+            <label class="v-mono-label" for="gallery-password-input">Master Passphrase</label>
+            <input id="gallery-password-input" class="line-input" type="password" placeholder="Enter passphrase" />
+          </div>
+          <div>
+            <button id="unlock-gallery-btn" class="v-btn v-btn--primary" type="button">Unlock</button>
+          </div>
+        </div>
+        <p id="gallery-status" class="v-mono-data" style="margin-top: var(--sp-2); color: var(--text-muted);"></p>
+      </section>
+
+      <!-- Upload Queue Drawer -->
+      <section id="upload-panel" class="v-card panel-drawer hidden">
+        <div class="v-mono-label" style="margin-bottom: var(--sp-2);">ENCRYPT &amp; QUEUE ORIGINALS</div>
+        <div class="controls-grid">
+          <div class="line-field">
+            <label class="v-mono-label" for="image-input">Select Photos or Videos</label>
+            <input id="image-input" class="line-input" type="file" accept="image/*,video/*" multiple />
+          </div>
+          <div class="line-field">
+            <label class="v-mono-label" for="password-input">Passphrase</label>
+            <input id="password-input" class="line-input" type="password" placeholder="Enter passphrase" />
+          </div>
+          <div style="display:flex; gap: var(--sp-1); flex-wrap:wrap;">
+            <button id="encrypt-btn" class="v-btn v-btn--primary" type="button">Encrypt &amp; Queue</button>
+            <button id="resume-btn" class="v-btn hidden" type="button">Resume</button>
+            <button id="clear-btn" class="v-btn hidden" type="button">Clear</button>
+          </div>
+        </div>
+        <p id="status" class="v-mono-data" style="margin-top: var(--sp-2); color: var(--text-muted);"></p>
+        <div id="queue-progress-box" class="hidden">
+          <div class="brass-progress"><div id="overall-progress" class="brass-progress-fill"></div></div>
+          <div id="progress-summary" class="v-mono-label"></div>
+          <div id="queue-list" class="queue-list"></div>
+        </div>
+      </section>
+
+      <!-- Filters, Albums & Cache Drawer -->
+      <section id="filters-panel" class="v-card panel-drawer hidden">
+        <div class="controls-grid">
+          <div class="line-field">
+            <label class="v-mono-label" for="date-from-input">From Date</label>
+            <input id="date-from-input" class="line-input" type="date" />
+          </div>
+          <div class="line-field">
+            <label class="v-mono-label" for="date-to-input">To Date</label>
+            <input id="date-to-input" class="line-input" type="date" />
+          </div>
+          <div class="line-field">
+            <label class="v-mono-label" for="album-filter">Album</label>
+            <select id="album-filter" class="line-input" style="background: var(--bg-surface);">
+              <option value="">All Albums</option>
+            </select>
+          </div>
+          <div style="display:flex; align-items:center; gap: 8px;">
+            <input id="fav-filter" type="checkbox" />
+            <label class="v-mono-label" for="fav-filter">Favourites Only</label>
+          </div>
+          <div style="display:flex; align-items:center; gap: 8px;">
+            <input id="smart-search-toggle" type="checkbox" />
+            <label class="v-mono-label" for="smart-search-toggle">On-Device Smart Search</label>
+          </div>
+        </div>
+        <div id="smart-search-progress" class="v-mono-label" style="margin-top: var(--sp-1);"></div>
+
+        <div class="controls-grid" style="margin-top: var(--sp-3);">
+          <div class="line-field">
+            <label class="v-mono-label" for="new-album-input">New Encrypted Album</label>
+            <input id="new-album-input" class="line-input" type="text" placeholder="Album title" />
+          </div>
+          <div>
+            <button id="create-album-btn" class="v-btn" type="button">Create Album</button>
+          </div>
+          <div style="display:flex; align-items:center; gap: var(--sp-2); flex-wrap:wrap;">
+            <span id="cache-status" class="v-mono-label">CACHE: 0.00 MB / 500 MB</span>
+            <button id="clear-cache-btn" class="v-btn" type="button">Clear Cache</button>
+            <button id="test-restore-btn" class="v-btn" type="button">Test Restore</button>
+            <button id="free-space-btn" class="v-btn v-btn--danger" type="button">Free Space</button>
+          </div>
+        </div>
+        <div id="timeline-summary" class="v-mono-label" style="margin-top: var(--sp-2);"></div>
+      </section>
+
+      <!-- Edge-to-Edge Virtual Scrolling Mosaic -->
+      <section id="gallery-controls" class="hidden">
+        <div id="empty-gallery-state" class="v-empty-state hidden">
+          <svg width="56" height="56" viewBox="0 0 64 64" fill="none" stroke="#C9A96A" stroke-width="1.25">
+            <rect x="8" y="12" width="48" height="40" rx="2" stroke-opacity="0.55" />
+            <circle cx="24" cy="26" r="4" />
+            <path d="M12 46 L26 32 L36 41 L44 34 L52 46" />
+          </svg>
+          <p class="v-display-md">Your archive is empty.</p>
+          <p style="color: var(--text-muted); margin: 0;">Select photographs or videos to encrypt locally before storage.</p>
+          <button id="empty-add-btn" class="v-btn v-btn--primary" type="button">Add Originals</button>
+        </div>
+        <div id="virtual-viewport" class="mosaic-viewport">
+          <div id="virtual-spacer" class="mosaic-spacer"></div>
+        </div>
+      </section>
     </main>
+
+    <!-- Slim Bottom Selection Bar -->
+    <div id="selection-bar" class="selection-bar">
+      <span id="selection-status" class="v-mono-label" style="color: var(--brass);">0 SELECTED</span>
+      <button id="restore-selected-btn" class="v-btn v-btn--primary" type="button">Restore</button>
+      <button id="share-selected-btn" class="v-btn" type="button">Share</button>
+      <button id="download-selected-btn" class="v-btn" type="button">Download</button>
+      <select id="assign-album-select" class="v-btn" style="padding:10px;">
+        <option value="">Album</option>
+      </select>
+      <button id="delete-selected-btn" class="v-btn v-btn--danger" type="button">Delete</button>
+      <button id="cancel-selection-btn" class="v-btn" type="button">Cancel</button>
+    </div>
+
+    <!-- Pure Black Full-Screen Photo Viewer -->
+    <div id="photo-viewer" class="viewer hidden">
+      <div class="viewer-chrome">
+        <div>
+          <div id="viewer-date" class="v-display-md" style="font-size: 1.35rem;"></div>
+          <div id="viewer-sub" class="v-mono-label"></div>
+        </div>
+        <div style="display:flex; gap: var(--sp-2); align-items:center;">
+          <button id="viewer-download-btn" class="icon-btn" type="button" title="Download">
+            <svg class="v-icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          </button>
+          <button id="viewer-fav-btn" class="icon-btn" type="button" title="Favourite">
+            <svg class="v-icon" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          </button>
+          <button id="viewer-album-btn" class="icon-btn" type="button" title="Album">
+            <svg class="v-icon" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          </button>
+          <button id="viewer-info-btn" class="icon-btn" type="button" title="Info">
+            <svg class="v-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          </button>
+          <button id="viewer-close-btn" class="icon-btn" type="button" title="Close">
+            <svg class="v-icon" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div id="viewer-stage" class="viewer-stage">
+        <img id="viewer-img" class="viewer-media" alt="Vault item" />
+        <video id="viewer-video" class="viewer-media hidden" controls playsinline></video>
+      </div>
+
+      <div id="viewer-progress" class="viewer-progress"></div>
+
+      <!-- Slide-In Right Info Panel -->
+      <aside id="viewer-info-panel" class="viewer-info-panel">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: var(--sp-3);">
+          <span class="v-mono-label" style="color: var(--brass);">ARCHIVE METADATA</span>
+          <button id="viewer-info-close" class="icon-btn" type="button">
+            <svg class="v-icon" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        <div id="viewer-info-body"></div>
+      </aside>
+    </div>
+
+    <!-- Ceremonial Full-Screen Free Up Space Sequence -->
+    <div id="free-space-modal" class="modal-backdrop hidden">
+      <div class="ceremony-col">
+        <div class="v-mono-label" style="color: var(--brass);">FREE UP SPACE // VERIFICATION</div>
+        <div id="free-space-hero" class="v-display-xl" style="margin: var(--sp-2) 0;">0.00 MB</div>
+        <p id="free-space-summary" class="v-mono-label" style="margin-bottom: var(--sp-3);"></p>
+
+        <div style="margin-bottom: var(--sp-3);">
+          <div id="chk-hash" class="check-row">
+            <svg class="check-tick" viewBox="0 0 24 24"><polyline points="4 12 9 17 20 6"/></svg>
+            <span>SHA-256 hash verified</span>
+          </div>
+          <div id="chk-host" class="check-row">
+            <svg class="check-tick" viewBox="0 0 24 24"><polyline points="4 12 9 17 20 6"/></svg>
+            <span>Second copy confirmed on Host</span>
+          </div>
+          <div id="chk-restore" class="check-row">
+            <svg class="check-tick" viewBox="0 0 24 24"><polyline points="4 12 9 17 20 6"/></svg>
+            <span>Restore path tested</span>
+          </div>
+        </div>
+
+        <div id="free-space-list" class="queue-list" style="margin-bottom: var(--sp-2);"></div>
+        <p id="free-space-status" class="v-mono-label" style="margin-bottom: var(--sp-2);"></p>
+        <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: var(--sp-3);">
+          This can be undone: your photos remain in your vault.
+        </p>
+
+        <div style="display:flex; gap: var(--sp-2); flex-wrap:wrap;">
+          <button id="confirm-free-space-btn" class="v-btn v-btn--danger hidden" type="button">Remove from this phone</button>
+          <button id="cancel-free-space-btn" class="v-btn" type="button">Cancel</button>
+        </div>
+      </div>
+      <div id="free-space-progress" class="ceremony-progress"></div>
+    </div>
+
+    <!-- Ceremonial Full-Screen Restore Sequence -->
+    <div id="restore-modal" class="modal-backdrop hidden">
+      <div class="ceremony-col">
+        <div class="v-mono-label" style="color: var(--brass);">RESTORE ORIGINALS</div>
+        <div id="restore-counter" class="v-display-xl" style="margin: var(--sp-2) 0;">0 / 0</div>
+        <p id="restore-status" style="color: var(--text-muted); margin-bottom: var(--sp-3);">
+          Decrypting originals and restoring capture dates.
+        </p>
+        <button id="close-restore-btn" class="v-btn hidden" type="button">Return to Archive</button>
+      </div>
+      <div id="restore-progress" class="ceremony-progress"></div>
+    </div>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="v-bottom-nav">
+      <a href="/index.html" class="active">
+        <svg class="v-icon" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+        Archive
+      </a>
+      <a href="/devices.html">
+        <svg class="v-icon" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+        Command
+      </a>
+      <a href="/account.html">
+        <svg class="v-icon" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        Access
+      </a>
+    </nav>
+
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

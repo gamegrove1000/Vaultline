@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vaultline — Cleanup &amp; Trash</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="stylesheet" href="/src/styles/base.css" />
+    <style>
+      .cln-shell {
+        position: relative;
+        z-index: 1;
+        max-width: 960px;
+        margin: 0 auto;
+        padding: var(--sp-4) var(--sp-3) var(--sp-12);
+      }
+      .cln-topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border-bottom: 1px solid var(--border-hairline);
+        padding-bottom: var(--sp-2);
+        margin-bottom: var(--sp-4);
+      }
+      .cln-brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        text-decoration: none;
+        color: var(--text-primary);
+        font-family: var(--font-display);
+        font-weight: 300;
+        font-size: 1.4rem;
+        letter-spacing: 0.2em;
+      }
+      .dup-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 8px 0;
+        border-bottom: 1px solid rgba(110, 93, 58, 0.2);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="v-test-banner">Test build. Do not store real photos yet.</div>
+    <main class="cln-shell">
+      <header class="cln-topbar">
+        <a href="/index.html" class="cln-brand">
+          <img src="/logo.svg" alt="" width="24" height="24" />
+          VAULTLINE
+        </a>
+        <div style="display:flex; gap:var(--sp-3);">
+          <a href="/index.html" class="v-mono-label" style="text-decoration:none;">Archive</a>
+          <a href="/devices.html" class="v-mono-label" style="text-decoration:none;">Command Room</a>
+        </div>
+      </header>
+
+      <div class="v-mono-label" style="color: var(--brass);">DUPLICATE &amp; TRASH MANAGEMENT</div>
+      <h1 class="v-display-xl" style="margin: 6px 0 var(--sp-4);">Cleanup</h1>
+
+      <section class="v-card" style="margin-bottom: var(--sp-4);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: var(--sp-2);">
+          <span class="v-mono-label">EXACT &amp; NEAR DUPLICATES</span>
+          <button id="trash-all-dups-btn" class="v-btn v-btn--primary" type="button">Move Suggested to Trash</button>
+        </div>
+        <div id="dups-list" class="v-mono-data" style="color: var(--text-muted);">No duplicates detected.</div>
+      </section>
+
+      <section class="v-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: var(--sp-2);">
+          <span class="v-mono-label">TRASH</span>
+          <button id="empty-trash-btn" class="v-btn v-btn--danger" type="button">Empty Trash</button>
+        </div>
+        <div id="trash-list" class="v-mono-data" style="color: var(--text-muted);">Trash is empty.</div>
+      </section>
+    </main>
+    <script type="module" src="/src/cleanupPage.js"></script>
+  </body>
+</html>

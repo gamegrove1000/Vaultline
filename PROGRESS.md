@@ -4,13 +4,110 @@
 - Created a minimal plain HTML + JavaScript + Vite project (`package.json`, `index.html`, `src/main.js`).
 - Added `.gitignore` so `.env` and `node_modules/` are never uploaded to GitHub.
 - Added `.env` and `.env.example` with placeholders for Supabase and Cloudflare R2 keys.
-- Initialized local Git repository.
+- Initialized local Git repository, connected it to `https://github.com/gamegrove1000/Vaultline.git`, and pushed the first commit to `main`.
+- Installed `libsodium-wrappers-sumo` and `@scure/bip39`, and built browser-only encryption/decryption + 12-word recovery phrase & master-key wrapping helpers (`src/crypto.js`).
+- Built a multi-image encrypted gallery (`index.html`, `src/main.js`) where you can pick one or more photos, add more anytime, view them, and download them.
+- Added browser-side photo metadata extraction (`src/metadata.js` using `exifr`) for date taken, GPS location, camera, width, height, and orientation.
+- Encrypted metadata inside its own encrypted metadata blob (`encryptMetadata` / `decryptMetadata` in `src/crypto.js`), never in plain text.
+- Restored the original `dateTaken` into downloaded JPEG EXIF headers (`restoreDateTakenInFile` via `piexifjs`) and preserved the original filename on download.
+- Built Account & Recovery page (`account.html`, `src/account.js`) with Create Account, Log In, **Test my recovery phrase** (verifies 12 words without changing anything), **Recover account** (12 words + new password), and **Change password** (logged-in users). Only the Argon2id + XChaCha20-Poly1305 wrapped master key and encrypted key check are stored—never the plain password or plain master key.
+- Added `vite.config.js` for multi-page builds (`index.html` and `account.html`).
+- Rebuilt uploading as a persistent queue (`src/uploadQueue.js`, `src/queueStorage.js`, `index.html`, `src/main.js`) with:
+  - Progress bar and per-file status list
+  - 3-concurrent-file limit (never loading all files into memory at once)
+  - Automatic retries up to 3 times on failure
+  - IndexedDB persistence so unfinished uploads resume after a page refresh
+  - Duplicate skipping by comparing the SHA-256 hash of the original file
+- Added **Timeline, Albums, Favourites, Search, and Virtual Scrolling** (`src/galleryLogic.js`, `index.html`, `src/main.js`, `src/queueStorage.js`):
+  - Timeline grouped by Month and Year (newest first) using `dateTaken`
+  - Encrypted albums (album names and memberships stored encrypted via `encryptMetadata` in IndexedDB)
+  - Favourites (`★`/`☆` toggle and Favourites-only filter)
+  - Browser-side search by filename and date range (`From` / `To`) after decrypting the metadata index (using cached salt-to-key derivation in `src/crypto.js` for speed)
+  - Virtual scrolling (`getVisibleRowRange` renders only visible rows so 5,000+ photos stay fast)
+- Upgraded original-file encryption to versioned **`VLT2`** (`src/crypto.js`) using libsodium's `secretstream` (`crypto_secretstream_xchacha20poly1305`) in **4 MB chunks**, while keeping full backward compatibility with **`VLT1`** legacy uploads.
+- Updated `hashFileSha256` (`src/uploadQueue.js`) to hash in 4 MB slices so 2 GB+ files never load all into memory.
+- Added R2 multipart upload client (`src/r2Upload.js`) buffering >=5 MB parts and Cloudflare Worker (`worker/r2-worker.js`, `worker/wrangler.toml`).
+- Added **Video Previews & Playback** (`src/videoPreview.js`, `src/main.js`, `index.html`):
+  - Captures a JPEG thumbnail frame + video duration in the browser
+  - Creates a **480p MP4 proxy** with `ffmpeg.wasm` for videos under **300 MB**
+  - Encrypts and uploads both thumbnail and 480p proxy alongside the original
+  - Shows a **▶ play icon and duration** on video cards; tapping plays the decrypted 480p proxy inline, and **Fetch Original** downloads/decrypts the original video
+- Added **Instant Photo Viewer & Encrypted Thumbnail Cache** (`src/thumbCache.js`, `src/metadata.js`, `src/crypto.js`, `src/queueStorage.js`, `src/main.js`, `index.html`):
+  - Generates a 480px JPEG preview thumbnail for photos on upload too
+  - Tapping/viewing a photo opens the lightbox **immediately** with the preview, then decrypts and swaps in the full-quality original in the background
+  - Caches decrypted thumbnails in IndexedDB **encrypted with `XChaCha20-Poly1305` using the session/master key** (`EncryptedThumbCache`) so the gallery loads instantly on the next visit
+  - Enforces a **500 MB** LRU cache size limit and adds a **Clear Cache** button with live MB usage display
+- Added **Devices & Encrypted Pairing** (`devices.html`, `src/devices.js`, `src/deviceCrypto.js`):
+  - Each device (`web`, `phone`, `host`) generates its own libsodium `crypto_box_keypair()` locally
+  - **Devices screen** lists paired devices with name, type, last seen, active/revoked status, and a **Revoke** button
+  - **Pairing flow** shows a scannable **QR code** (`qrcode`) and a 6-character **short code**, lets a new device request pairing with its public key, and transfers the master key encrypted via `crypto_box_seal` (never in plain form)
+- Created the **Electron Host desktop app** in `host-app/` (`package.json`, `main.js`, `preload.js`, `index.html`, `renderer.js`, `tray-icon.png`) with login/pairing screen, storage folder picker, vault items list, and system-tray background mode when closed.
+- Added **Host Auto-Sync Engine** (`host-app/syncEngine.js`) that downloads missing originals, verifies SHA-256 against the vault record, saves them under `<storageFolder>/YYYY/MM/`, re-verifies on disk, retries & logs on mismatch, and sends a libsodium-signed `"confirmed"` message.
+- Added **Item Statuses & Verified R2 Deletion** (`src/itemStatus.js`, `worker/confirmHandler.js`, `worker/r2-worker.js`, `src/main.js`):
+  - Status icons on every gallery card: `⬆️ uploading`, `☁️ vault only`, `☁️💻 vault and host`, `💻 host only`
+  - Cloudflare Worker deletes the large original from R2 (keeping the small encrypted preview) **only** if the confirmation is signed by an active paired device and the SHA-256 hash matches.
+- Added **Device Heartbeat & Host-Only Fetch Requests** (`src/deviceCrypto.js`, `src/fetchRequests.js`, `src/devices.js`, `src/main.js`, `worker/r2-worker.js`):
+  - Paired devices send a 20s heartbeat and show **Online** / **Offline** (60s timeout) on the Devices screen
+  - Opening/fetching a `"host only"` original creates a queued fetch request; if the Host is offline, shows `"Stored on [device name], currently offline"` and keeps the request queued until the Host comes back online
+  - When online, the Host uploads a temporary encrypted copy to R2 with a **24-hour expiry** (`/host/temp-upload` and `/host/temp-object` in `worker/r2-worker.js`)
+- Wrapped the web app as an Android app using **Capacitor** (`capacitor.config.json`, `android/` project, and `"android:sync"` script in `package.json`), keeping all 30 tests and web features working.
+- Added **Restore & Free Up Space** (`src/restoreAndFreeSpace.js`, `index.html`, `src/main.js`):
+  - **Restore Selected to Gallery:** select photos via checkboxes and save them back with original `dateTaken` (EXIF) and album names restored
+  - **Free Up Space:** shows only photos on the phone confirmed on the Host (`"vault and host"` or `"host only"`), displays a clear **Warning Screen** listing every file and MB to be removed, re-verifies each SHA-256 hash on the Host, and requires confirmation before removing any phone copy
+- Added automated tests (`tests/fetchRequests.test.js`, `tests/restoreAndFreeSpace.test.js`), synced to `android/`, and verified all **33 tests pass** (`npm.cmd test`).
+
+- Completed **Security Audit & Hardening**:
+  - Added Bearer token auth, CORS origin restriction, and R2 key path-traversal validation to `worker/r2-worker.js`
+  - Added 5-minute pairing code expiry, one-time sealed key wipe, and XSS-safe DOM rendering (`textContent`) in `src/deviceCrypto.js` and `src/devices.js`
+  - Added **Lock Vault** (`memzero`s all keys & clears decrypted index) and immediate password input clearing in `index.html` / `src/main.js`
+  - Created `supabase/schema.sql` with strict Row-Level Security (`auth.uid() = user_id`)
+  - Added `tests/securityAudit.test.js` and verified all **35 tests pass** (`npm.cmd test`)
+- Created the **Vaultline Design System, Motion System & Night Sky** (`DESIGN.md`, `src/styles/tokens.css`, `src/styles/base.css`, `src/styles/motion.css`, `src/motion.js`, `src/nightSky.js`, `src/uiFeedback.js`, `design.html`).
+- Redesigned all screens to match `DESIGN.md`:
+  - **Access (`account.html`, `src/account.js`):** centred column on Night Sky, underline inputs, calm copy, 3×4 staggered recovery phrase with 3-word confirmation + Copy/Print, and `<1.5s` skippable brass-ring vault-opening moment.
+  - **Gallery & Viewer (`index.html`, `src/main.js`, `src/galleryLogic.js`):** slim sticky topbar, edge-to-edge justified 2px mosaic with virtual scrolling, corner status dots, tap-and-hold selection + bottom action bar, brass line-art empty state, ceremonial full-screen **Free Up Space** (count-up + sequential brass-tick checks) & **Restore** sequences, and pure-black full-screen viewer with auto-hiding chrome, swipe/arrow navigation, pinch/double-tap zoom, bottom brass progress line, and slide-in metadata/device info panel.
+  - **Command Room (`devices.html`, `src/devices.js`):** 4 light-serif count-up KPIs, device panels with breathing status dots and brass storage bars, animated Phone→Vault→Host SVG data path, At-Risk list, and live mono activity feed.
+  - **Brand & Mobile Polish:** `public/logo.svg`, `public/manifest.webmanifest`, PWA & Android launcher/splash icons, safe areas (`env(safe-area-inset-*)`), and mobile bottom navigation bar.
+
+- **Phase 1 (Stop Lost Photos) Complete:**
+  - Enforced live uncached SHA-256 re-verification in batches of 50 before each Free Up Space batch, failing safe (deleting nothing) if offline, missing hash, or verification error (`src/restoreAndFreeSpace.js`)
+  - Moved deleted phone copies to Trash (`trashed: true`) instead of permanent deletion, and added confirmation guard on `emptyTrash` (`src/cleanupPage.js`)
+  - Enforced strict 2+ verified copies (`isPhotoSafe`) and added **Test restore** (`testRestoreRandomFive`) comparing 5 random photos byte-for-byte
+  - Added `"Test build. Do not store real photos yet."` banner across all app pages
+  - Added Phase 1 simulation tests (`tests/phase1Safety.test.js`: corrupted file, Host offline mid-sync, half-uploaded file, deleted Host file) — all **54 tests pass** (`npm.cmd test`)
 
 ## What Works
-- Local Vite dev server runs and displays the Vaultline starter page.
-- `.env` is ignored by Git (`git status` does not track it).
+- Local Vite dev server runs and builds `index.html`, `account.html`, and `devices.html` cleanly.
+- Built the Android debug APK (`android/app/build/outputs/apk/debug/app-debug.apk`), installed it onto your connected Android phone via ADB, and launched `com.vaultline.app`.
+- Capacitor Android project (`android/`) is synced with the latest `dist/`.
+- `.env` is ignored by Git and was not uploaded to GitHub.
+- Browser-side Argon2id + `VLT2` 4 MB chunked `secretstream` encryption/decryption (plus `VLT1` backward compatibility), EXIF date-taken extraction and restoration on download, 12-word recovery phrase master key generation/restoration, master key wrapping/unwrapping, recovery verification, and password change.
+- Concurrent 3-at-a-time upload queue with progress bar, per-file status, 3 automatic retries, streaming SHA-256 duplicate skipping, and IndexedDB resume after refresh.
+- Virtual-scrolling Month/Year timeline, encrypted albums, favourites, browser-side filename + date-range search, encrypted video thumbnails + 480p proxy playback + Fetch Original, instant photo viewer (preview → full quality swap), and 500 MB encrypted IndexedDB thumbnail cache with Clear Cache.
+- Device keypairs, Devices list with Online/Offline heartbeat + Revoke, QR/short-code pairing with `crypto_box_seal` encrypted master key transfer, and `"host only"` fetch requests with 24h encrypted R2 expiry.
+- Restore selected photos (with original dates & albums) and Free Up Space (Host hash re-verification + warning screen + confirmation).
+- Electron `host-app` with system tray, `YYYY/MM` SHA-256-verified sync, **Import from folder** (streaming 100k+ photos/videos without freezing, local encryption, preview+index-only upload), signed confirmations, and 30-day / configurable 5 GB cap R2 original retention.
+- Switched monospace font to **Google Sans Code** (`src/styles/tokens.css`, `src/styles/base.css`, `DESIGN.md`).
+- Added **Notifications** (`src/notifications.js`, `devices.html`, `src/devices.js`) with user toggles for all 5 alerts (Host offline > 3 days, vault > 80%, backup finished, integrity problem, requested original available) routing to Android push or web in-app notices.
+- Added **Multiple Hosts, Redundancy Rule & Repair Job** (`src/redundancy.js`, `src/restoreAndFreeSpace.js`) requiring >=2 verified copies (`2 Hosts` or `1 Host + vault`) before Free Up Space, auto-replicating to a second Host, and repairing corrupt/lost files.
+- Added **Local Network Direct Transfer** (`src/localTransfer.js`, `index.html`) authenticating paired Hosts on Wi-Fi via libsodium signatures, transferring directly with a `"Direct"` + brass dot badge, and falling back to cloud automatically.
+- Updated `--radius-sharp` to mellow `10px` curved corners (`src/styles/tokens.css`, `DESIGN.md`).
+- Added **Encrypted Sharing & Family Albums** (`src/sharing.js`, `share.html`, `src/shareViewer.js`): random key per share in URL `#key=` fragment, expiry, optional password, view-only mode, revoke, and public-key family album key exchange (`crypto_box_seal`).
+- Added **Cleanup & Trash** (`src/cleanup.js`, `cleanup.html`, `src/cleanupPage.js`): exact & near-duplicate detection, best-copy suggestion (resolution + sharpness), and Trash (`moveToTrash`, `restoreFromTrash`, `emptyTrash`).
+- Added **Optional On-Device Smart Search** (`src/smartSearch.js`, `index.html`, `src/main.js`): background batch indexing and local embedding cosine-similarity search.
+- Increased corner radius to smooth `18px` curves (`src/styles/tokens.css`, `DESIGN.md`).
+- Prepared **iOS (iPhone) Capacitor project** (`ios/`, `@capacitor/ios`, `src/iosBackup.js` with `"Backup Now"` & opportunistic foreground upload).
+- Added **Export My Data, Verify Backup & Printable Emergency Kit** (`host-app/exportTool.js`, `emergency-kit.html`).
+- Added **Passkey (WebAuthn), Inactivity Auto-Lock & Security Audit Log** (`src/securityAuth.js`).
+- Added **Files Vault** (`src/filesVault.js`, `files.html`) for PDFs, text, audio, and any file with folder support & inline preview.
+- Added **On-Device Memories** (`src/memories.js`, `memories.html`) for "On this day", GPS+date trip detection, and daily highlight.
+- Applied final **Pure Jet-Black (`#000000`) & Smoked-Glass** polish (`src/styles/tokens.css`, `src/styles/base.css`, `index.html`) on floating bars.
+- Removed all moving background/UI animations and switched borders to **frosted white** (`rgba(255, 255, 255, 0.16)`) with frosted-glass card/bar surfaces (`src/styles/tokens.css`, `src/styles/motion.css`, `src/styles/base.css`).
+- Made **Forgot Password? Recover with 12 Words** a prominent button on `account.html`.
+- Connected **Supabase Auth + Postgres `vault_accounts` database** (`src/supabaseClient.js`, `src/account.js`) so you can sign up and log in with your Gmail (with `localStorage` fallback when `.env` keys are empty).
+- Ran final security audit (`npm audit`: 0 vulnerabilities in root app), verified all **50 tests pass** (`npm.cmd test`), built `dist/`, synced to `android/`, and rebuilt the final `app-debug.apk`.
 
 ## What Is Next
-- Connect the local Git repository to a new GitHub repository and push the first commit.
-- Fill in `.env` with your Supabase and Cloudflare R2 keys.
-- Next coding task: Set up the PWA manifest and basic app shell (or Supabase connection, based on your next instruction).
+- Push the latest local changes to GitHub.
+- Connect Supabase Auth + database so account records (`wrappedMasterKey`, `keyCheck`) sync to your Supabase account instead of only `localStorage`.
+- Create the Cloudflare Worker for presigned R2 upload/download URLs, wire up multi-image R2 upload, and add the second photo-viewing page (`decrypt.html`).

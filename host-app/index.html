@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vaultline Host</title>
+    <style>
+      body {
+        font-family: system-ui, -apple-system, sans-serif;
+        max-width: 620px;
+        margin: 1.5rem auto;
+        padding: 0 1rem;
+        line-height: 1.5;
+      }
+      .box {
+        margin-top: 1rem;
+        padding: 1rem;
+        border: 1px solid #ccc;
+        border-radius: 8px;
+      }
+      label {
+        display: block;
+        margin-top: 0.75rem;
+        font-weight: 600;
+      }
+      input, button {
+        margin-top: 0.3rem;
+        padding: 0.45rem 0.7rem;
+        font-size: 0.95rem;
+      }
+      input {
+        width: 100%;
+        box-sizing: border-box;
+      }
+      button {
+        margin-top: 0.75rem;
+        cursor: pointer;
+      }
+      button.secondary {
+        background: #f3f3f3;
+        border: 1px solid #bbb;
+      }
+      .item-row {
+        display: flex;
+        justify-content: space-between;
+        padding: 0.45rem 0;
+        border-bottom: 1px solid #eee;
+        font-size: 0.9rem;
+      }
+      .item-row:last-child { border-bottom: none; }
+      .meta { font-size: 0.85rem; color: #555; }
+      .hidden { display: none; }
+    </style>
+  </head>
+  <body>
+    <h1>Vaultline Host</h1>
+
+    <!-- Login & Pairing Screen -->
+    <div id="auth-view">
+      <div class="box">
+        <h2>Log In</h2>
+        <label for="email-input">Email</label>
+        <input id="email-input" type="email" placeholder="you@example.com" />
+        <label for="password-input">Password</label>
+        <input id="password-input" type="password" placeholder="Enter password" />
+        <button id="login-btn" type="button">Log In</button>
+      </div>
+
+      <div class="box">
+        <h2>Or Pair with Code</h2>
+        <p class="meta">Enter the 6-character pairing code from your Vaultline web app.</p>
+        <label for="pair-code-input">Pairing Code</label>
+        <input id="pair-code-input" type="text" placeholder="e.g. A7K9P2" />
+        <button id="pair-btn" class="secondary" type="button">Pair This Host</button>
+      </div>
+      <p id="auth-status" class="meta"></p>
+    </div>
+
+    <!-- Main Host Dashboard -->
+    <div id="dashboard-view" class="hidden">
+      <div class="box">
+        <h2>Connected</h2>
+        <p id="account-label"></p>
+        <p class="meta">Closing this window keeps Vaultline Host running quietly in your system tray.</p>
+        <button id="logout-btn" class="secondary" type="button">Log Out</button>
+      </div>
+
+      <div class="box">
+        <h2>Storage Folder</h2>
+        <p id="folder-path" class="meta">No folder chosen yet.</p>
+        <button id="choose-folder-btn" type="button">Choose Storage Folder</button>
+        <button id="import-folder-btn" class="secondary" type="button">Import from Folder</button>
+        <p id="import-status" class="meta"></p>
+      </div>
+
+      <div class="box">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h2 style="margin:0;">Vault Items</h2>
+          <button id="refresh-btn" class="secondary" type="button" style="margin:0;">Refresh</button>
+        </div>
+        <div id="items-list" style="margin-top:0.75rem;" class="meta">No items found.</div>
+      </div>
+    </div>
+
+    <script src="./renderer.js"></script>
+  </body>
+</html>

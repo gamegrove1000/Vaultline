@@ -1,0 +1,406 @@
+import sodium from 'libsodium-wrappers-sumo';
+import {
+  generateRecoveryAndMasterKey,
+  recoveryPhraseToMasterKey,
+  createKeyCheck,
+  verifyMasterKey,
+  wrapMasterKey,
+  unwrapMasterKey,
+} from './crypto.js';
+import { supabase } from './supabaseClient.js';
+
+const STORAGE_KEY = 'vaultline_accounts_v1';
+
+function loadAccounts() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+async function saveAccountRecord(email, password, record) {
+  // Always keep local cache for offline fallback
+  const accounts = loadAccounts();
+  accounts[email] = record;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(accounts));
+
+  if (supabase) {
+    const { data: signUpData, error: signUpErr } = await supabase.auth.signUp({
+      email,
+      password,
+    });
+    if (signUpErr) throw new Error(signUpErr.message);
+
+    const userId = signUpData.user?.id;
+    if (userId) {
+      const { error: dbErr } = await supabase.from('vault_accounts').upsert({
+        user_id: userId,
+        wrapped_master_key: record.wrappedMasterKey,
+        key_check: record.keyCheck,
+      });
+      if (dbErr) throw new Error(dbErr.message);
+    }
+  }
+}
+
+async function fetchAccountRecord(email, password = null) {
+  if (supabase && password) {
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) throw new Error(error.message);
+    const { data: row, error: rowErr } = await supabase
+      .from('vault_accounts')
+      .select('wrapped_master_key, key_check')
+      .eq('user_id', data.user.id)
+      .single();
+    if (rowErr || !row) throw new Error('Account key record not found in database.');
+    return {
+      wrappedMasterKey: row.wrapped_master_key,
+      keyCheck: row.key_check,
+    };
+  }
+  return loadAccounts()[email] || null;
+}
+
+async function updateAccountWrappedKey(email, newPassword, newWrappedMasterKey, keyCheck) {
+  const accounts = loadAccounts();
+  accounts[email] = { wrappedMasterKey: newWrappedMasterKey, keyCheck };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(accounts));
+
+  if (supabase) {
+    const { data: userData } = await supabase.auth.getUser();
+    if (userData?.user) {
+      await supabase.auth.updateUser({ password: newPassword });
+      await supabase
+        .from('vault_accounts')
+        .update({ wrapped_master_key: newWrappedMasterKey, updated_at: new Date().toISOString() })
+        .eq('user_id', userData.user.id);
+    }
+  }
+}
+
+let activeEmail = null;
+let activeMasterKey = null;
+let pendingPhraseWords = [];
+let challengeIndices = [];
+let openTimer = null;
+
+const loggedOutView = document.getElementById('logged-out-view');
+const recoverySetupView = document.getElementById('recovery-setup-view');
+const loggedInView = document.getElementById('logged-in-view');
+
+const loginBox = document.getElementById('login-box');
+const signupBox = document.getElementById('signup-box');
+const recoverBox = document.getElementById('recover-box');
+
+const loginEmail = document.getElementById('login-email');
+const loginPassword = document.getElementById('login-password');
+const loginBtn = document.getElementById('login-btn');
+const loginStatus = document.getElementById('login-status');
+
+const signupEmail = document.getElementById('signup-email');
+const signupPassword = document.getElementById('signup-password');
+const signupBtn = document.getElementById('signup-btn');
+const signupStatus = document.getElementById('signup-status');
+
+const recoverEmail = document.getElementById('recover-email');
+const recoverPhrase = document.getElementById('recover-phrase');
+const recoverNewPassword = document.getElementById('recover-new-password');
+const recoverBtn = document.getElementById('recover-btn');
+const recoverStatus = document.getElementById('recover-status');
+
+const phraseGrid = document.getElementById('phrase-grid');
+const confirmWordsGrid = document.getElementById('confirm-words-grid');
+const confirmPhraseContinueBtn = document.getElementById('confirm-phrase-continue-btn');
+const phraseConfirmStatus = document.getElementById('phrase-confirm-status');
+
+const currentUserEmailEl = document.getElementById('current-user-email');
+const testPhraseInput = document.getElementById('test-phrase-input');
+const testPhraseBtn = document.getElementById('test-phrase-btn');
+const testPhraseStatus = document.getElementById('test-phrase-status');
+
+const currentPasswordInput = document.getElementById('current-password-input');
+const newPasswordInput = document.getElementById('new-password-input');
+const changePasswordBtn = document.getElementById('change-password-btn');
+const changePasswordStatus = document.getElementById('change-password-status');
+
+const vaultOpenOverlay = document.getElementById('vault-open-overlay');
+const skipOpenBtn = document.getElementById('skip-open-btn');
+
+function setStatus(el, msg, isOk) {
+  el.textContent = msg;
+  el.className = `status-line ${isOk ? 'status-ok' : 'status-err'}`;
+}
+
+function showLoggedOutPanel(panel) {
+  loginBox.classList.add('hidden');
+  signupBox.classList.add('hidden');
+  recoverBox.classList.add('hidden');
+  panel.classList.remove('hidden');
+}
+
+function enterLoggedInState(email, masterKey, redirectWithMoment = false) {
+  activeEmail = email;
+  activeMasterKey = masterKey;
+  currentUserEmailEl.textContent = email;
+
+  loggedOutView.classList.add('hidden');
+  recoverySetupView.classList.add('hidden');
+  loggedInView.classList.remove('hidden');
+
+  if (redirectWithMoment) {
+    vaultOpenOverlay.classList.remove('hidden');
+    const finish = () => {
+      if (openTimer) clearTimeout(openTimer);
+      vaultOpenOverlay.style.opacity = '0';
+      setTimeout(() => {
+        window.location.href = '/index.html';
+      }, 280);
+    };
+    skipOpenBtn.onclick = finish;
+    openTimer = setTimeout(finish, 1100);
+  }
+}
+
+function showRecoveryPhraseConfirmation(email, masterKey, phrase) {
+  activeEmail = email;
+  activeMasterKey = masterKey;
+  pendingPhraseWords = phrase.split(' ');
+
+  phraseGrid.replaceChildren();
+  pendingPhraseWords.forEach((word, i) => {
+    const cell = document.createElement('div');
+    cell.className = 'phrase-cell';
+    cell.style.setProperty('--word-idx', String(i));
+    const num = document.createElement('span');
+    num.className = 'v-mono-label phrase-num';
+    num.textContent = String(i + 1).padStart(2, '0');
+    const w = document.createElement('span');
+    w.className = 'v-mono-data';
+    w.textContent = word;
+    cell.appendChild(num);
+    cell.appendChild(w);
+    phraseGrid.appendChild(cell);
+  });
+
+  // Pick 3 random distinct word positions to confirm
+  const pool = Array.from({ length: 12 }, (_, i) => i);
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  challengeIndices = pool.slice(0, 3).sort((a, b) => a - b);
+
+  confirmWordsGrid.replaceChildren();
+  const inputs = [];
+  for (const idx of challengeIndices) {
+    const wrap = document.createElement('div');
+    wrap.className = 'line-field';
+    const lbl = document.createElement('label');
+    lbl.className = 'v-mono-label';
+    lbl.textContent = `Word #${String(idx + 1).padStart(2, '0')}`;
+    const inp = document.createElement('input');
+    inp.className = 'line-input';
+    inp.type = 'text';
+    inp.autocomplete = 'off';
+    inp.placeholder = '...';
+    inp.addEventListener('input', () => {
+      const allMatch = challengeIndices.every(
+        (wordIdx, k) => inputs[k].value.trim().toLowerCase() === pendingPhraseWords[wordIdx]
+      );
+      confirmPhraseContinueBtn.disabled = !allMatch;
+      phraseConfirmStatus.textContent = allMatch ? 'Words verified.' : '';
+      phraseConfirmStatus.className = 'status-line status-ok';
+    });
+    inputs.push(inp);
+    wrap.appendChild(lbl);
+    wrap.appendChild(inp);
+    confirmWordsGrid.appendChild(wrap);
+  }
+
+  confirmPhraseContinueBtn.disabled = true;
+  loggedOutView.classList.add('hidden');
+  recoverySetupView.classList.remove('hidden');
+}
+
+document.getElementById('copy-phrase-btn').addEventListener('click', async () => {
+  await navigator.clipboard.writeText(pendingPhraseWords.join(' '));
+  setStatus(phraseConfirmStatus, 'Recovery phrase copied to clipboard.', true);
+});
+
+document.getElementById('print-phrase-btn').addEventListener('click', () => {
+  window.print();
+});
+
+confirmPhraseContinueBtn.addEventListener('click', () => {
+  enterLoggedInState(activeEmail, activeMasterKey, true);
+});
+
+document.getElementById('show-signup-btn').addEventListener('click', () => {
+  signupStatus.textContent = '';
+  showLoggedOutPanel(signupBox);
+});
+
+document.getElementById('show-recover-btn').addEventListener('click', () => {
+  recoverStatus.textContent = '';
+  showLoggedOutPanel(recoverBox);
+});
+
+document.getElementById('back-to-login-from-signup').addEventListener('click', () => {
+  loginStatus.textContent = '';
+  showLoggedOutPanel(loginBox);
+});
+
+document.getElementById('back-to-login-from-recover').addEventListener('click', () => {
+  loginStatus.textContent = '';
+  showLoggedOutPanel(loginBox);
+});
+
+signupBtn.addEventListener('click', async () => {
+  const email = signupEmail.value.trim().toLowerCase();
+  const password = signupPassword.value;
+  if (!email) return setStatus(signupStatus, 'Enter your Gmail or email address.', false);
+  if (!password) return setStatus(signupStatus, 'Enter a passphrase.', false);
+  if (!supabase && loadAccounts()[email]) {
+    return setStatus(signupStatus, 'An archive with this email already exists.', false);
+  }
+
+  signupBtn.disabled = true;
+  setStatus(signupStatus, 'Creating account and generating keys...', true);
+  try {
+    const { phrase, masterKey } = await generateRecoveryAndMasterKey();
+    const wrappedMasterKey = await wrapMasterKey(masterKey, password);
+    const keyCheck = await createKeyCheck(masterKey);
+    await saveAccountRecord(email, password, { wrappedMasterKey, keyCheck });
+    signupPassword.value = '';
+    showRecoveryPhraseConfirmation(email, masterKey, phrase);
+  } catch (err) {
+    setStatus(signupStatus, err.message, false);
+  } finally {
+    signupBtn.disabled = false;
+  }
+});
+
+loginBtn.addEventListener('click', async () => {
+  const email = loginEmail.value.trim().toLowerCase();
+  const password = loginPassword.value;
+  if (!email || !password) {
+    return setStatus(loginStatus, 'Enter your email and passphrase.', false);
+  }
+
+  loginBtn.disabled = true;
+  setStatus(loginStatus, 'Signing in and deriving key...', true);
+  try {
+    const record = await fetchAccountRecord(email, password);
+    if (!record) {
+      return setStatus(loginStatus, 'No archive found for that email.', false);
+    }
+    const masterKey = await unwrapMasterKey(record.wrappedMasterKey, password);
+    loginPassword.value = '';
+    enterLoggedInState(email, masterKey, true);
+  } catch (err) {
+    setStatus(loginStatus, err.message, false);
+  } finally {
+    loginBtn.disabled = false;
+  }
+});
+
+recoverBtn.addEventListener('click', async () => {
+  const email = recoverEmail.value.trim().toLowerCase();
+  const phrase = recoverPhrase.value;
+  const newPassword = recoverNewPassword.value;
+
+  if (!email) return setStatus(recoverStatus, 'Enter your email address.', false);
+  if (!newPassword) return setStatus(recoverStatus, 'Enter a new passphrase.', false);
+
+  const record = loadAccounts()[email];
+  if (!record) {
+    return setStatus(recoverStatus, 'No local archive found for that email.', false);
+  }
+
+  recoverBtn.disabled = true;
+  setStatus(recoverStatus, 'Verifying recovery words...', true);
+  try {
+    const restoredMasterKey = await recoveryPhraseToMasterKey(phrase);
+    const matches = await verifyMasterKey(restoredMasterKey, record.keyCheck);
+    if (!matches) {
+      await sodium.ready;
+      sodium.memzero(restoredMasterKey);
+      throw new Error('Those twelve words do not match this archive.');
+    }
+
+    const newWrappedMasterKey = await wrapMasterKey(restoredMasterKey, newPassword);
+    await updateAccountWrappedKey(email, newPassword, newWrappedMasterKey, record.keyCheck);
+    recoverNewPassword.value = '';
+    enterLoggedInState(email, restoredMasterKey, true);
+  } catch (err) {
+    setStatus(recoverStatus, err.message, false);
+  } finally {
+    recoverBtn.disabled = false;
+  }
+});
+
+testPhraseBtn.addEventListener('click', async () => {
+  if (!activeEmail) return;
+  const record = loadAccounts()[activeEmail];
+  if (!record) return;
+
+  testPhraseBtn.disabled = true;
+  setStatus(testPhraseStatus, 'Verifying...', true);
+  try {
+    const candidateKey = await recoveryPhraseToMasterKey(testPhraseInput.value);
+    const ok = await verifyMasterKey(candidateKey, record.keyCheck);
+    await sodium.ready;
+    sodium.memzero(candidateKey);
+    if (ok) {
+      setStatus(testPhraseStatus, 'Confirmed. These twelve words unlock your archive. Nothing was changed.', true);
+    } else {
+      setStatus(testPhraseStatus, 'These twelve words do not match this archive.', false);
+    }
+  } catch (err) {
+    setStatus(testPhraseStatus, err.message, false);
+  } finally {
+    testPhraseBtn.disabled = false;
+  }
+});
+
+changePasswordBtn.addEventListener('click', async () => {
+  if (!activeEmail) return;
+  const record = loadAccounts()[activeEmail];
+  if (!record) return;
+
+  const currentPassword = currentPasswordInput.value;
+  const newPassword = newPasswordInput.value;
+  if (!currentPassword || !newPassword) {
+    return setStatus(changePasswordStatus, 'Enter both current and new passphrases.', false);
+  }
+
+  changePasswordBtn.disabled = true;
+  setStatus(changePasswordStatus, 'Re-wrapping master key...', true);
+  try {
+    const verifiedMasterKey = await unwrapMasterKey(record.wrappedMasterKey, currentPassword);
+    const newWrappedMasterKey = await wrapMasterKey(verifiedMasterKey, newPassword);
+    await updateAccountWrappedKey(activeEmail, newPassword, newWrappedMasterKey, record.keyCheck);
+    await sodium.ready;
+    sodium.memzero(verifiedMasterKey);
+    currentPasswordInput.value = '';
+    newPasswordInput.value = '';
+    setStatus(changePasswordStatus, 'Passphrase updated. Master key unchanged.', true);
+  } catch (err) {
+    setStatus(changePasswordStatus, err.message, false);
+  } finally {
+    changePasswordBtn.disabled = false;
+  }
+});
+
+document.getElementById('logout-btn').addEventListener('click', async () => {
+  if (activeMasterKey) {
+    await sodium.ready;
+    sodium.memzero(activeMasterKey);
+  }
+  activeEmail = null;
+  activeMasterKey = null;
+  loggedInView.classList.add('hidden');
+  loggedOutView.classList.remove('hidden');
+  showLoggedOutPanel(loginBox);
+});

@@ -1,0 +1,16 @@
+{
+  "name": "vaultline-host-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Vaultline desktop host app (Electron + plain JavaScript)",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^33.2.0"
+  },
+  "dependencies": {
+    "libsodium-wrappers-sumo": "^0.8.4"
+  }
+}

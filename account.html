@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vaultline — Access</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="stylesheet" href="/src/styles/base.css" />
+    <style>
+      .auth-shell {
+        position: relative;
+        z-index: 1;
+        min-height: 100dvh;
+        width: 100%;
+        max-width: 100vw;
+        overflow-x: hidden;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: var(--sp-4) var(--sp-2) 96px;
+      }
+      .auth-col {
+        width: 100%;
+        max-width: 440px;
+        min-width: 0;
+      }
+      .brand-head {
+        margin-bottom: var(--sp-6);
+      }
+      .brand-title {
+        font-family: var(--font-display);
+        font-weight: 300;
+        font-size: 2.75rem;
+        letter-spacing: 0.22em;
+        margin: 0;
+        color: var(--text-primary);
+      }
+      .brand-sub {
+        margin-top: var(--sp-1);
+        color: var(--text-muted);
+      }
+      .line-field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-bottom: var(--sp-3);
+      }
+      .line-input {
+        width: 100%;
+        padding: 10px 0;
+        background: transparent;
+        border: none;
+        border-bottom: 1px solid var(--border-hairline);
+        color: var(--text-primary);
+        font-family: var(--font-body);
+        font-size: 1rem;
+        outline: none;
+        transition: border-color var(--dur-fast) var(--ease-vault);
+      }
+      .line-input::placeholder {
+        color: var(--text-faint);
+      }
+      .line-input:focus {
+        border-bottom-color: var(--brass);
+      }
+      .auth-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--sp-2);
+        margin-top: var(--sp-4);
+      }
+      .auth-links {
+        display: flex;
+        gap: var(--sp-3);
+        margin-top: var(--sp-4);
+      }
+      .auth-link {
+        background: none;
+        border: none;
+        padding: 0;
+        color: var(--text-muted);
+        font-family: var(--font-mono);
+        font-size: 0.6875rem;
+        text-transform: uppercase;
+        letter-spacing: 0.14em;
+        cursor: pointer;
+        transition: color var(--dur-fast) var(--ease-vault);
+      }
+      .auth-link:hover {
+        color: var(--brass);
+      }
+      .phrase-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--sp-2);
+        margin: var(--sp-3) 0;
+      }
+      .phrase-cell {
+        border-bottom: 1px solid var(--border-hairline);
+        padding: 8px 0;
+        opacity: 0;
+        animation: vaultReveal var(--dur-panel) var(--ease-vault) forwards;
+        animation-delay: calc(var(--word-idx, 0) * 60ms);
+      }
+      .phrase-num {
+        color: var(--text-faint);
+        margin-right: 6px;
+      }
+      .quiet-warning {
+        color: var(--danger);
+        font-size: 0.875rem;
+        margin: var(--sp-2) 0 var(--sp-3);
+      }
+      .confirm-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--sp-2);
+        margin-top: var(--sp-2);
+      }
+      .status-line {
+        margin-top: var(--sp-2);
+        font-family: var(--font-mono);
+        font-size: 0.75rem;
+        letter-spacing: 0.08em;
+        min-height: 1.2em;
+      }
+      .status-ok { color: var(--success); }
+      .status-err { color: var(--danger); }
+      .hidden { display: none !important; }
+
+      /* Vault-opening ring moment (< 1.5s, skippable) */
+      .vault-open-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        background: var(--bg-void);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: var(--sp-3);
+        transition: opacity var(--dur-panel) var(--ease-vault);
+      }
+      .vault-ring {
+        width: 88px;
+        height: 88px;
+      }
+      .vault-ring circle {
+        fill: none;
+        stroke: var(--brass);
+        stroke-width: 1.25;
+        stroke-dasharray: 252;
+        stroke-dashoffset: 252;
+        animation: drawRing 1050ms var(--ease-vault) forwards;
+      }
+      @keyframes drawRing {
+        to { stroke-dashoffset: 0; }
+      }
+      @media print {
+        .v-sky-vignette, .v-sky-grain, canvas, .no-print { display: none !important; }
+        body { background: #fff; color: #000; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="v-test-banner">Test build. Do not store real photos yet.</div>
+    <main class="auth-shell">
+      <div class="auth-col">
+        <header class="brand-head v-reveal" style="--reveal-index: 0;">
+          <h1 class="brand-title">VAULTLINE</h1>
+          <div class="v-mono-label brand-sub">Private End-to-End Encrypted Archive</div>
+        </header>
+
+        <!-- Logged-out: Login / Create / Recover -->
+        <div id="logged-out-view" class="v-reveal" style="--reveal-index: 1;">
+          <section id="login-box">
+            <p class="v-display-md" style="margin-bottom: var(--sp-4);">Your vault is locked.</p>
+            <div class="line-field">
+              <label class="v-mono-label" for="login-email">Archive Email</label>
+              <input id="login-email" class="line-input" type="email" placeholder="name@domain.com" />
+            </div>
+            <div class="line-field">
+              <label class="v-mono-label" for="login-password">Master Passphrase</label>
+              <input id="login-password" class="line-input" type="password" placeholder="Enter passphrase" />
+            </div>
+            <div class="auth-actions">
+              <button id="login-btn" class="v-btn v-btn--primary" type="button">Unlock</button>
+              <button id="show-recover-btn" class="v-btn" type="button">Forgot Password? Recover with 12 Words</button>
+            </div>
+            <div class="auth-links">
+              <button id="show-signup-btn" class="auth-link" type="button">Create Archive (Gmail)</button>
+              <a class="auth-link" href="/index.html" style="text-decoration:none;">Open Gallery</a>
+            </div>
+            <p id="login-status" class="status-line"></p>
+          </section>
+
+          <section id="signup-box" class="hidden">
+            <p class="v-display-md" style="margin-bottom: var(--sp-4);">Initialize a new vault.</p>
+            <div class="line-field">
+              <label class="v-mono-label" for="signup-email">Archive Email</label>
+              <input id="signup-email" class="line-input" type="email" placeholder="name@domain.com" />
+            </div>
+            <div class="line-field">
+              <label class="v-mono-label" for="signup-password">Master Passphrase</label>
+              <input id="signup-password" class="line-input" type="password" placeholder="Choose passphrase" />
+            </div>
+            <div class="auth-actions">
+              <button id="signup-btn" class="v-btn v-btn--primary" type="button">Generate Keys</button>
+              <button id="back-to-login-from-signup" class="v-btn" type="button">Back</button>
+            </div>
+            <p id="signup-status" class="status-line"></p>
+          </section>
+
+          <section id="recover-box" class="hidden">
+            <p class="v-display-md" style="margin-bottom: var(--sp-2);">Recover access.</p>
+            <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: var(--sp-3);">
+              Enter your twelve recovery words and assign a new passphrase. Your master key remains local.
+            </p>
+            <div class="line-field">
+              <label class="v-mono-label" for="recover-email">Archive Email</label>
+              <input id="recover-email" class="line-input" type="email" placeholder="name@domain.com" />
+            </div>
+            <div class="line-field">
+              <label class="v-mono-label" for="recover-phrase">Twelve Recovery Words</label>
+              <input id="recover-phrase" class="line-input" type="text" placeholder="word1 word2 ... word12" />
+            </div>
+            <div class="line-field">
+              <label class="v-mono-label" for="recover-new-password">New Passphrase</label>
+              <input id="recover-new-password" class="line-input" type="password" placeholder="New passphrase" />
+            </div>
+            <div class="auth-actions">
+              <button id="recover-btn" class="v-btn v-btn--primary" type="button">Restore Access</button>
+              <button id="back-to-login-from-recover" class="v-btn" type="button">Back</button>
+            </div>
+            <p id="recover-status" class="status-line"></p>
+          </section>
+        </div>
+
+        <!-- 3x4 Recovery Phrase Confirmation Screen -->
+        <section id="recovery-setup-view" class="hidden">
+          <p class="v-display-md">Recovery Phrase</p>
+          <p class="quiet-warning">
+            Write these twelve words down in order. They cannot be recovered if lost.
+          </p>
+          <div id="phrase-grid" class="phrase-grid"></div>
+
+          <div class="auth-actions no-print" style="margin-top: var(--sp-2);">
+            <button id="copy-phrase-btn" class="v-btn" type="button">Copy</button>
+            <button id="print-phrase-btn" class="v-btn" type="button">Print</button>
+          </div>
+
+          <div class="no-print" style="margin-top: var(--sp-4);">
+            <div class="v-mono-label">Confirm three words to continue</div>
+            <div id="confirm-words-grid" class="confirm-grid"></div>
+            <div class="auth-actions">
+              <button id="confirm-phrase-continue-btn" class="v-btn v-btn--primary" type="button" disabled>Continue to Vault</button>
+            </div>
+            <p id="phrase-confirm-status" class="status-line"></p>
+          </div>
+        </section>
+
+        <!-- Logged-in Account Management -->
+        <section id="logged-in-view" class="hidden">
+          <div class="v-card v-border-draw" style="margin-bottom: var(--sp-3);">
+            <div class="v-mono-label">ACTIVE SESSION</div>
+            <p id="current-user-email" class="v-display-md" style="margin: var(--sp-1) 0;"></p>
+            <div class="auth-actions">
+              <a href="/index.html" class="v-btn v-btn--primary" style="text-decoration:none;">Open Gallery</a>
+              <a href="/devices.html" class="v-btn" style="text-decoration:none;">Devices</a>
+              <button id="logout-btn" class="v-btn" type="button">Lock</button>
+            </div>
+          </div>
+
+          <div class="v-card" style="margin-bottom: var(--sp-3);">
+            <div class="v-mono-label" style="margin-bottom: var(--sp-2);">Verify Recovery Phrase</div>
+            <div class="line-field">
+              <label class="v-mono-label" for="test-phrase-input">Twelve Words</label>
+              <input id="test-phrase-input" class="line-input" type="text" placeholder="word1 word2 ... word12" />
+            </div>
+            <button id="test-phrase-btn" class="v-btn" type="button">Verify Phrase</button>
+            <p id="test-phrase-status" class="status-line"></p>
+          </div>
+
+          <div class="v-card">
+            <div class="v-mono-label" style="margin-bottom: var(--sp-2);">Change Passphrase</div>
+            <div class="line-field">
+              <label class="v-mono-label" for="current-password-input">Current Passphrase</label>
+              <input id="current-password-input" class="line-input" type="password" placeholder="Current passphrase" />
+            </div>
+            <div class="line-field">
+              <label class="v-mono-label" for="new-password-input">New Passphrase</label>
+              <input id="new-password-input" class="line-input" type="password" placeholder="New passphrase" />
+            </div>
+            <button id="change-password-btn" class="v-btn" type="button">Update Passphrase</button>
+            <p id="change-password-status" class="status-line"></p>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Vault Opening Moment (< 1.5s, skippable) -->
+    <div id="vault-open-overlay" class="vault-open-overlay hidden">
+      <svg class="vault-ring" viewBox="0 0 88 88">
+        <circle cx="44" cy="44" r="40" />
+      </svg>
+      <div class="v-mono-label" style="color: var(--brass);">Vault Unlocked</div>
+      <button id="skip-open-btn" class="auth-link" type="button">Skip</button>
+    </div>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="v-bottom-nav">
+      <a href="/index.html">
+        <svg class="v-icon" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+        Archive
+      </a>
+      <a href="/devices.html">
+        <svg class="v-icon" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+        Command
+      </a>
+      <a href="/account.html" class="active">
+        <svg class="v-icon" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        Access
+      </a>
+    </nav>
+
+    <script type="module" src="/src/account.js"></script>
+  </body>
+</html>

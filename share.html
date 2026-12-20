@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vaultline — Shared Archive</title>
+    <link rel="stylesheet" href="/src/styles/base.css" />
+    <style>
+      .share-shell {
+        position: relative;
+        z-index: 1;
+        max-width: 960px;
+        margin: 0 auto;
+        padding: var(--sp-6) var(--sp-3);
+      }
+      .share-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: var(--sp-3);
+        margin-top: var(--sp-4);
+      }
+      .share-img {
+        width: 100%;
+        height: 200px;
+        object-fit: cover;
+        border-radius: var(--radius-sharp);
+        display: block;
+      }
+      .line-input {
+        width: 100%;
+        padding: 8px 0;
+        background: transparent;
+        border: none;
+        border-bottom: 1px solid var(--border-hairline);
+        color: var(--text-primary);
+        font-family: var(--font-body);
+        outline: none;
+      }
+      .line-input:focus { border-bottom-color: var(--brass); }
+      .hidden { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <main class="share-shell">
+      <header style="display:flex; align-items:center; gap:10px; margin-bottom: var(--sp-4);">
+        <img src="/logo.svg" alt="" width="24" height="24" />
+        <span class="v-display-md" style="letter-spacing:0.18em;">VAULTLINE</span>
+      </header>
+
+      <div class="v-mono-label" style="color: var(--brass);">ENCRYPTED SHARE LINK</div>
+      <h1 id="share-title" class="v-display-xl" style="margin-top: 6px;">Shared Archive</h1>
+
+      <section id="share-password-box" class="v-card hidden" style="max-width:420px; margin-top:var(--sp-4);">
+        <div class="v-mono-label">PASSPHRASE PROTECTED</div>
+        <input id="share-password-input" class="line-input" type="password" placeholder="Enter share passphrase" style="margin:var(--sp-2) 0;" />
+        <button id="share-unlock-btn" class="v-btn v-btn--primary" type="button">Open Share</button>
+      </section>
+
+      <p id="share-status" class="v-mono-label" style="margin-top: var(--sp-3);"></p>
+      <section id="share-grid" class="share-grid"></section>
+    </main>
+    <script type="module" src="/src/shareViewer.js"></script>
+  </body>
+</html>

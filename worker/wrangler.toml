@@ -1,0 +1,7 @@
+name = "vaultline-r2-worker"
+main = "r2-worker.js"
+compatibility_date = "2025-01-01"
+
+[[r2_buckets]]
+binding = "VAULT_BUCKET"
+bucket_name = "vaultline-photos"

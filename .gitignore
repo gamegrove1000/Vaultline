@@ -10,3 +10,11 @@ dist/
 # OS and editor files
 .DS_Store
 Thumbs.db
+
+# Editor & native build artifacts
+.idea/
+host-app/node_modules/
+android/.gradle/
+android/build/
+android/app/build/
+ios/App/Pods/

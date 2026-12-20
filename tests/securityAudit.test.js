@@ -1,0 +1,76 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker, { isValidR2Key, isAuthorizedWorkerRequest } from '../worker/r2-worker.js';
+import { DevicePairingStore, generateDeviceKeypair, PAIRING_TTL_MS } from '../src/deviceCrypto.js';
+import { generateRecoveryAndMasterKey } from '../src/crypto.js';
+
+function createMemoryDeviceStorage() {
+  let state = null;
+  return {
+    async load() {
+      return state ? JSON.parse(JSON.stringify(state)) : null;
+    },
+    async save(next) {
+      state = JSON.parse(JSON.stringify(next));
+    },
+  };
+}
+
+test('Worker rejects unauthenticated requests and path traversal R2 keys', async () => {
+  assert.equal(isValidR2Key('../etc/passwd'), false);
+  assert.equal(isValidR2Key('/leading-slash.vlt2'), false);
+  assert.equal(isValidR2Key('abc-123_photo.vlt2'), true);
+
+  const env = { WORKER_AUTH_TOKEN: 'super-secret-token', ALLOWED_ORIGIN: 'https://vault.example' };
+  const unauthReq = new Request('https://worker.example/object?key=abc.vlt2');
+  assert.equal(isAuthorizedWorkerRequest(unauthReq, env), false);
+
+  const res401 = await worker.fetch(unauthReq, env);
+  assert.equal(res401.status, 401);
+
+  const badKeyReq = new Request('https://worker.example/object?key=../secret', {
+    headers: { Authorization: 'Bearer super-secret-token' },
+  });
+  const res400 = await worker.fetch(badKeyReq, env);
+  assert.equal(res400.status, 400);
+});
+
+test('Pairing code expires after 5 minutes and wipes sealed key after one use', async () => {
+  const storage = createMemoryDeviceStorage();
+  const store = new DevicePairingStore(storage);
+  const { masterKey } = await generateRecoveryAndMasterKey();
+  const phoneKeys = await generateDeviceKeypair();
+
+  const session = await store.createPairingSession('host-1');
+  const expiredTime = session.createdAt + PAIRING_TTL_MS + 1000;
+
+  await assert.rejects(
+    () =>
+      store.submitPairingRequest(
+        session.code,
+        { id: 'p1', name: 'Phone', type: 'phone', publicKeyB64: phoneKeys.publicKeyB64 },
+        expiredTime
+      ),
+    { message: 'Pairing code expired. Generate a new one.' }
+  );
+
+  // Fresh session: completePairing wipes encryptedMasterKey after one use
+  const fresh = await store.createPairingSession('host-1');
+  await store.submitPairingRequest(fresh.code, {
+    id: 'p2',
+    name: 'Phone',
+    type: 'phone',
+    publicKeyB64: phoneKeys.publicKeyB64,
+  });
+  await store.approvePairingRequest(fresh.code, masterKey);
+  const restored = await store.completePairing(
+    fresh.code,
+    phoneKeys.publicKeyB64,
+    phoneKeys.privateKeyB64
+  );
+  assert.deepEqual(restored, masterKey);
+
+  const state = await store.loadState();
+  assert.equal(state.pairings[fresh.code].encryptedMasterKey, null);
+  assert.equal(state.pairings[fresh.code].status, 'completed');
+});

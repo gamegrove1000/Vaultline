@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vaultline — Emergency Kit</title>
+    <link rel="stylesheet" href="/src/styles/base.css" />
+    <style>
+      .kit-shell {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: var(--sp-6) var(--sp-3);
+      }
+      .kit-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: var(--sp-2);
+        margin: var(--sp-3) 0;
+      }
+      .kit-box {
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-sharp);
+        padding: 12px;
+        font-family: var(--font-mono);
+        font-size: 0.85rem;
+      }
+      @media print {
+        body { background: #fff; color: #000; }
+        .no-print { display: none !important; }
+        .kit-box { border-color: #333; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="kit-shell">
+      <div class="v-mono-label" style="color: var(--brass);">VAULTLINE // EMERGENCY RECOVERY KIT</div>
+      <h1 class="v-display-xl" style="margin: 6px 0 var(--sp-2);">Emergency Kit</h1>
+      <p style="color: var(--text-muted);">
+        Store this printed sheet in a safe place separate from your phone and computer.
+        With these twelve words and your archive email, you can recover your master key and export every file even if you lose your passphrase.
+      </p>
+
+      <div class="v-card" style="margin: var(--sp-4) 0;">
+        <div class="v-mono-label">ARCHIVE EMAIL</div>
+        <div style="border-bottom: 1px solid var(--border-hairline); height: 28px; margin-bottom: var(--sp-3);"></div>
+
+        <div class="v-mono-label">TWELVE RECOVERY WORDS</div>
+        <div class="kit-grid">
+          <div class="kit-box">01. ____________</div>
+          <div class="kit-box">02. ____________</div>
+          <div class="kit-box">03. ____________</div>
+          <div class="kit-box">04. ____________</div>
+          <div class="kit-box">05. ____________</div>
+          <div class="kit-box">06. ____________</div>
+          <div class="kit-box">07. ____________</div>
+          <div class="kit-box">08. ____________</div>
+          <div class="kit-box">09. ____________</div>
+          <div class="kit-box">10. ____________</div>
+          <div class="kit-box">11. ____________</div>
+          <div class="kit-box">12. ____________</div>
+        </div>
+      </div>
+
+      <button class="v-btn v-btn--primary no-print" type="button" onclick="window.print()">Print Emergency Kit</button>
+    </main>
+  </body>
+</html>

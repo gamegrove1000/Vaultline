@@ -1,0 +1,41 @@
+:root {
+  /* Surfaces */
+  --bg-void: #000000;
+  --bg-surface: #0A0A09;
+  --bg-elevated: #121210;
+
+  /* Text */
+  --text-primary: #ECE8DF;
+  --text-muted: #9E9A90;
+  --text-faint: #68645C;
+
+  /* Accent & Frosted White Borders */
+  --brass: #C9A96A;
+  --brass-dim: #6E5D3A;
+  --border-hairline: rgba(255, 255, 255, 0.16);
+  --border-active: rgba(255, 255, 255, 0.42);
+  --glass-bg: rgba(255, 255, 255, 0.035);
+
+  /* Semantic */
+  --danger: #B5483F;
+  --success: #7C9A7E;
+
+  /* Typography */
+  --font-display: 'Cormorant Garamond', Georgia, serif;
+  --font-body: 'Instrument Sans', system-ui, sans-serif;
+  --font-mono: 'Google Sans Code', monospace;
+
+  /* Shape */
+  --radius-sharp: 18px;
+  --radius-pill: 999px;
+  --shadow-float: 0 20px 48px rgba(0, 0, 0, 0.72);
+
+  /* 8px Spacing Scale */
+  --sp-1: 8px;
+  --sp-2: 16px;
+  --sp-3: 24px;
+  --sp-4: 32px;
+  --sp-6: 48px;
+  --sp-8: 64px;
+  --sp-12: 96px;
+}

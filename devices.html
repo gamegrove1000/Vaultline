@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vaultline — Command Room</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="stylesheet" href="/src/styles/base.css" />
+    <style>
+      .cmd-shell {
+        position: relative;
+        z-index: 1;
+        width: 100%;
+        max-width: 1080px;
+        overflow-x: hidden;
+        margin: 0 auto;
+        padding: var(--sp-4) var(--sp-2) var(--sp-12);
+      }
+      .cmd-topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border-bottom: 1px solid var(--border-hairline);
+        padding-bottom: var(--sp-2);
+        margin-bottom: var(--sp-4);
+      }
+      .cmd-brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        text-decoration: none;
+        color: var(--text-primary);
+        font-family: var(--font-display);
+        font-weight: 300;
+        font-size: 1.4rem;
+        letter-spacing: 0.2em;
+      }
+      .cmd-nav {
+        display: flex;
+        gap: var(--sp-3);
+      }
+      .cmd-nav a {
+        color: var(--text-muted);
+        text-decoration: none;
+        font-family: var(--font-mono);
+        font-size: 0.6875rem;
+        text-transform: uppercase;
+        letter-spacing: 0.16em;
+      }
+      .cmd-nav a.active, .cmd-nav a:hover {
+        color: var(--brass);
+      }
+      .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+        gap: var(--sp-3);
+        margin: var(--sp-4) 0;
+      }
+      .devices-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: var(--sp-3);
+        margin-bottom: var(--sp-4);
+      }
+      .storage-bar {
+        width: 100%;
+        height: 2px;
+        background: var(--bg-elevated);
+        border: 1px solid var(--border-hairline);
+        margin-top: var(--sp-2);
+        position: relative;
+      }
+      .storage-fill {
+        height: 100%;
+        background: var(--brass);
+      }
+      .datapath-svg {
+        width: 100%;
+        height: 110px;
+        display: block;
+      }
+      .pulse-dot {
+        fill: var(--brass);
+        opacity: 0;
+      }
+      .syncing .pulse-dot {
+        opacity: 1;
+      }
+      .risk-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 8px 0;
+        border-bottom: 1px solid rgba(181, 72, 63, 0.22);
+        font-family: var(--font-mono);
+        font-size: 0.75rem;
+        color: var(--danger);
+      }
+      .log-feed {
+        max-height: 200px;
+        overflow-y: auto;
+        font-family: var(--font-mono);
+        font-size: 0.72rem;
+        color: var(--text-muted);
+      }
+      .log-entry {
+        padding: 6px 0;
+        border-bottom: 1px solid rgba(110, 93, 58, 0.16);
+      }
+      .line-input {
+        width: 100%;
+        padding: 8px 0;
+        background: transparent;
+        border: none;
+        border-bottom: 1px solid var(--border-hairline);
+        color: var(--text-primary);
+        font-family: var(--font-body);
+        outline: none;
+      }
+      .line-input:focus { border-bottom-color: var(--brass); }
+      .code-pill {
+        display: inline-block;
+        font-family: var(--font-mono);
+        font-size: 1.35rem;
+        letter-spacing: 0.22em;
+        color: var(--brass);
+        border: 1px solid var(--border-active);
+        padding: 6px 14px;
+        margin-top: var(--sp-1);
+      }
+      .hidden { display: none !important; }
+      @media (max-width: 768px) {
+        .cmd-nav { display: none; }
+        .cmd-shell { padding-bottom: 96px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="v-test-banner">Test build. Do not store real photos yet.</div>
+    <main class="cmd-shell">
+      <header class="cmd-topbar">
+        <a href="/index.html" class="cmd-brand">
+          <img src="/logo.svg" alt="" width="24" height="24" />
+          VAULTLINE
+        </a>
+        <nav class="cmd-nav">
+          <a href="/index.html">Archive</a>
+          <a href="/devices.html" class="active">Command Room</a>
+          <a href="/account.html">Access</a>
+        </nav>
+      </header>
+
+      <section class="v-reveal" style="--reveal-index: 0;">
+        <div class="v-mono-label" style="color: var(--brass);">TELEMETRY &amp; REPLICATION</div>
+        <h1 class="v-display-xl" style="margin-top: 4px;">Storage Command Room</h1>
+      </section>
+
+      <!-- 4 Big Count-Up Numbers in Light Serif -->
+      <section class="kpi-grid v-reveal" style="--reveal-index: 1;">
+        <div class="v-card v-border-draw">
+          <div class="v-mono-label">TOTAL ITEMS</div>
+          <div id="kpi-total" class="v-display-xl" style="margin-top: 6px;">0</div>
+        </div>
+        <div class="v-card v-border-draw">
+          <div class="v-mono-label">SAFELY STORED</div>
+          <div id="kpi-safe" class="v-display-xl" style="margin-top: 6px; color: var(--brass);">0</div>
+        </div>
+        <div class="v-card">
+          <div class="v-mono-label">AT RISK (ONE COPY)</div>
+          <div id="kpi-risk" class="v-display-xl" style="margin-top: 6px; color: var(--danger);">0</div>
+        </div>
+        <div class="v-card">
+          <div class="v-mono-label">STORAGE USED</div>
+          <div id="kpi-storage" class="v-display-xl" style="margin-top: 6px;">0 MB</div>
+        </div>
+      </section>
+
+      <!-- Recent Originals 30-Day / Cap Setting -->
+      <section class="v-card v-reveal" style="--reveal-index: 1; margin-bottom: var(--sp-4); display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:var(--sp-2);">
+        <div>
+          <div class="v-mono-label">VAULT RETENTION (30 DAYS / CAP)</div>
+          <div id="recent-originals-text" class="v-mono-data" style="margin-top: 6px;">Recent originals: 0.00 GB of 5 GB</div>
+        </div>
+        <div style="display:flex; align-items:center; gap: var(--sp-2);">
+          <label class="v-mono-label" for="cap-gb-input">Cap (GB)</label>
+          <input id="cap-gb-input" class="line-input" type="number" min="1" max="500" value="5" style="width:72px;" />
+          <button id="save-cap-btn" class="v-btn" type="button" style="padding: 8px 14px;">Save Cap</button>
+        </div>
+      </section>
+
+      <!-- Subtle Animated Data-Path Diagram: Phone -> Vault -> Host -->
+      <section id="datapath-card" class="v-card v-reveal" style="--reveal-index: 2; margin-bottom: var(--sp-4);">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span class="v-mono-label">DATA PATH // PHONE — VAULT — HOST</span>
+          <button id="toggle-sync-anim" class="v-btn" type="button" style="padding: 6px 12px;">Simulate Sync</button>
+        </div>
+        <svg id="datapath-svg" class="datapath-svg" viewBox="0 0 600 110" preserveAspectRatio="xMidYMid meet">
+          <line x1="90" y1="55" x2="300" y2="55" stroke="#6E5D3A" stroke-width="1" stroke-opacity="0.45" />
+          <line x1="300" y1="55" x2="510" y2="55" stroke="#6E5D3A" stroke-width="1" stroke-opacity="0.45" />
+
+          <circle cx="90" cy="55" r="18" fill="#0D0D0B" stroke="#C9A96A" stroke-width="1.25" />
+          <circle cx="300" cy="55" r="18" fill="#0D0D0B" stroke="#C9A96A" stroke-width="1.25" />
+          <circle cx="510" cy="55" r="18" fill="#0D0D0B" stroke="#C9A96A" stroke-width="1.25" />
+
+          <text x="90" y="92" text-anchor="middle" fill="#9E9A90" font-family="Google Sans Code" font-size="10" letter-spacing="2">PHONE</text>
+          <text x="300" y="92" text-anchor="middle" fill="#C9A96A" font-family="Google Sans Code" font-size="10" letter-spacing="2">VAULT</text>
+          <text x="510" y="92" text-anchor="middle" fill="#9E9A90" font-family="Google Sans Code" font-size="10" letter-spacing="2">HOST</text>
+        </svg>
+      </section>
+
+      <!-- Paired Devices Panels -->
+      <section class="v-reveal" style="--reveal-index: 3;">
+        <div class="v-mono-label" style="margin-bottom: var(--sp-2);">PAIRED DEVICES</div>
+        <div id="devices-list" class="devices-grid"></div>
+      </section>
+
+      <!-- Risk Section (single-copy items) -->
+      <section class="v-card v-reveal" style="--reveal-index: 4; margin-bottom: var(--sp-4);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: var(--sp-2);">
+          <span class="v-mono-label" style="color: var(--danger);">AT RISK // SINGLE COPY</span>
+          <button id="fix-risk-btn" class="v-btn v-btn--primary" type="button" style="padding: 6px 14px;">Replicate to Host</button>
+        </div>
+        <div id="risk-list" class="v-mono-data" style="color: var(--text-muted);">No items at risk.</div>
+      </section>
+
+      <!-- Pairing Controls -->
+      <section class="devices-grid v-reveal" style="--reveal-index: 5;">
+        <div class="v-card">
+          <div class="v-mono-label">CONNECT ANOTHER DEVICE</div>
+          <p style="color: var(--text-muted); font-size: 0.875rem;">
+            Show a 6-character code so a new phone or laptop can receive your secret encryption key without typing your 12 words.
+          </p>
+          <button id="create-pairing-btn" class="v-btn v-btn--primary" type="button">Show 6-Digit Connect Code</button>
+          <div id="pairing-host-box" class="hidden" style="margin-top: var(--sp-3);">
+            <canvas id="pairing-qr-canvas"></canvas>
+            <div><span id="pairing-code-text" class="code-pill"></span></div>
+            <div id="pending-approval-box" class="hidden" style="margin-top: var(--sp-2);">
+              <p id="pending-device-label" class="v-mono-data"></p>
+              <button id="approve-pairing-btn" class="v-btn v-btn--primary" type="button">Approve Device</button>
+            </div>
+          </div>
+          <p id="host-status" class="v-mono-label" style="margin-top: var(--sp-2);"></p>
+        </div>
+
+        <div class="v-card">
+          <div class="v-mono-label">LINK THIS DEVICE TO YOUR ACCOUNT</div>
+          <div style="margin-top: var(--sp-2);">
+            <label class="v-mono-label" for="new-device-name">Device Name</label>
+            <input id="new-device-name" class="line-input" type="text" placeholder="Studio Phone" />
+          </div>
+          <div style="margin-top: var(--sp-2);">
+            <label class="v-mono-label" for="new-device-type">Type</label>
+            <select id="new-device-type" class="line-input" style="background: var(--bg-surface);">
+              <option value="web">web</option>
+              <option value="phone">phone</option>
+              <option value="host">host</option>
+            </select>
+          </div>
+          <div style="margin-top: var(--sp-2);">
+            <label class="v-mono-label" for="join-code-input">Short Code or QR Payload</label>
+            <input id="join-code-input" class="line-input" type="text" placeholder="A7K9P2" />
+          </div>
+          <div style="display:flex; gap: var(--sp-2); margin-top: var(--sp-3); flex-wrap:wrap;">
+            <button id="request-pairing-btn" class="v-btn" type="button">Request</button>
+            <button id="complete-pairing-btn" class="v-btn v-btn--primary" type="button">Complete</button>
+          </div>
+          <p id="join-status" class="v-mono-label" style="margin-top: var(--sp-2);"></p>
+        </div>
+      </section>
+
+      <!-- Live Activity Log -->
+      <section class="v-card" style="margin-bottom: var(--sp-4);">
+        <div class="v-mono-label" style="margin-bottom: var(--sp-2);">ACTIVITY LOG</div>
+        <div id="activity-log" class="log-feed"></div>
+      </section>
+
+      <!-- Notification Preferences -->
+      <section class="v-card">
+        <div class="v-mono-label" style="margin-bottom: var(--sp-2);">NOTIFICATIONS</div>
+        <div id="notif-prefs-list" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--sp-2);"></div>
+      </section>
+    </main>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="v-bottom-nav">
+      <a href="/index.html">
+        <svg class="v-icon" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+        Archive
+      </a>
+      <a href="/devices.html" class="active">
+        <svg class="v-icon" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+        Command
+      </a>
+      <a href="/account.html">
+        <svg class="v-icon" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        Access
+      </a>
+    </nav>
+
+    <script type="module" src="/src/devices.js"></script>
+  </body>
+</html>
