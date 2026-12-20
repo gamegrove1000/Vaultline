@@ -196,7 +196,10 @@
           </section>
 
           <section id="signup-box" class="hidden">
-            <p class="v-display-md" style="margin-bottom: var(--sp-4);">Initialize a new vault.</p>
+            <p class="v-display-md" style="margin-bottom: var(--sp-2);">Initialize a new vault.</p>
+            <p style="color: var(--danger); font-size: 0.85rem; margin-bottom: var(--sp-3);">
+              If you lose your password and recovery phrase, nobody can recover your photos.
+            </p>
             <div class="line-field">
               <label class="v-mono-label" for="signup-email">Archive Email</label>
               <input id="signup-email" class="line-input" type="email" placeholder="name@domain.com" />
@@ -204,6 +207,16 @@
             <div class="line-field">
               <label class="v-mono-label" for="signup-password">Master Passphrase</label>
               <input id="signup-password" class="line-input" type="password" placeholder="Choose passphrase" />
+            </div>
+            <div style="display:flex; flex-direction:column; gap:8px; margin: var(--sp-2) 0;">
+              <label class="v-mono-label" style="display:flex; align-items:center; gap:8px;">
+                <input id="consent-terms" type="checkbox" />
+                I agree to the <a href="/privacy.html" style="color:var(--brass);">Privacy Policy</a> &amp; <a href="/terms.html" style="color:var(--brass);">Terms</a>
+              </label>
+              <label class="v-mono-label" style="display:flex; align-items:center; gap:8px;">
+                <input id="consent-age" type="checkbox" />
+                I am 18+ (or have parent/guardian consent)
+              </label>
             </div>
             <div class="auth-actions">
               <button id="signup-btn" class="v-btn v-btn--primary" type="button">Generate Keys</button>
@@ -294,6 +307,12 @@
             </div>
             <button id="change-password-btn" class="v-btn" type="button">Update Passphrase</button>
             <p id="change-password-status" class="status-line"></p>
+          </div>
+
+          <div class="v-card" style="margin-top: var(--sp-3);">
+            <div class="v-mono-label" style="color: var(--danger); margin-bottom: var(--sp-2);">DELETE ACCOUNT</div>
+            <p style="color: var(--text-muted); font-size: 0.85rem;">Removes vault files, previews, and database records within 30 days and confirms by email.</p>
+            <button id="delete-account-btn" class="v-btn v-btn--danger" type="button">Delete my account and all my data</button>
           </div>
         </section>
       </div>

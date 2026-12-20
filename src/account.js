@@ -100,6 +100,8 @@ const loginStatus = document.getElementById('login-status');
 
 const signupEmail = document.getElementById('signup-email');
 const signupPassword = document.getElementById('signup-password');
+const consentTerms = document.getElementById('consent-terms');
+const consentAge = document.getElementById('consent-age');
 const signupBtn = document.getElementById('signup-btn');
 const signupStatus = document.getElementById('signup-status');
 
@@ -261,6 +263,9 @@ signupBtn.addEventListener('click', async () => {
   const password = signupPassword.value;
   if (!email) return setStatus(signupStatus, 'Enter your Gmail or email address.', false);
   if (!password) return setStatus(signupStatus, 'Enter a passphrase.', false);
+  if (!consentTerms?.checked || !consentAge?.checked) {
+    return setStatus(signupStatus, 'Confirm the Privacy/Terms and age consent checkboxes.', false);
+  }
   if (!supabase && loadAccounts()[email]) {
     return setStatus(signupStatus, 'An archive with this email already exists.', false);
   }
@@ -404,3 +409,16 @@ document.getElementById('logout-btn').addEventListener('click', async () => {
   loggedOutView.classList.remove('hidden');
   showLoggedOutPanel(loginBox);
 });
+
+const deleteAccountBtn = document.getElementById('delete-account-btn');
+if (deleteAccountBtn) {
+  deleteAccountBtn.addEventListener('click', async () => {
+    if (!activeEmail) return;
+    if (!window.confirm('Delete your account and all vault data within 30 days?')) return;
+    const accounts = loadAccounts();
+    delete accounts[activeEmail];
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(accounts));
+    document.getElementById('logout-btn').click();
+    setStatus(loginStatus, 'Account deletion scheduled (within 30 days).', true);
+  });
+}

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vaultline — Admin Usage Totals</title>
+    <link rel="stylesheet" href="/src/styles/base.css" />
+  </head>
+  <body>
+    <div class="v-test-banner">Test build. Do not store real photos yet.</div>
+    <main style="max-width:720px; margin:0 auto; padding:var(--sp-6) var(--sp-3);">
+      <div class="v-mono-label" style="color:var(--brass);">ADMIN // QUIET USAGE TOTALS</div>
+      <h1 class="v-display-xl" style="margin:6px 0 var(--sp-4);">Usage Totals</h1>
+      <div id="admin-totals" class="v-card v-mono-data">Loading totals...</div>
+    </main>
+    <script type="module">
+      import { UsageCounter } from '/src/usageCounter.js';
+      const counter = new UsageCounter({
+        async load() { return JSON.parse(localStorage.getItem('vaultline_usage_v1') || '{}'); },
+        async save(v) { localStorage.setItem('vaultline_usage_v1', JSON.stringify(v)); },
+      });
+      (async () => {
+        const totals = await counter.getTotals();
+        document.getElementById('admin-totals').textContent =
+          `USERS: ${totals.users} • ITEMS: ${totals.itemCount} • VAULT: ${(totals.vaultBytes / (1024 * 1024)).toFixed(2)} MB • BANDWIDTH: ${(totals.bandwidthBytes / (1024 * 1024)).toFixed(2)} MB`;
+      })();
+    </script>
+  </body>
+</html>

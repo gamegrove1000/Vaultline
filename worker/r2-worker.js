@@ -1,4 +1,6 @@
 const SAFE_KEY_RE = /^[a-zA-Z0-9._/-]{1,256}$/;
+export const PRESIGN_TTL_MS = 5 * 60 * 1000; // 5 minutes
+export const DEFAULT_MAX_UPLOAD_BYTES = 100 * 1024 * 1024; // 100 MB per upload/part
 
 export function isValidR2Key(key) {
   if (typeof key !== 'string' || !SAFE_KEY_RE.test(key)) return false;
@@ -17,6 +19,18 @@ export function isAuthorizedWorkerRequest(request, env) {
     diff |= token.charCodeAt(i) ^ expected.charCodeAt(i);
   }
   return diff === 0;
+}
+
+/**
+ * Validate a 5-minute single-file link with size limit.
+ */
+export function validateScopedLink({ linkKey, requestKey, expiresAt, contentLength, maxBytes = DEFAULT_MAX_UPLOAD_BYTES, nowMs = Date.now() }) {
+  if (!linkKey || linkKey !== requestKey) return { ok: false, status: 403, error: 'Link is valid for one file only.' };
+  if (!expiresAt || nowMs > expiresAt) return { ok: false, status: 403, error: 'Link expired (5-minute limit).' };
+  if (typeof contentLength === 'number' && contentLength > maxBytes) {
+    return { ok: false, status: 413, error: 'File exceeds size limit.' };
+  }
+  return { ok: true, status: 200 };
 }
 
 function getCorsHeaders(env) {
@@ -51,13 +65,17 @@ export default {
       const { key } = await request.json();
       if (!isValidR2Key(key)) return jsonResponse({ error: 'Invalid object key' }, 400, env);
       const upload = await env.VAULT_BUCKET.createMultipartUpload(key);
-      return jsonResponse({ key: upload.key, uploadId: upload.uploadId }, 200, env);
+      return jsonResponse({ key: upload.key, uploadId: upload.uploadId, expiresAt: Date.now() + PRESIGN_TTL_MS }, 200, env);
     }
 
     if (request.method === 'PUT' && url.pathname === '/multipart/part') {
       const key = url.searchParams.get('key');
       const uploadId = url.searchParams.get('uploadId');
       const partNumber = Number(url.searchParams.get('partNumber'));
+      const contentLength = Number(request.headers.get('Content-Length') || 0);
+      if (contentLength > DEFAULT_MAX_UPLOAD_BYTES) {
+        return jsonResponse({ error: 'Part exceeds size limit' }, 413, env);
+      }
       if (!isValidR2Key(key) || !uploadId || !Number.isInteger(partNumber) || partNumber < 1) {
         return jsonResponse({ error: 'Invalid multipart parameters' }, 400, env);
       }

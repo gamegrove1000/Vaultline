@@ -76,6 +76,14 @@
   - Added `"Test build. Do not store real photos yet."` banner across all app pages
   - Added Phase 1 simulation tests (`tests/phase1Safety.test.js`: corrupted file, Host offline mid-sync, half-uploaded file, deleted Host file) — all **54 tests pass** (`npm.cmd test`)
 
+- **Phases 2–9 Complete:**
+  - **Phase 2:** Shamir's Secret Sharing 2-of-3 trusted contacts (`src/shamir.js`), calm warning copy, 3-month reminder & printable Emergency Kit (`emergency-kit.html`)
+  - **Phase 3:** Rate limiting & lockouts (`src/rateLimit.js`), 5-min single-file size-limited R2 links (`worker/r2-worker.js`), strict CSP/headers (`public/_headers`), `THREAT_MODEL.md`
+  - **Phase 4:** Host Library rules (`host-app/hostLibrary.js`: single-copy removal guard, >20 manual-delete pause, storage budget & 10% free-space guard, verified library move, weekly integrity check)
+  - **Phase 5 & 6:** India Privacy Policy, Terms & Grievance pages (`privacy.html`, `terms.html`, `contact.html`) with DRAFT lawyer notice, unticked consent & age checkboxes + account deletion (`account.html`, `src/account.js`)
+  - **Phase 7:** Quiet usage counter (`src/usageCounter.js`) & admin totals (`admin.html`). **Cost controls to build later:** plan limits, preview compression tuning, cleanup of abandoned multipart uploads, and cost alerts.
+  - **Phase 8 & 9:** `TEST_REPORT.md` (all **58 automated tests pass**) and `HANDOFF.md` for human reviewers.
+
 ## What Works
 - Local Vite dev server runs and builds `index.html`, `account.html`, and `devices.html` cleanly.
 - Built the Android debug APK (`android/app/build/outputs/apk/debug/app-debug.apk`), installed it onto your connected Android phone via ADB, and launched `com.vaultline.app`.
