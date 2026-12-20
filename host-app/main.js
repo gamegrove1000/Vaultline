@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, dialog, nativeImage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, dialog, nativeImage, safeStorage } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { syncVaultItems } = require('./syncEngine.js');
@@ -179,22 +179,33 @@ ipcMain.handle('run-host-sync', async (_event, pendingItems = []) => {
   const sodium = mod.default;
   await sodium.ready;
 
-  const keyPath = path.join(app.getPath('userData'), 'host-sign-key.json');
+  const encKeyPath = path.join(app.getPath('userData'), 'host-sign-key.enc');
+  const legacyKeyPath = path.join(app.getPath('userData'), 'host-sign-key.json');
   let signPrivateKey;
-  if (fs.existsSync(keyPath)) {
-    const saved = JSON.parse(fs.readFileSync(keyPath, 'utf8'));
+
+  if (fs.existsSync(encKeyPath) && safeStorage.isEncryptionAvailable()) {
+    const encryptedBuf = fs.readFileSync(encKeyPath);
+    const saved = JSON.parse(safeStorage.decryptString(encryptedBuf));
     signPrivateKey = sodium.from_base64(saved.privateKey);
+  } else if (fs.existsSync(legacyKeyPath)) {
+    const saved = JSON.parse(fs.readFileSync(legacyKeyPath, 'utf8'));
+    signPrivateKey = sodium.from_base64(saved.privateKey);
+    if (safeStorage.isEncryptionAvailable()) {
+      fs.writeFileSync(encKeyPath, safeStorage.encryptString(JSON.stringify(saved)));
+      fs.unlinkSync(legacyKeyPath);
+    }
   } else {
     const kp = sodium.crypto_sign_keypair();
     signPrivateKey = kp.privateKey;
-    fs.writeFileSync(
-      keyPath,
-      JSON.stringify({
-        publicKey: sodium.to_base64(kp.publicKey),
-        privateKey: sodium.to_base64(kp.privateKey),
-      }),
-      'utf8'
-    );
+    const payload = JSON.stringify({
+      publicKey: sodium.to_base64(kp.publicKey),
+      privateKey: sodium.to_base64(kp.privateKey),
+    });
+    if (safeStorage.isEncryptionAvailable()) {
+      fs.writeFileSync(encKeyPath, safeStorage.encryptString(payload));
+    } else {
+      fs.writeFileSync(legacyKeyPath, payload, 'utf8');
+    }
   }
 
   const { results, errors } = await syncVaultItems({

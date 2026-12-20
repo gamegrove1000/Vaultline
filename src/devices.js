@@ -11,6 +11,7 @@ import { ITEM_STATUSES } from './itemStatus.js';
 import { animateCountUp } from './motion.js';
 import { showToast } from './uiFeedback.js';
 import { NotificationCenter } from './notifications.js';
+import { savePrivateDeviceKey, loadPrivateDeviceKey } from './deviceKeyStore.js';
 
 const LOCAL_DEVICE_KEY = 'vaultline_this_device_v1';
 const SERVER_DEVICES_KEY = 'vaultline_devices_server_v1';
@@ -146,16 +147,30 @@ async function ensureThisDevice() {
   const saved = localStorage.getItem(LOCAL_DEVICE_KEY);
   if (saved) {
     thisDevice = JSON.parse(saved);
+    if (thisDevice.privateKeyB64) {
+      // Migrate legacy plaintext private key out of localStorage
+      const migrated = await savePrivateDeviceKey(thisDevice.privateKeyB64);
+      if (migrated) {
+        const sanitized = { ...thisDevice };
+        delete sanitized.privateKeyB64;
+        localStorage.setItem(LOCAL_DEVICE_KEY, JSON.stringify(sanitized));
+      }
+    } else {
+      const priv = await loadPrivateDeviceKey();
+      if (priv) thisDevice.privateKeyB64 = priv;
+    }
   } else {
     const { publicKeyB64, privateKeyB64 } = await generateDeviceKeypair();
+    const storedInKeystore = await savePrivateDeviceKey(privateKeyB64);
     thisDevice = {
       id: `dev-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       name: 'Command Browser',
       type: 'web',
       publicKeyB64,
-      privateKeyB64,
+      ...(storedInKeystore ? {} : { privateKeyB64 }),
     };
     localStorage.setItem(LOCAL_DEVICE_KEY, JSON.stringify(thisDevice));
+    thisDevice.privateKeyB64 = privateKeyB64;
     logActivity(`Generated local X25519 keypair for ${thisDevice.name}.`);
   }
 

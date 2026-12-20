@@ -8,7 +8,7 @@
     "start": "electron ."
   },
   "devDependencies": {
-    "electron": "^33.2.0"
+    "electron": "^45.8.2"
   },
   "dependencies": {
     "libsodium-wrappers-sumo": "^0.8.4"

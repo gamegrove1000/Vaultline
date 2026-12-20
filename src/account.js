@@ -8,6 +8,13 @@ import {
   unwrapMasterKey,
 } from './crypto.js';
 import { supabase } from './supabaseClient.js';
+import { RateLimiter } from './rateLimit.js';
+
+const authLimiter = new RateLimiter({
+  maxAttempts: 5,
+  windowMs: 15 * 60 * 1000,
+  lockoutMs: 15 * 60 * 1000,
+});
 
 const STORAGE_KEY = 'vaultline_accounts_v1';
 
@@ -269,6 +276,11 @@ signupBtn.addEventListener('click', async () => {
   if (!supabase && loadAccounts()[email]) {
     return setStatus(signupStatus, 'An archive with this email already exists.', false);
   }
+  const signupCheck = authLimiter.checkAllowed(`signup:${email}`);
+  if (!signupCheck.allowed) {
+    const mins = Math.max(1, Math.ceil(signupCheck.retryAfterMs / 60000));
+    return setStatus(signupStatus, `Too many attempts. Try again in ${mins} minute(s).`, false);
+  }
 
   signupBtn.disabled = true;
   setStatus(signupStatus, 'Creating account and generating keys...', true);
@@ -277,9 +289,11 @@ signupBtn.addEventListener('click', async () => {
     const wrappedMasterKey = await wrapMasterKey(masterKey, password);
     const keyCheck = await createKeyCheck(masterKey);
     await saveAccountRecord(email, password, { wrappedMasterKey, keyCheck });
+    authLimiter.recordSuccess(`signup:${email}`);
     signupPassword.value = '';
     showRecoveryPhraseConfirmation(email, masterKey, phrase);
   } catch (err) {
+    authLimiter.recordFailure(`signup:${email}`);
     setStatus(signupStatus, err.message, false);
   } finally {
     signupBtn.disabled = false;
@@ -292,18 +306,26 @@ loginBtn.addEventListener('click', async () => {
   if (!email || !password) {
     return setStatus(loginStatus, 'Enter your email and passphrase.', false);
   }
+  const loginCheck = authLimiter.checkAllowed(`login:${email}`);
+  if (!loginCheck.allowed) {
+    const mins = Math.max(1, Math.ceil(loginCheck.retryAfterMs / 60000));
+    return setStatus(loginStatus, `Too many failed attempts. Locked for ${mins} minute(s).`, false);
+  }
 
   loginBtn.disabled = true;
   setStatus(loginStatus, 'Signing in and deriving key...', true);
   try {
     const record = await fetchAccountRecord(email, password);
     if (!record) {
+      authLimiter.recordFailure(`login:${email}`);
       return setStatus(loginStatus, 'No archive found for that email.', false);
     }
     const masterKey = await unwrapMasterKey(record.wrappedMasterKey, password);
+    authLimiter.recordSuccess(`login:${email}`);
     loginPassword.value = '';
     enterLoggedInState(email, masterKey, true);
   } catch (err) {
+    authLimiter.recordFailure(`login:${email}`);
     setStatus(loginStatus, err.message, false);
   } finally {
     loginBtn.disabled = false;
@@ -322,6 +344,11 @@ recoverBtn.addEventListener('click', async () => {
   if (!record) {
     return setStatus(recoverStatus, 'No local archive found for that email.', false);
   }
+  const recoverCheck = authLimiter.checkAllowed(`recover:${email}`);
+  if (!recoverCheck.allowed) {
+    const mins = Math.max(1, Math.ceil(recoverCheck.retryAfterMs / 60000));
+    return setStatus(recoverStatus, `Too many failed recovery attempts. Locked for ${mins} minute(s).`, false);
+  }
 
   recoverBtn.disabled = true;
   setStatus(recoverStatus, 'Verifying recovery words...', true);
@@ -336,9 +363,11 @@ recoverBtn.addEventListener('click', async () => {
 
     const newWrappedMasterKey = await wrapMasterKey(restoredMasterKey, newPassword);
     await updateAccountWrappedKey(email, newPassword, newWrappedMasterKey, record.keyCheck);
+    authLimiter.recordSuccess(`recover:${email}`);
     recoverNewPassword.value = '';
     enterLoggedInState(email, restoredMasterKey, true);
   } catch (err) {
+    authLimiter.recordFailure(`recover:${email}`);
     setStatus(recoverStatus, err.message, false);
   } finally {
     recoverBtn.disabled = false;
