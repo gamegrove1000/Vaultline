@@ -1,39 +1,42 @@
 :root {
   color-scheme: dark;
 
-  /* Surfaces */
-  --bg-void: #000000;
-  --bg-surface: #090908;
-  --bg-elevated: #111110;
+  /* Warm Deep Dark Surfaces */
+  --bg-void: #0C0B0A;
+  --bg-surface: #151311;
+  --bg-elevated: #1E1B18;
 
-  /* Text (WCAG AA+ contrast on jet black) */
-  --text-primary: #F0ECE3;
-  --text-muted: #A4A096;
-  --text-faint: #706C64;
+  /* High-Contrast Warm Text */
+  --text-primary: #F6F2EB;
+  --text-muted: #B8B0A4;
+  --text-faint: #847D72;
 
-  /* Accent & Frosted Glass Hairlines */
-  --brass: #C9A96A;
-  --brass-dim: #7A6740;
-  --border-hairline: rgba(255, 255, 255, 0.14);
-  --border-active: rgba(255, 255, 255, 0.36);
-  --glass-bg: rgba(255, 255, 255, 0.032);
-  --glass-bg-elevated: rgba(255, 255, 255, 0.056);
-  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.11);
-  --glass-blur: blur(22px) saturate(135%);
+  /* Warm Amber / Soft Gold Accent */
+  --brass: #E8AD48;
+  --brass-soft: #F4C46B;
+  --brass-dim: rgba(232, 173, 72, 0.28);
+  --border-hairline: rgba(255, 248, 236, 0.12);
+  --border-active: rgba(232, 173, 72, 0.55);
+  --glass-bg: rgba(255, 248, 236, 0.045);
+  --glass-bg-elevated: rgba(255, 248, 236, 0.08);
+  --glass-specular: inset 0 1px 0 rgba(255, 248, 236, 0.09);
+  --glass-blur: blur(18px);
 
   /* Semantic */
-  --danger: #C25349;
-  --success: #82A384;
+  --danger: #E06C62;
+  --success: #82B386;
 
-  /* Typography */
-  --font-display: 'Cormorant Garamond', Georgia, serif;
-  --font-body: 'Instrument Sans', system-ui, sans-serif;
-  --font-mono: 'Google Sans Code', monospace;
+  /* Friendly Readable Typography */
+  --font-display: 'Fraunces', Georgia, serif;
+  --font-body: 'Nunito', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Nunito', system-ui, -apple-system, sans-serif;
 
-  /* Shape */
-  --radius-sharp: 18px;
+  /* Soft Rounded Shapes & Gentle Shadows */
+  --radius-sharp: 24px;
+  --radius-card: 26px;
   --radius-pill: 999px;
-  --shadow-float: 0 24px 56px rgba(0, 0, 0, 0.84);
+  --shadow-soft: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --shadow-float: 0 20px 48px rgba(0, 0, 0, 0.65);
 
   /* 8px Spacing Scale */
   --sp-1: 8px;

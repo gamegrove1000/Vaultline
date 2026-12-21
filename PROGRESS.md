@@ -129,6 +129,10 @@
   - **Part 4 (Clear Transfer Status):** Added plain-text Transfer Status panels with normal `<progress>` bars, laptop online/last-seen + battery state, waiting/transferring/done counts, speed/ETA, failures with Retry, and last 50 transfers history.
   - **Final Checks:** Added `tests/transferChecks.test.js` and `TRANSFER_TEST_REPORT.md` — all **65 automated tests pass** (`npm.cmd test`).
 
+- **Part 1 (Warm, Friendly Look & Feel) Complete:**
+  - Installed `motion` (Motion One) for smooth 60fps spring animations.
+  - Updated `src/styles/tokens.css`, `src/styles/base.css`, and `DESIGN.md` with warm deep dark surfaces (`#0C0B0A`), warm amber/soft gold accent (`#E8AD48`), `Fraunces` headings, `Nunito` body (`17px+`), `56px` pill buttons, `26px` soft rounded cards, gentle shadows, and `2px` rounded icons.
+
 ## What Is Next
-- Activate Cloudflare R2 free tier, paste Bucket Name + Access Key ID + Secret Access Key into `.env`, deploy `worker/r2-worker.js`, and push the final wireless Android APK update.
+- **Parts 2–6 & Final Checks:** Simple Home screen, 3 main actions (Upload, My photos, Keys), simple Laptop screen & clean Laptop app, 3-step no-code setup, 60fps Motion One animations, and `SIMPLE_APP_TEST.md`.
 - Create the Cloudflare Worker for presigned R2 upload/download URLs, wire up multi-image R2 upload, and add the second photo-viewing page (`decrypt.html`).
