@@ -1,49 +1,49 @@
 :root {
   color-scheme: dark;
 
-  /* Warm Deep Dark Surfaces */
-  --bg-void: #0C0B0A;
-  --bg-surface: #151311;
-  --bg-elevated: #1E1B18;
+  /* Crisp Obsidian Surfaces */
+  --bg-void: #09090b;
+  --bg-surface: #131316;
+  --bg-elevated: #1c1c21;
 
-  /* High-Contrast Warm Text */
-  --text-primary: #F6F2EB;
-  --text-muted: #B8B0A4;
-  --text-faint: #847D72;
+  /* High-Contrast Crisp Text */
+  --text-primary: #fafafa;
+  --text-muted: #a1a1aa;
+  --text-faint: #71717a;
 
-  /* Warm Amber / Soft Gold Accent */
-  --brass: #E8AD48;
-  --brass-soft: #F4C46B;
-  --brass-dim: rgba(232, 173, 72, 0.28);
-  --border-hairline: rgba(255, 248, 236, 0.12);
-  --border-active: rgba(232, 173, 72, 0.55);
-  --glass-bg: rgba(255, 248, 236, 0.045);
-  --glass-bg-elevated: rgba(255, 248, 236, 0.08);
-  --glass-specular: inset 0 1px 0 rgba(255, 248, 236, 0.09);
-  --glass-blur: blur(18px);
+  /* Warm Gold Accent */
+  --brass: #e2b45a;
+  --brass-soft: #f0ca7a;
+  --brass-dim: rgba(226, 180, 90, 0.25);
+  --border-hairline: rgba(255, 255, 255, 0.09);
+  --border-active: rgba(226, 180, 90, 0.55);
+  --glass-bg: rgba(22, 22, 26, 0.78);
+  --glass-bg-elevated: rgba(32, 32, 38, 0.85);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --glass-blur: blur(20px);
 
   /* Semantic */
-  --danger: #E06C62;
-  --success: #82B386;
+  --danger: #ef6461;
+  --success: #4ade80;
 
-  /* Friendly Readable Typography */
-  --font-display: 'Fraunces', Georgia, serif;
-  --font-body: 'Nunito', system-ui, -apple-system, sans-serif;
-  --font-mono: 'Nunito', system-ui, -apple-system, sans-serif;
+  /* Modern Flagship Typography */
+  --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
 
-  /* Soft Rounded Shapes & Gentle Shadows */
-  --radius-sharp: 24px;
-  --radius-card: 26px;
+  /* Clean Native Radii */
+  --radius-sharp: 16px;
+  --radius-card: 22px;
   --radius-pill: 999px;
-  --shadow-soft: 0 12px 32px rgba(0, 0, 0, 0.45);
-  --shadow-float: 0 20px 48px rgba(0, 0, 0, 0.65);
+  --shadow-soft: 0 8px 28px rgba(0, 0, 0, 0.45);
+  --shadow-float: 0 18px 44px rgba(0, 0, 0, 0.65);
 
-  /* 8px Spacing Scale */
+  /* Spacing */
   --sp-1: 8px;
   --sp-2: 16px;
-  --sp-3: 24px;
-  --sp-4: 32px;
-  --sp-6: 48px;
+  --sp-3: 22px;
+  --sp-4: 28px;
+  --sp-6: 44px;
   --sp-8: 64px;
   --sp-12: 96px;
 }

@@ -8,93 +8,164 @@
     <link rel="stylesheet" href="/src/styles/base.css" />
     <style>
       .home-shell {
-        position: relative;
-        z-index: 1;
         width: 100%;
         max-width: 480px;
         min-height: 100dvh;
         margin: 0 auto;
-        padding: calc(20px + env(safe-area-inset-top)) 16px calc(96px + env(safe-area-inset-bottom));
+        padding: calc(18px + env(safe-area-inset-top)) 16px calc(98px + env(safe-area-inset-bottom));
         display: flex;
         flex-direction: column;
         gap: 16px;
       }
-      .home-greeting {
-        padding: 8px 4px 4px;
+      .home-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 4px 2px;
       }
-      .home-sub {
-        margin: 6px 0 0;
-        color: var(--text-muted);
-        font-size: 1rem;
-      }
-      .home-actions {
+      .hero-photos-card {
         display: flex;
         flex-direction: column;
         gap: 14px;
+        background: linear-gradient(160deg, #1b1b20 0%, #121215 100%);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        cursor: pointer;
+        transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease;
       }
-      .home-big-btn {
-        width: 100%;
-        min-height: 66px;
-        justify-content: flex-start;
-        padding: 16px 24px;
-        font-size: 1.15rem;
+      .hero-photos-card:active {
+        transform: scale(0.985);
+      }
+      .hero-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .chip-row {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .quick-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 10px 16px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.07);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        color: var(--text-primary);
+        text-decoration: none;
+        font-size: 0.92rem;
+        font-weight: 600;
+        transition: background-color 150ms ease, transform 150ms ease;
+      }
+      .quick-chip:active {
+        transform: scale(0.95);
+      }
+      .quick-chip--accent {
+        background: var(--brass);
+        color: #161108;
+        border-color: var(--brass);
+      }
+      .action-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      .tile-btn {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: space-between;
+        min-height: 112px;
+        padding: 18px;
+        border-radius: 22px;
+        border: 1px solid var(--border-hairline);
+        background: var(--bg-surface);
+        color: var(--text-primary);
+        text-decoration: none;
+        font-weight: 700;
+        font-size: 1.02rem;
+        box-shadow: var(--shadow-soft);
+        transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease;
+      }
+      .tile-btn:active {
+        transform: scale(0.96);
+      }
+      .tile-btn--primary {
+        background: var(--brass);
+        color: #161108;
+        border-color: var(--brass);
       }
       .laptop-card {
         display: flex;
         flex-direction: column;
-        gap: 14px;
-      }
-      .laptop-card p {
-        margin: 0;
-        color: var(--text-muted);
-      }
-      .space-card {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 14px;
-        flex-wrap: wrap;
+        gap: 12px;
       }
       .hidden { display: none !important; }
     </style>
   </head>
   <body>
     <main class="home-shell">
-      <header class="home-greeting v-stagger">
-        <h1 id="home-greeting-text" class="v-display-xl">Good evening</h1>
-        <p class="home-sub">Only you can see your photos.</p>
+      <header class="home-header v-stagger">
+        <div>
+          <h1 id="home-greeting-text" class="v-display-xl" style="font-size: 1.85rem; font-weight: 700;">Good afternoon</h1>
+          <p style="margin: 2px 0 0; color: var(--text-muted); font-size: 0.92rem;">Only you can see your photos</p>
+        </div>
+        <span class="v-tag v-tag--success">
+          <span class="v-status-dot v-status-dot--online"></span>
+          Private
+        </span>
       </header>
 
-      <section class="home-actions v-stagger">
-        <a href="/gallery.html?action=upload" class="v-btn v-btn--primary home-big-btn">
+      <!-- Interactive My Photos Hero Card -->
+      <section id="home-photos-card" class="v-card hero-photos-card v-stagger">
+        <div class="hero-top">
+          <div>
+            <h2 class="v-display-md" style="font-weight: 700;">My photos</h2>
+            <p id="home-photo-count" style="margin: 2px 0 0; color: var(--text-muted); font-size: 0.95rem;">Tap to browse or pick a view</p>
+          </div>
+          <svg class="v-icon" viewBox="0 0 24 24" style="color: var(--brass); width: 26px; height: 26px;"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+        </div>
+        <div id="home-photos-options" class="chip-row">
+          <a href="/gallery.html" class="quick-chip quick-chip--accent">All photos</a>
+          <a href="/gallery.html?filter=fav" class="quick-chip">Favourites</a>
+          <a href="/gallery.html?action=upload" class="quick-chip">Add new</a>
+        </div>
+      </section>
+
+      <!-- Big Tactile 2-Column Actions -->
+      <section class="action-grid v-stagger">
+        <a href="/gallery.html?action=upload" class="tile-btn tile-btn--primary">
           <svg class="v-icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-          Upload photos
+          <span>Upload photos</span>
         </a>
-        <a href="/gallery.html" class="v-btn home-big-btn">
-          <svg class="v-icon" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
-          My photos
-        </a>
-        <a href="/account.html#keys" class="v-btn home-big-btn">
-          <svg class="v-icon" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="M21 2l-9.6 9.6"/><path d="M15.5 7.5l3 3L22 7l-3-3"/></svg>
-          Keys
+        <a href="/account.html#keys" class="tile-btn">
+          <svg class="v-icon" viewBox="0 0 24 24" style="color: var(--brass);"><circle cx="7.5" cy="15.5" r="5.5"/><path d="M21 2l-9.6 9.6"/><path d="M15.5 7.5l3 3L22 7l-3-3"/></svg>
+          <span>Keys</span>
         </a>
       </section>
 
+      <!-- Calm Laptop Card -->
       <section class="v-card laptop-card v-stagger">
-        <h2 class="v-display-md">Laptop</h2>
-        <p id="home-laptop-line">Checking your laptop...</p>
+        <div style="display:flex; align-items:center; justify-content:space-between;">
+          <h2 class="v-display-md" style="font-size: 1.2rem; font-weight: 700;">Laptop</h2>
+          <span id="home-laptop-dot" class="v-status-dot"></span>
+        </div>
+        <p id="home-laptop-line" style="margin: 0; color: var(--text-muted); font-size: 0.95rem;">Checking your laptop...</p>
         <a id="home-send-laptop-btn" href="/devices.html" class="v-btn" style="width:100%;">
-          <svg class="v-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><line x1="2" y1="20" x2="22" y2="20"/></svg>
           Send photos to laptop
         </a>
       </section>
 
-      <section id="home-space-card" class="v-card space-card hidden v-stagger">
+      <!-- Gentle Space Card (only shown when safe) -->
+      <section id="home-space-card" class="v-card hidden v-stagger" style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
         <div>
           <strong style="display:block;">Free up phone space</strong>
-          <span id="home-space-sub" style="color: var(--text-muted); font-size: 0.95rem;">Photos already safe on your laptop can be cleared here.</span>
+          <span style="color: var(--text-muted); font-size: 0.9rem;">Clear photos already safe on your laptop</span>
         </div>
-        <a href="/gallery.html?action=free-space" class="v-btn" style="min-height: 48px; padding: 10px 18px;">Free up phone space</a>
+        <a href="/gallery.html?action=free-space" class="v-btn" style="min-height: 46px; padding: 10px 18px;">Open</a>
       </section>
     </main>
 

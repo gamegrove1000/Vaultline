@@ -18,10 +18,18 @@ async function initHome() {
   if (greetingEl) greetingEl.textContent = getTimeGreeting();
 
   const laptopLineEl = document.getElementById('home-laptop-line');
+  const laptopDotEl = document.getElementById('home-laptop-dot');
+  const photoCountEl = document.getElementById('home-photo-count');
   const spaceCardEl = document.getElementById('home-space-card');
 
   try {
     const items = await queueStorage.getAllVaultItems();
+    if (photoCountEl) {
+      photoCountEl.textContent =
+        items.length === 0
+          ? 'No photos yet — tap Add new to start'
+          : `${items.length} ${items.length === 1 ? 'photo' : 'photos'} backed up`;
+    }
     const waitingCount = items.filter(
       (i) => !i.storageStatus || i.storageStatus === ITEM_STATUSES.VAULT_ONLY
     ).length;
@@ -32,6 +40,10 @@ async function initHome() {
     const devicesState = JSON.parse(localStorage.getItem('vaultline_devices_server_v1') || 'null');
     const hostDev = devicesState?.devices?.find((d) => d.type === 'host' && !d.revoked);
     const laptopOnline = hostDev ? isDeviceOnline(hostDev.lastSeen) : false;
+
+    if (laptopDotEl) {
+      laptopDotEl.classList.toggle('v-status-dot--online', laptopOnline);
+    }
 
     if (!laptopOnline) {
       laptopLineEl.textContent =

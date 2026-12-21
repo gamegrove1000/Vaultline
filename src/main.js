@@ -276,6 +276,7 @@ async function saveEncryptedVaultState() {
 }
 
 function renderAlbumOptions() {
+  if (!albumFilter || !assignAlbumSelect) return;
   const current = albumFilter.value;
   albumFilter.replaceChildren();
   assignAlbumSelect.replaceChildren();
@@ -337,7 +338,7 @@ function rebuildTimeline() {
       dateFrom: dateFromInput.value,
       dateTo: dateToInput.value,
       favouritesOnly: Boolean(document.getElementById('fav-filter')?.checked),
-      albumId: albumFilter.value,
+      albumId: albumFilter?.value || '',
     });
   }
 
@@ -787,7 +788,7 @@ viewerDownloadBtn.addEventListener('click', async () => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 
-viewerAlbumBtn.addEventListener('click', () => {
+viewerAlbumBtn?.addEventListener('click', () => {
   viewerInfoPanel.classList.add('open');
 });
 
@@ -902,8 +903,8 @@ clearCacheBtn.addEventListener('click', async () => {
   rebuildTimeline();
 });
 
-createAlbumBtn.addEventListener('click', async () => {
-  const name = newAlbumInput.value.trim();
+createAlbumBtn?.addEventListener('click', async () => {
+  const name = newAlbumInput?.value.trim();
   if (!name) return;
   vaultState.albums.push({
     id: `alb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -916,7 +917,7 @@ createAlbumBtn.addEventListener('click', async () => {
   rebuildTimeline();
 });
 
-for (const el of [searchInput, dateFromInput, dateToInput, albumFilter, favFilter]) {
+for (const el of [searchInput, dateFromInput, dateToInput, albumFilter, favFilter].filter(Boolean)) {
   el.addEventListener('input', rebuildTimeline);
   el.addEventListener('change', rebuildTimeline);
 }
@@ -927,7 +928,7 @@ cancelSelectionBtn.addEventListener('click', () => {
   renderVisibleRows();
 });
 
-assignAlbumSelect.addEventListener('change', async () => {
+assignAlbumSelect?.addEventListener('change', async () => {
   const albumId = assignAlbumSelect.value;
   if (!albumId || selectedOrder.length === 0) return;
   for (const id of selectedOrder) {
@@ -1377,4 +1378,31 @@ if (urlParams.get('action') === 'upload') {
 } else if (urlParams.get('action') === 'free-space') {
   filtersPanel.classList.remove('hidden');
   toggleFiltersBtn.classList.add('active');
+}
+if (urlParams.get('filter') === 'fav' && favFilter) {
+  favFilter.checked = true;
+}
+
+const chipAllBtn = document.getElementById('chip-all-btn');
+const chipFavBtn = document.getElementById('chip-fav-btn');
+const chipUploadBtn = document.getElementById('chip-upload-btn');
+if (chipAllBtn && chipFavBtn) {
+  chipAllBtn.addEventListener('click', () => {
+    if (favFilter) favFilter.checked = false;
+    chipAllBtn.classList.add('v-tag--brass');
+    chipFavBtn.classList.remove('v-tag--brass');
+    rebuildTimeline();
+  });
+  chipFavBtn.addEventListener('click', () => {
+    if (favFilter) favFilter.checked = true;
+    chipFavBtn.classList.add('v-tag--brass');
+    chipAllBtn.classList.remove('v-tag--brass');
+    rebuildTimeline();
+  });
+}
+if (chipUploadBtn) {
+  chipUploadBtn.addEventListener('click', () => {
+    uploadPanel.classList.remove('hidden');
+    toggleUploadBtn.classList.add('active');
+  });
 }
