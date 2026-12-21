@@ -218,8 +218,8 @@
             <span class="v-tag v-tag--success">Confirmed on Host</span>
           </div>
 
-          <div class="v-card v-card--elevated v-border-draw">
-            <div class="v-mono-label">SURFACE 02 • PAIRED HOST (BORDER DRAW)</div>
+          <div class="v-card v-card--elevated">
+            <div class="v-mono-label">SURFACE 02 • PAIRED HOST</div>
             <h3 class="v-display-md" style="margin: var(--sp-1) 0;">Studio Archive PC</h3>
             <div class="v-mono-data" style="color: var(--text-muted); margin-bottom: var(--sp-2);">
               KEY: 8A4F10C9 • HEARTBEAT 12S AGO
@@ -232,35 +232,31 @@
         </div>
       </section>
 
-      <!-- 5. Motion System -->
-      <section class="ds-section v-reveal" style="--reveal-index: 2;">
+      <!-- 5. Feedback Motion Only -->
+      <section class="ds-section">
         <div class="ds-section-head">
-          <h2 class="v-display-md">Motion &amp; Telemetry</h2>
-          <span class="v-mono-label">05 / KINETICS</span>
+          <h2 class="v-display-md">Feedback &amp; Loading</h2>
+          <span class="v-mono-label">05 / FEEDBACK ONLY</span>
         </div>
 
         <div class="ds-grid">
-          <div class="v-card v-border-draw">
-            <div class="v-mono-label">COUNT-UP METRICS</div>
-            <div class="v-display-xl" style="margin: var(--sp-1) 0;" data-count-to="5000">0</div>
+          <div class="v-card">
+            <div class="v-mono-label">STATIC TELEMETRY</div>
+            <div class="v-display-xl" style="margin: var(--sp-1) 0;">5000</div>
             <div class="v-mono-data" style="color: var(--text-muted);">
-              CACHE: <span data-count-to="14.28" data-decimals="2" data-suffix=" MB">0 MB</span> / 500 MB
+              CACHE: 14.28 MB / 500 MB
             </div>
           </div>
 
           <div class="v-card">
-            <div class="v-mono-label" style="margin-bottom: var(--sp-2);">FAINT BRASS SKELETON</div>
-            <div class="v-skeleton" style="height: 14px; width: 70%; margin-bottom: var(--sp-1);"></div>
-            <div class="v-skeleton" style="height: 14px; width: 45%; margin-bottom: var(--sp-2);"></div>
-            <div class="v-skeleton" style="height: 64px; width: 100%;"></div>
+            <div class="v-mono-label" style="margin-bottom: var(--sp-2);">LOADING SPINNER</div>
+            <div style="display:flex; align-items:center; gap: 12px;">
+              <span class="v-spinner" aria-label="Loading"></span>
+              <span class="v-mono-data">Working...</span>
+            </div>
           </div>
         </div>
       </section>
     </main>
-
-    <script type="module">
-      import { initCountUps } from '/src/motion.js';
-      initCountUps();
-    </script>
   </body>
 </html>

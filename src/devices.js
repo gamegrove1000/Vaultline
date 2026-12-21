@@ -8,7 +8,6 @@ import {
 import { generateRecoveryAndMasterKey } from './crypto.js';
 import { queueStorage } from './queueStorage.js';
 import { ITEM_STATUSES } from './itemStatus.js';
-import { animateCountUp } from './motion.js';
 import { showToast } from './uiFeedback.js';
 import { NotificationCenter } from './notifications.js';
 import { savePrivateDeviceKey, loadPrivateDeviceKey } from './deviceKeyStore.js';
@@ -32,8 +31,6 @@ const store = new DevicePairingStore({
 const devicesListEl = document.getElementById('devices-list');
 const riskListEl = document.getElementById('risk-list');
 const activityLogEl = document.getElementById('activity-log');
-const datapathCard = document.getElementById('datapath-card');
-const toggleSyncAnimBtn = document.getElementById('toggle-sync-anim');
 const fixRiskBtn = document.getElementById('fix-risk-btn');
 
 const createPairingBtn = document.getElementById('create-pairing-btn');
@@ -72,12 +69,6 @@ function logActivity(message) {
   activityLogEl.replaceChildren(frag);
 }
 
-toggleSyncAnimBtn.addEventListener('click', () => {
-  const active = datapathCard.classList.toggle('syncing');
-  toggleSyncAnimBtn.textContent = active ? 'Pause Sync' : 'Simulate Sync';
-  logActivity(active ? 'Data path replication active.' : 'Data path idle.');
-});
-
 const recentOriginalsText = document.getElementById('recent-originals-text');
 const capGbInput = document.getElementById('cap-gb-input');
 const saveCapBtn = document.getElementById('save-cap-btn');
@@ -112,10 +103,10 @@ async function refreshTelemetry() {
   const capGb = Number(localStorage.getItem(CAP_STORAGE_KEY) || '5');
   recentOriginalsText.textContent = `Recent originals: ${recentGb} GB of ${capGb} GB`;
 
-  animateCountUp(document.getElementById('kpi-total'), total);
-  animateCountUp(document.getElementById('kpi-safe'), safe);
-  animateCountUp(document.getElementById('kpi-risk'), riskItems.length);
-  animateCountUp(document.getElementById('kpi-storage'), totalMb, { decimals: 2, suffix: ' MB' });
+  document.getElementById('kpi-total').textContent = String(total);
+  document.getElementById('kpi-safe').textContent = String(safe);
+  document.getElementById('kpi-risk').textContent = String(riskItems.length);
+  document.getElementById('kpi-storage').textContent = `${totalMb.toFixed(2)} MB`;
 
   if (riskItems.length === 0) {
     riskListEl.textContent = 'All archive items have verified second copies.';
@@ -137,10 +128,8 @@ async function refreshTelemetry() {
 }
 
 fixRiskBtn.addEventListener('click', async () => {
-  datapathCard.classList.add('syncing');
-  logActivity('Queued single-copy items for Host replication.');
-  showToast('Replication queued for online Host');
-  setTimeout(() => datapathCard.classList.remove('syncing'), 3000);
+  logActivity('Queued single-copy items for laptop backup.');
+  showToast('Backup queued for online laptop');
 });
 
 async function ensureThisDevice() {
@@ -281,7 +270,7 @@ async function refreshPendingApproval() {
   }
 }
 
-createPairingBtn.addEventListener('click', async () => {
+createPairingBtn?.addEventListener('click', async () => {
   if (!sessionMasterKey) {
     const { masterKey } = await generateRecoveryAndMasterKey();
     sessionMasterKey = masterKey;
@@ -302,7 +291,7 @@ createPairingBtn.addEventListener('click', async () => {
   await refreshPendingApproval();
 });
 
-approvePairingBtn.addEventListener('click', async () => {
+approvePairingBtn?.addEventListener('click', async () => {
   if (!activePairingCode || !sessionMasterKey) return;
   try {
     await store.approvePairingRequest(activePairingCode, sessionMasterKey);
@@ -316,7 +305,7 @@ approvePairingBtn.addEventListener('click', async () => {
   }
 });
 
-requestPairingBtn.addEventListener('click', async () => {
+requestPairingBtn?.addEventListener('click', async () => {
   const code = extractCodeFromInput(joinCodeInput.value);
   if (!code) {
     joinStatusEl.textContent = 'ENTER SHORT CODE OR QR PAYLOAD.';
@@ -345,7 +334,7 @@ requestPairingBtn.addEventListener('click', async () => {
   }
 });
 
-completePairingBtn.addEventListener('click', async () => {
+completePairingBtn?.addEventListener('click', async () => {
   const code = extractCodeFromInput(joinCodeInput.value);
   const saved = sessionStorage.getItem(`pending_pair_${code}`);
   if (!saved) {

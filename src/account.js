@@ -133,9 +133,6 @@ const newPasswordInput = document.getElementById('new-password-input');
 const changePasswordBtn = document.getElementById('change-password-btn');
 const changePasswordStatus = document.getElementById('change-password-status');
 
-const vaultOpenOverlay = document.getElementById('vault-open-overlay');
-const skipOpenBtn = document.getElementById('skip-open-btn');
-
 function setStatus(el, msg, isOk) {
   el.textContent = msg;
   el.className = `status-line ${isOk ? 'status-ok' : 'status-err'}`;
@@ -158,16 +155,7 @@ function enterLoggedInState(email, masterKey, redirectWithMoment = false) {
   loggedInView.classList.remove('hidden');
 
   if (redirectWithMoment) {
-    vaultOpenOverlay.classList.remove('hidden');
-    const finish = () => {
-      if (openTimer) clearTimeout(openTimer);
-      vaultOpenOverlay.style.opacity = '0';
-      setTimeout(() => {
-        window.location.href = '/index.html';
-      }, 280);
-    };
-    skipOpenBtn.onclick = finish;
-    openTimer = setTimeout(finish, 1100);
+    window.location.href = '/index.html';
   }
 }
 

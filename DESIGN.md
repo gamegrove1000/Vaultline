@@ -24,13 +24,5 @@
 Purple/violet gradients, neon glows, glassmorphism/frosted glass, Inter/Roboto, emoji icons, large rounded corners, gradient borders, centred gradient hero headlines, generic shadowed card grids.
 
 ## Motion System
-- **Single Easing Curve:** `cubic-bezier(0.22, 1, 0.36, 1)` everywhere. No springs, no bounce.
-- **Durations:** `200ms` (hover & micro-changes), `500ms` (panels), `900ms` (entrance reveals & border draws).
-- **Page Entrance:** Elements fade in and rise `12px`, staggered by `60ms`.
-- **Border Draw:** Key panels animate a `1px` brass hairline around the perimeter on first load.
-- **Buttons:** On hover, a thin brass underline sweeps across underneath (`200ms`). No scaling, no shadows.
-- **Count-Up Numbers:** Item counts and storage sizes count up smoothly on first appearance.
-- **Status Dots:** Online status dots breathe slowly with a `3s` opacity pulse.
-- **Skeletons:** Slow faint-brass shimmer on `#141412` dark surface (never grey).
-- **Night Sky Canvas:** Single `<canvas>` capped at `30 fps`, paused when tab is hidden, `60` points on desktop / `25` on mobile, subtle hairline constellations, gentle desktop-only cursor repulsion, faint film grain, and radial vignette.
-- **Reduced Motion:** `prefers-reduced-motion: reduce` disables all movement and renders static states immediately.
+- **No decorative motion.** Plain `#000000` deep-black background with no drifting-points canvas, grain, vignette, border-draw, count-up numbers, button sweeps, breathing dots, or entrance staggers.
+- **Feedback Motion Only:** Progress bars, a simple CSS loading spinner (`.v-spinner`), and quick `150ms` menu fades (`transition: opacity 150ms ease`).

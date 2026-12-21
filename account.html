@@ -128,37 +128,8 @@
       .status-ok { color: var(--success); }
       .status-err { color: var(--danger); }
       .hidden { display: none !important; }
-
-      /* Vault-opening ring moment (< 1.5s, skippable) */
-      .vault-open-overlay {
-        position: fixed;
-        inset: 0;
-        z-index: 50;
-        background: var(--bg-void);
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: var(--sp-3);
-        transition: opacity var(--dur-panel) var(--ease-vault);
-      }
-      .vault-ring {
-        width: 88px;
-        height: 88px;
-      }
-      .vault-ring circle {
-        fill: none;
-        stroke: var(--brass);
-        stroke-width: 1.25;
-        stroke-dasharray: 252;
-        stroke-dashoffset: 252;
-        animation: drawRing 1050ms var(--ease-vault) forwards;
-      }
-      @keyframes drawRing {
-        to { stroke-dashoffset: 0; }
-      }
       @media print {
-        .v-sky-vignette, .v-sky-grain, canvas, .no-print { display: none !important; }
+        canvas, .no-print { display: none !important; }
         body { background: #fff; color: #000; }
       }
     </style>
@@ -167,13 +138,13 @@
     <div class="v-test-banner">Test build. Do not store real photos yet.</div>
     <main class="auth-shell">
       <div class="auth-col">
-        <header class="brand-head v-reveal" style="--reveal-index: 0;">
+        <header class="brand-head">
           <h1 class="brand-title">VAULTLINE</h1>
           <div class="v-mono-label brand-sub">Private Photo &amp; File Backup</div>
         </header>
 
         <!-- Logged-out: Login / Create / Recover -->
-        <div id="logged-out-view" class="v-reveal" style="--reveal-index: 1;">
+        <div id="logged-out-view">
           <section id="login-box">
             <p class="v-display-md" style="margin-bottom: var(--sp-4);">Sign in to your photos.</p>
             <div class="line-field">
@@ -275,7 +246,7 @@
 
         <!-- Logged-in Account Management -->
         <section id="logged-in-view" class="hidden">
-          <div class="v-card v-border-draw" style="margin-bottom: var(--sp-3);">
+          <div class="v-card" style="margin-bottom: var(--sp-3);">
             <div class="v-mono-label">ACTIVE SESSION</div>
             <p id="current-user-email" class="v-display-md" style="margin: var(--sp-1) 0;"></p>
             <div class="auth-actions">
@@ -317,15 +288,6 @@
         </section>
       </div>
     </main>
-
-    <!-- Vault Opening Moment (< 1.5s, skippable) -->
-    <div id="vault-open-overlay" class="vault-open-overlay hidden">
-      <svg class="vault-ring" viewBox="0 0 88 88">
-        <circle cx="44" cy="44" r="40" />
-      </svg>
-      <div class="v-mono-label" style="color: var(--brass);">Vault Unlocked</div>
-      <button id="skip-open-btn" class="auth-link" type="button">Skip</button>
-    </div>
 
     <!-- Mobile Bottom Navigation -->
     <nav class="v-bottom-nav">

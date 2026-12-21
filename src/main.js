@@ -35,7 +35,6 @@ import {
   executeFreeUpSpace,
   testRestoreRandomFive,
 } from './restoreAndFreeSpace.js';
-import { animateCountUp } from './motion.js';
 import { showToast } from './uiFeedback.js';
 import { createEncryptedShare } from './sharing.js';
 import { computeLocalTextEmbedding, indexEmbeddingsInBatches, searchByEmbedding } from './smartSearch.js';
@@ -971,10 +970,7 @@ function openFreeUpSpaceModal(candidates) {
   for (const el of [chkHash, chkHost, chkRestore]) el.classList.remove('done');
 
   freeSpaceModal.classList.remove('hidden');
-  animateCountUp(freeSpaceHeroEl, warning.totalBytes / (1024 * 1024), {
-    decimals: 2,
-    suffix: ' MB',
-  });
+  freeSpaceHeroEl.textContent = `${(warning.totalBytes / (1024 * 1024)).toFixed(2)} MB`;
 
   // Draw verification ticks one by one before showing "Remove from this phone"
   setTimeout(() => chkHash.classList.add('done'), 350);

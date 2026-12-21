@@ -115,7 +115,13 @@
 - Connected **Supabase Auth + Postgres `vault_accounts` database** (`src/supabaseClient.js`, `src/account.js`) so you can sign up and log in with your Gmail (with `localStorage` fallback when `.env` keys are empty).
 - Ran final security audit (`npm audit`: 0 vulnerabilities in root app), verified all **50 tests pass** (`npm.cmd test`), built `dist/`, synced to `android/`, and rebuilt the final `app-debug.apk`.
 
+- **Part 1 (Remove Decorative Animation & Simplify UI) Complete:**
+  - Deleted unused decorative animation files (`src/nightSky.js`, `src/motion.js`, `src/styles/motion.css`).
+  - Removed all decorative motion: drifting-points canvas/grain/vignette, animated Phone–Cloud–Laptop SVG diagram, count-up numbers, border-draw, button sweep, breathing status dots, staggered reveals, and the vault-opening ring intro.
+  - Replaced with a plain `#000000` deep-black background and kept only real-feedback motion (progress bars, simple `.v-spinner` loading spinner, and quick `150ms` menu fades).
+  - Updated `DESIGN.md` to state "No decorative motion".
+  - Removed unnecessary pairing/clutter buttons on `devices.html` to focus on the core backup flow.
+
 ## What Is Next
-- Push the latest local changes to GitHub.
-- Connect Supabase Auth + database so account records (`wrappedMasterKey`, `keyCheck`) sync to your Supabase account instead of only `localStorage`.
+- **Part 2:** Instant automatic transfer to the laptop (`host-app`: launch at startup, instant checks on startup/wake/network/Supabase Realtime, chunked resumable downloads, `powerSaveBlocker`, battery/Wi-Fi/disk-space guards).
 - Create the Cloudflare Worker for presigned R2 upload/download URLs, wire up multi-image R2 upload, and add the second photo-viewing page (`decrypt.html`).
