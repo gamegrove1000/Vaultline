@@ -1,0 +1,275 @@
+﻿--------- beginning of main
+12-21 13:15:50.170  1777  7690 D BSOHChargingDataCollector:  BSOH Sys-servce ... 
+12-21 13:15:50.170  1777  7690 D BSOHChargingDataCollector: performBatteryWork++
+12-21 13:15:50.170  1777  7690 D BSOHChargingDataCollector: performBatteryWork battery com.android.server.bsoh.device.PrimeBattery@2041927
+12-21 13:15:50.171  1777  7690 D BSOHChargingDataCollector: primeBatt readVoltage from sysFsBattVolt,  path : /sys/class/power_supply/battery/batt_voltage_now
+12-21 13:15:50.175  1777  7690 D BSOHChargingDataCollector: 0 	 BattData addData data : BattData { voltage:4.283, current:0.75, soc:0.99, temperature:35.7, status:2, timestamp:1797839150175, voltage_chg:null}
+12-21 13:15:50.175  1777  7690 D BSOHChargingDataCollector: performBatteryWork--
+12-21 13:15:50.208 31430 13584 I ISG_Wakeup_Verify: [KWD] Bargein - scores: [0.0000, 0.0000, t(13720)], [0.0000, 0.0000, t(13724)], [0.0000, 0.0000, t(13728)], [0.0000, 0.0000, t(13732)], [0.0000, 0.0000, t(13736)], RMS: 3
+--------- beginning of system
+12-21 13:15:50.218  1777  2477 D HdrSolution_HdrDisplayNitMapper: updateTargetNit--------------mLightSensorData: 7.0, mHLG: 8, HDR(state): true, scaleRatio: 2.91, target: 77.067->224
+12-21 13:15:50.245 13204 13204 I AudioPathManager: loadAudioPath() : loaded audio path is speaker (0)
+12-21 13:15:50.245 13204 13204 I EffectManager: isSupportDolbyAtmosOnThisAudioPath() : path is speaker (0)
+12-21 13:15:50.245 13204 13204 I EffectManager: isSupportDolbyAtmosOnThisAudioPath() : speaker type is stereo
+12-21 13:15:50.245 13204 13204 I AudioPathManager: loadAudioPath() : loaded audio path is speaker (0)
+12-21 13:15:50.245 13204 13204 I EffectManager: isSupportVoiceBoostOnCurrentAudioPath() : path is speaker (0)
+12-21 13:15:50.245 13204 13204 I AudioPathManager: loadAudioPath() : loaded audio path is speaker (0)
+12-21 13:15:50.246 13204 13204 I EffectManager: isSupportVolumeNormalizationOnCurrentAudioPath() : path is speaker (0)
+12-21 13:15:50.246 13204 13204 I DVFSHelper: isNecessaryToBoostCPU() : isDolbyOn? false, isUHQUpscalerOn? false, isVoiceBoostOn? false, isVolumeNormalizationOn? true
+12-21 13:15:50.246 13204 13204 I SemDvfsHyPerManager: acquire hyper - class com.sec.android.app.soundalive.SoundAliveApplication/13204@0, type = -999
+12-21 13:15:50.246 13204 13204 I DVFSHelper: acquireBoostingCPU() : cpu is boosting by hint 10004
+12-21 13:15:50.248  1419  1497 I HYPER-HAL: [RequestManager.cpp]acquire(): Acquired ID : 87179410  [13204 / 0]    HINT : SOUNDALIVE_DVFS_20_PERCENT    list : [TIMEOUT / 30000] 
+12-21 13:15:50.251  1419 18033 I HYPER-HAL: [RequestManager.cpp]releaseLocked(): Released ID : 1635367
+12-21 13:15:50.269  1777  2477 D HdrSolution_HdrDisplayNitMapper: updateTargetNit--------------mLightSensorData: 7.0, mHLG: 8, HDR(state): true, scaleRatio: 2.89, target: 77.067->223
+12-21 13:15:50.275 10576 10576 I adbd    : adbd service requested 'shell,v2,TERM=dumb,raw:am force-stop com.vaultline.app'
+12-21 13:15:50.318  1777  2477 D HdrSolution_HdrDisplayNitMapper: updateTargetNit--------------mLightSensorData: 7.0, mHLG: 8, HDR(state): true, scaleRatio: 2.88, target: 77.067->222
+12-21 13:15:50.368  1777  2477 D HdrSolution_HdrDisplayNitMapper: updateTargetNit--------------mLightSensorData: 7.0, mHLG: 8, HDR(state): true, scaleRatio: 2.87, target: 77.067->221
+12-21 13:15:50.377  1777  4323 W ActivityManager: Invalid packageName: com.vaultline.app
+12-21 13:15:50.405 31430 13584 I ISG_Wakeup_Verify: [KWD] Bargein - scores: [0.0000, 0.0000, t(13740)], [0.0000, 0.0000, t(13744)], [0.0000, 0.0000, t(13748)], [0.0000, 0.0000, t(13752)], [0.0000, 0.0000, t(13756)], RMS: 3
+12-21 13:15:50.415 10576 10576 I adbd    : adbd service requested 'shell,v2,TERM=dumb,raw:am start -n com.vaultline.app/.MainActivity'
+12-21 13:15:50.419  1777  2477 D HdrSolution_HdrDisplayNitMapper: updateTargetNit--------------mLightSensorData: 7.0, mHLG: 8, HDR(state): true, scaleRatio: 2.85, target: 77.067->220
+12-21 13:15:50.469  1777  2477 D HdrSolution_HdrDisplayNitMapper: updateTargetNit--------------mLightSensorData: 7.0, mHLG: 8, HDR(state): true, scaleRatio: 2.84, target: 77.067->219
+12-21 13:15:50.482  1777  2001 I SemDvfsHyPerManager: acquire hyper - APP_LAUNCH/1777@486, type = -999
+12-21 13:15:50.483  1419  1497 I HYPER-HAL: [RequestManager.cpp]acquire(): Acquired ID : 2562202  [1777 / 486]    HINT : APP_LAUNCH    list : 
+12-21 13:15:50.484  5305  5305 I SemDvfsHyPerManager: acquire hyper - APP_START_BY_APP_LAUNCH/5305@24, type = -999
+12-21 13:15:50.487  1419  1497 I HYPER-HAL: [RequestManager.cpp]acquire(): Acquired ID : 14201809  [5305 / 24]    HINT : APP_START_BY_APP_LAUNCH    list : 
+12-21 13:15:50.488  1777  4323 D ActivityTaskManager: startActivityAsUser: callingPid=18093, callingUid=2000, caller=com.android.server.am.ActivityManagerService.startActivityAsUserWithFeature:26 com.android.server.am.ActivityManagerShellCommand.runStartActivity:864 com.android.server.am.ActivityManagerShellCommand.onCommand:1125 com.android.modules.utils.BasicShellCommandHandler.exec:97 android.os.ShellCommand.exec:39 com.android.server.am.ActivityManagerService.onShellCommand:163 android.os.Binder.shellCommand:1124 
+12-21 13:15:50.489  1777  4323 I Pageboost: stop alp
+12-21 13:15:50.489  1777  4323 V ActivityTaskManager: TaskLaunchParamsModifier: phase=0 task=null activity=null display-area-from-current-params=null display-area-from-default-fallback=DefaultTaskDisplayArea_d0@233577423 display-id=0 task-display-area-windowing-mode=1 suggested-display-area=DefaultTaskDisplayArea_d0@233577423
+12-21 13:15:50.489  1777  4323 I ActivityTaskManager: START u0 {flg=0x10000000 xflg=0x4 cmp=com.vaultline.app/.MainActivity} with LAUNCH_MULTIPLE from uid 2000 (com.android.shell) result code=-92
+12-21 13:15:50.489  1777  4323 D ActivityTaskManager: startActivity: reason=startActivityAsUser, result=-92
+12-21 13:15:50.489  3816  3816 E pageboostd: Received HALT command code 2
+12-21 13:15:50.517  1777  2477 D HdrSolution_HdrDisplayNitMapper: updateTargetNit--------------mLightSensorData: 6.0, mHLG: 8, HDR(state): true, scaleRatio: 2.83, target: 77.067->218
+12-21 13:15:50.568  1777  2477 D HdrSolution_HdrDisplayNitMapper: updateTargetNit--------------mLightSensorData: 7.0, mHLG: 8, HDR(state): true, scaleRatio: 2.82, target: 77.067->217
+12-21 13:15:50.601 31430 13584 I ISG_Wakeup_Verify: [KWD] Bargein - scores: [0.0000, 0.0000, t(13760)], [0.0000, 0.0000, t(13764)], [0.0010, 0.0000, t(13768)], [0.0049, 0.0000, t(13772)], [0.0000, 0.0000, t(13776)], RMS: 3
+12-21 13:15:50.618  1777  2477 D HdrSolution_HdrDisplayNitMapper: updateTargetNit--------------mLightSensorData: 7.0, mHLG: 8, HDR(state): true, scaleRatio: 2.8, target: 77.067->216
+12-21 13:15:50.667  1777  2477 D HdrSolution_HdrDisplayNitMapper: updateTargetNit--------------mLightSensorData: 6.0, mHLG: 8, HDR(state): true, scaleRatio: 2.79, target: 77.067->215
+12-21 13:15:50.715 16960 16960 I wpa_supplicant: nl80211: Vendor event: wiphy=1 vendor_id=0x1374 subcmd=182
+12-21 13:15:50.715  1722  3041 D LOWI-9.0.1.74: [LOWI-Scan] wait_event:Wait done with Cmd 103
+12-21 13:15:50.715  1722  3041 D LOWI-9.0.1.74: [LOWI-Scan] do_listen_events: Rcvd valid Netlink Cmd 0 Err 0
+12-21 13:15:50.715  1415  3040 I WifiHAL : event received NL80211_CMD_VENDOR, vendor_id = 0x1374, subcmd = 0xb6
+12-21 13:15:50.715 16960 16960 I wpa_sslib: Received delayed packet event without packet data
+12-21 13:15:50.718  1777  2477 D HdrSolution_HdrDisplayNitMapper: updateTargetNit--------------mLightSensorData: 6.0, mHLG: 8, HDR(state): true, scaleRatio: 2.78, target: 77.067->214
+12-21 13:15:50.767  1777  2477 D HdrSolution_HdrDisplayNitMapper: updateTargetNit--------------mLightSensorData: 5.0, mHLG: 8, HDR(state): true, scaleRatio: 2.76, target: 77.067->213
+12-21 13:15:50.805 31430 13584 I ISG_Wakeup_Verify: [KWD] Bargein - scores: [0.0010, 0.0000, t(13780)], [0.0049, 0.0010, t(13784)], [0.0020, 0.0000, t(13788)], [0.0010, 0.0010, t(13792)], [0.0020, 0.0010, t(13796)], RMS: 3
+12-21 13:15:50.807  1777  2966 D SemWifiEleStateTracker: Pressure Diff: 4.8828125E-4
+12-21 13:15:50.807  1777  2966 D SemWifiEleStateTracker: Barometer value: Prev 953.6194 Current 953.6199 mSmallBaroDetected : false
+12-21 13:15:50.814 12552 17966 E IdleQueuePayloadBasedServiceLayer: Request empty, but still some servings left: 23478
+12-21 13:15:50.818  1777  2477 D HdrSolution_HdrDisplayNitMapper: updateTargetNit--------------mLightSensorData: 3.0, mHLG: 8, HDR(state): true, scaleRatio: 2.75, target: 77.067->212
+12-21 13:15:50.867  1777  2477 D HdrSolution_HdrDisplayNitMapper: updateTargetNit--------------mLightSensorData: 3.0, mHLG: 8, HDR(state): true, scaleRatio: 2.74, target: 77.067->211
+12-21 13:15:50.881 12552 17966 E IdleQueuePayloadBasedServiceLayer: Request empty, but still some servings left: -23478
+12-21 13:15:50.918  1777  2477 D HdrSolution_HdrDisplayNitMapper: updateTargetNit--------------mLightSensorData: 3.0, mHLG: 8, HDR(state): true, scaleRatio: 2.72, target: 77.067->210
+12-21 13:15:50.967  1777  2477 D HdrSolution_HdrDisplayNitMapper: updateTargetNit--------------mLightSensorData: 3.0, mHLG: 8, HDR(state): true, scaleRatio: 2.71, target: 77.067->209
+12-21 13:15:51.008 31430 13584 I ISG_Wakeup_Verify: [KWD] Bargein - scores: [0.0020, 0.0020, t(13800)], [0.0020, 0.0010, t(13804)], [0.0039, 0.0029, t(13808)], [0.0000, 0.0010, t(13812)], [0.0000, 0.0010, t(13816)], RMS: 3
+12-21 13:15:51.017  1777  2477 D HdrSolution_HdrDisplayNitMapper: updateTargetNit--------------mLightSensorData: 3.0, mHLG: 8, HDR(state): true, scaleRatio: 2.7, target: 77.067->208
+12-21 13:15:51.068  1777  2477 D HdrSolution_HdrDisplayNitMapper: updateTargetNit--------------mLightSensorData: 3.0, mHLG: 8, HDR(state): true, scaleRatio: 2.69, target: 77.067->207
+12-21 13:15:51.088  1419 18096 I HYPER-HAL: [RequestManager.cpp]releaseLocked(): Released ID : 2562202
+12-21 13:15:51.118  1777  2477 D HdrSolution_HdrDisplayNitMapper: updateTargetNit--------------mLightSensorData: 3.0, mHLG: 8, HDR(state): true, scaleRatio: 2.67, target: 77.067->206
+12-21 13:15:51.169  1777  2477 D HdrSolution_HdrDisplayNitMapper: updateTargetNit--------------mLightSensorData: 3.0, mHLG: 8, HDR(state): true, scaleRatio: 2.66, target: 77.067->205
+12-21 13:15:51.171  1777  7690 D BSOHChargingDataCollector:  BSOH Sys-servce ... 
+12-21 13:15:51.171  1777  7690 D BSOHChargingDataCollector: performBatteryWork++
+12-21 13:15:51.172  1777  7690 D BSOHChargingDataCollector: performBatteryWork battery com.android.server.bsoh.device.PrimeBattery@2041927
+12-21 13:15:51.172  1777  7690 D BSOHChargingDataCollector: primeBatt readVoltage from sysFsBattVolt,  path : /sys/class/power_supply/battery/batt_voltage_now
+12-21 13:15:51.182  1777  7690 D BSOHChargingDataCollector: 0 	 BattData addData data : BattData { voltage:4.276, current:0.75, soc:0.99, temperature:35.7, status:2, timestamp:1797839151182, voltage_chg:null}
+12-21 13:15:51.183  1777  7690 D BSOHChargingDataCollector: batch_size : 60
+12-21 13:15:51.192  1777  7690 D BSOHChargingDataCollector: Bulk Insertion started
+12-21 13:15:51.197  1777  7690 D BSOHChargingDataCollector: Bulk inserted 60 records
+12-21 13:15:51.203  1777  7690 D BSOHChargingDataCollector:  inserted 60
+12-21 13:15:51.203  1777  7690 D BSOHChargingDataCollector:  flushing dataBuffer size : 60
+12-21 13:15:51.203  1777  7690 D BSOHChargingDataCollector: performBatteryWork--
+12-21 13:15:51.210   659   659 D io_stats: !@   8,0 r 45849162 794794476 w 12330785 142760496 d 831961 81066784 f 300502 744175 iot 4631788 5644080 th 0 0 0 pt 0 inp 0 0 81315.673
+12-21 13:15:51.211   659   659 D io_stats: !@ Read_top(KB): stagram.android(12552) 2092 adbd(18084) 1244 system_server(1777) 724
+12-21 13:15:51.211   659   659 D io_stats: !@ Write_top(KB): kworker/u20:2(23124) 1040 stagram.android(12552) 240 id.diagmonagent(5271) 24
+12-21 13:15:51.215 31430 13584 I ISG_Wakeup_Verify: [KWD] Bargein - scores: [0.0000, 0.0010, t(13820)], [0.0000, 0.0000, t(13824)], [0.0000, 0.0010, t(13828)], [0.0000, 0.0000, t(13832)], [0.0000, 0.0000, t(13836)], RMS: 3
+12-21 13:15:51.219  1777  2477 D HdrSolution_HdrDisplayNitMapper: updateTargetNit--------------mLightSensorData: 3.0, mHLG: 8, HDR(state): true, scaleRatio: 2.65, target: 77.067->204
+12-21 13:15:51.239  1419 18097 I HYPER-HAL: [RequestManager.cpp]releaseLocked(): Released ID : 14201809
+12-21 13:15:51.269  1777  2477 D HdrSolution_HdrDisplayNitMapper: updateTargetNit--------------mLightSensorData: 3.0, mHLG: 8, HDR(state): true, scaleRatio: 2.63, target: 77.067->203
+12-21 13:15:51.318  1777  2477 D HdrSolution_HdrDisplayNitMapper: updateTargetNit--------------mLightSensorData: 3.0, mHLG: 8, HDR(state): true, scaleRatio: 2.62, target: 77.067->202
+12-21 13:15:51.369  1777  2477 D HdrSolution_HdrDisplayNitMapper: updateTargetNit--------------mLightSensorData: 4.0, mHLG: 8, HDR(state): true, scaleRatio: 2.61, target: 77.067->201
+12-21 13:15:51.416  1777  2038 D PowerManagerService: UserActivityStateListenerState: 0
+12-21 13:15:51.417 31430 13584 I ISG_Wakeup_Verify: [KWD] Bargein - scores: [0.0020, 0.0010, t(13840)], [0.0000, 0.0000, t(13844)], [0.0010, 0.0000, t(13848)], [0.0010, 0.0000, t(13852)], [0.0000, 0.0000, t(13856)], RMS: 3
+12-21 13:15:51.418  1777  2477 D HdrSolution_HdrDisplayNitMapper: updateTargetNit--------------mLightSensorData: 4.0, mHLG: 8, HDR(state): true, scaleRatio: 2.6, target: 77.067->200
+12-21 13:15:51.519 12552 12552 I VRI[MainTabActivity]@2a7abcd: call setFrameRateCategory for touch hint category=no preference, reason=boost timeout, vri=VRI[MainTabActivity]@2a7abcd
+12-21 13:15:51.524  1449  1449 I SurfaceFlinger: [VRI-com.instagram.android/com.instagram.android.activity.MainTabActivity$_12552#45219] setFrameRateCategory: NoPreference
+12-21 13:15:51.569 16960 16960 I wpa_sslib: cmd: GETNCHOMODE
+12-21 13:15:51.570 16960 16960 I wpa_sslib: Response: GETNCHOMODE 0
+12-21 13:15:51.610 31430 13584 I ISG_Wakeup_Verify: [KWD] Bargein - scores: [0.0000, 0.0010, t(13860)], [0.0010, 0.0020, t(13864)], [0.0000, 0.0000, t(13868)], [0.0029, 0.0010, t(13872)], [0.0029, 0.0010, t(13876)], RMS: 3
+12-21 13:15:51.810  1777  4514 D SemWifiUsabilityStatsMonitor: onWifiUsabilityStats - seqNum 13243, isSameBssidAndFreq true
+12-21 13:15:51.814  3433  3433 I EPDG-0  : [WifiProfiler] handleWifiRssiIntent, rssi=-63
+12-21 13:15:51.814  3433  3433 I EPDG-0  : [WifiProfiler] isProfiling, hash=69312402, started=true
+12-21 13:15:51.814  3433  3433 I EPDG-0  : [LogMetrics] set, type=WIFI_RSSI_LAST, value=-63
+12-21 13:15:51.814  3433  3433 I EPDG-0  : [WifiProfiler] isProfiling, hash=69312402, started=true
+12-21 13:15:51.814  1777  2931 E SemWifiLinkQualityMonitor: Too old or invalid TMI: currentTime=1797839151814 lastDateWindow=1797837095000
+12-21 13:15:51.815  1777  2931 I SemWifiLinkQualityMonitor: Link stat: -63.0 / 546 / 12 / 1.15 (46) / 351 / 585 || 100.0 : 351.00 / 0.5 : 0.87 / 0.55 : 0.02 / G (G) || 99345cfa5745: 0.096 / 82.979 / N / V || N NC / 0 0 0 0 / N 102.0 / N -1 0.000 0.000 / N / X 6 / 81316276 0 0 || 75.996 || 100 || 2026-12-21 12:41:35 / 0 0 0 0 0 0 / 0 0 0 0 0 0 / 0 0 0 0 0 0
+12-21 13:15:51.816  3433  3433 I EPDG-0  : [WifiProfiler] Rssi : -63 highrange : -71 lowrange : -80 mIsRssiInHystersis : false
+12-21 13:15:51.816  3433  3433 I EPDG-0  : [WifiProfiler] Rssi : -63 highrange : -71 lowrange : -80 mIsRssiInHystersis : false
+12-21 13:15:51.816  3433  3433 I EPDG-0  : [Subscription] isEpdgAvailable, IwlanPsState=2/2
+12-21 13:15:51.816  3433  3433 I EPDG-0  : [WifiProfiler] getHandoverThresholdMet: value is: false
+12-21 13:15:51.817 31430 13584 I ISG_Wakeup_Verify: [KWD] Bargein - scores: [0.0010, 0.0000, t(13880)], [0.0010, 0.0000, t(13884)], [0.0000, 0.0010, t(13888)], [0.0000, 0.0000, t(13892)], [0.0000, 0.0020, t(13896)], RMS: 3
+12-21 13:15:51.835  1777  2951 D SGM:GameManager: identifyGamePackage. com.instagram.android, mCurrentUserId: 0, callingMethodInfo: com.samsung.android.game.SemGameManager.isGamePackage(SemGameManager.java:106)
+12-21 13:15:51.836  1777  2951 D SGM:SemGameManager: isGamePackage(), pkgName=com.instagram.android, ret=false
+12-21 13:15:51.846  1777  2933 I SemInsManager: 99345cfa5 | X,37,50,12,31,114,114,114,0,N,N,N,1 | X, X, X | X,X,X,X,X
+12-21 13:15:51.910  1423 13033 W C2BqBuffer: last successful dequeue was 226846406 us ago, 0 consecutive failures
+12-21 13:15:52.015 31430 13584 I ISG_Wakeup_Verify: [KWD] Bargein - scores: [0.0000, 0.0000, t(13900)], [0.0000, 0.0000, t(13904)], [0.0000, 0.0000, t(13908)], [0.0000, 0.0000, t(13912)], [0.0000, 0.0000, t(13916)], RMS: 3
+12-21 13:15:52.172  1777  7690 D BSOHChargingDataCollector:  BSOH Sys-servce ... 
+12-21 13:15:52.172  1777  7690 D BSOHChargingDataCollector: performBatteryWork++
+12-21 13:15:52.172  1777  7690 D BSOHChargingDataCollector: performBatteryWork battery com.android.server.bsoh.device.PrimeBattery@2041927
+12-21 13:15:52.173  1777  7690 D BSOHChargingDataCollector: primeBatt readVoltage from sysFsBattVolt,  path : /sys/class/power_supply/battery/batt_voltage_now
+12-21 13:15:52.183  1777  7690 D BSOHChargingDataCollector: 0 	 BattData addData data : BattData { voltage:4.283, current:0.685937, soc:0.99, temperature:35.7, status:2, timestamp:1797839152183, voltage_chg:null}
+12-21 13:15:52.184  1777  7690 D BSOHChargingDataCollector: performBatteryWork--
+12-21 13:15:52.210 31430 13584 I ISG_Wakeup_Verify: [KWD] Bargein - scores: [0.0000, 0.0000, t(13920)], [0.0000, 0.0000, t(13924)], [0.0000, 0.0000, t(13928)], [0.0000, 0.0000, t(13932)], [0.0000, 0.0000, t(13936)], RMS: 3
+12-21 13:15:52.408 31430 13584 I ISG_Wakeup_Verify: [KWD] Bargein - scores: [0.0000, 0.0000, t(13940)], [0.0000, 0.0000, t(13944)], [0.0000, 0.0000, t(13948)], [0.0000, 0.0000, t(13952)], [0.0000, 0.0000, t(13956)], RMS: 3
+12-21 13:15:52.611 31430 13584 I ISG_Wakeup_Verify: [KWD] Bargein - scores: [0.0010, 0.0000, t(13960)], [0.0000, 0.0000, t(13964)], [0.0000, 0.0000, t(13968)], [0.0000, 0.0000, t(13972)], [0.0000, 0.0000, t(13976)], RMS: 3
+12-21 13:15:52.805 31430 13584 I ISG_Wakeup_Verify: [KWD] Bargein - scores: [0.0000, 0.0000, t(13980)], [0.0010, 0.0000, t(13984)], [0.0000, 0.0000, t(13988)], [0.0000, 0.0000, t(13992)], [0.0000, 0.0000, t(13996)], RMS: 3
+12-21 13:15:52.819  1777  1998 E Watchdog: !@Sync: 2709 heap(MB): 164 / 205 FD: 1407 Threads: 581 [2026-12-21 13:15:52.818]
+12-21 13:15:52.938  1777  2966 D SemWifiEleStateTracker: Pressure Diff: 2.4414062E-4
+12-21 13:15:52.938  1777  2966 D SemWifiEleStateTracker: Barometer value: Prev 953.6199 Current 953.6201 mSmallBaroDetected : false
+12-21 13:15:53.012 31430 13584 I ISG_Wakeup_Verify: [KWD] Bargein - scores: [0.0000, 0.0000, t(14000)], [0.0000, 0.0000, t(14004)], [0.0000, 0.0000, t(14008)], [0.0000, 0.0000, t(14012)], [0.0000, 0.0000, t(14016)], RMS: 3
+12-21 13:15:53.174  1777  7690 D BSOHChargingDataCollector:  BSOH Sys-servce ... 
+12-21 13:15:53.174  1777  7690 D BSOHChargingDataCollector: performBatteryWork++
+12-21 13:15:53.174  1777  7690 D BSOHChargingDataCollector: performBatteryWork battery com.android.server.bsoh.device.PrimeBattery@2041927
+12-21 13:15:53.174  1777  7690 D BSOHChargingDataCollector: primeBatt readVoltage from sysFsBattVolt,  path : /sys/class/power_supply/battery/batt_voltage_now
+12-21 13:15:53.183  1777  7690 D BSOHChargingDataCollector: 0 	 BattData addData data : BattData { voltage:4.283, current:0.742187, soc:0.99, temperature:35.7, status:2, timestamp:1797839153183, voltage_chg:null}
+12-21 13:15:53.183  1777  7690 D BSOHChargingDataCollector: performBatteryWork--
+12-21 13:15:53.189  1722  3041 D LOWI-9.0.1.74: [LOWI-Scan] wait_event:Wait done with Cmd 103
+12-21 13:15:53.189  1722  3041 D LOWI-9.0.1.74: [LOWI-Scan] do_listen_events: Rcvd valid Netlink Cmd 0 Err 0
+12-21 13:15:53.189 16960 16960 I wpa_supplicant: nl80211: Vendor event: wiphy=1 vendor_id=0x1374 subcmd=182
+12-21 13:15:53.189  1415  3040 I WifiHAL : event received NL80211_CMD_VENDOR, vendor_id = 0x1374, subcmd = 0xb6
+12-21 13:15:53.190 16960 16960 I wpa_sslib: Received delayed packet event without packet data
+12-21 13:15:53.217   659   659 D io_stats: !@   8,0 r 45849421 794795568 w 12330787 142760504 d 831961 81066784 f 300502 744175 iot 4631836 5644132 th 0 0 0 pt 0 inp 0 0 81317.680
+12-21 13:15:53.218 31430 13584 I ISG_Wakeup_Verify: [KWD] Bargein - scores: [0.0000, 0.0000, t(14020)], [0.0010, 0.0010, t(14024)], [0.0000, 0.0000, t(14028)], [0.0000, 0.0000, t(14032)], [0.0000, 0.0000, t(14036)], RMS: 3
+12-21 13:15:53.250 13204 13204 I AudioPathManager: loadAudioPath() : loaded audio path is speaker (0)
+12-21 13:15:53.250 13204 13204 I EffectManager: isSupportDolbyAtmosOnThisAudioPath() : path is speaker (0)
+12-21 13:15:53.250 13204 13204 I EffectManager: isSupportDolbyAtmosOnThisAudioPath() : speaker type is stereo
+12-21 13:15:53.250 13204 13204 I AudioPathManager: loadAudioPath() : loaded audio path is speaker (0)
+12-21 13:15:53.250 13204 13204 I EffectManager: isSupportVoiceBoostOnCurrentAudioPath() : path is speaker (0)
+12-21 13:15:53.250 13204 13204 I AudioPathManager: loadAudioPath() : loaded audio path is speaker (0)
+12-21 13:15:53.250 13204 13204 I EffectManager: isSupportVolumeNormalizationOnCurrentAudioPath() : path is speaker (0)
+12-21 13:15:53.250 13204 13204 I DVFSHelper: isNecessaryToBoostCPU() : isDolbyOn? false, isUHQUpscalerOn? false, isVoiceBoostOn? false, isVolumeNormalizationOn? true
+12-21 13:15:53.287 12552 18030 E IdleQueuePayloadBasedServiceLayer: Request empty, but still some servings left: 35212
+12-21 13:15:53.289 12552 12878 D BufferPoolAccessor2.0: bufferpool2 0xb400006f4feeff78 : 0(0 size) total buffers - 0(0 size) used buffers - 857/867 (recycle/alloc) - 9/862 (fetch/transfer)
+12-21 13:15:53.289 12552 12878 D BufferPoolAccessor2.0: evictor expired: 1, evicted: 1
+12-21 13:15:53.302  1639  1791 D BufferPoolAccessor2.0: bufferpool2 0xb4000077c1c61048 : 0(0 size) total buffers - 0(0 size) used buffers - 845/859 (recycle/alloc) - 15/859 (fetch/transfer)
+12-21 13:15:53.302  1639  1791 D BufferPoolAccessor2.0: evictor expired: 1, evicted: 1
+12-21 13:15:53.318 12552 18030 E IdleQueuePayloadBasedServiceLayer: Request empty, but still some servings left: -35212
+12-21 13:15:53.426 31430 13584 I ISG_Wakeup_Verify: [KWD] Bargein - scores: [0.0000, 0.0000, t(14040)], [0.0000, 0.0000, t(14044)], [0.0000, 0.0000, t(14048)], [0.0000, 0.0000, t(14052)], [0.0000, 0.0000, t(14056)], RMS: 3
+12-21 13:15:53.426  1438  2247 D DlbDap2Process: process() called [4074000] times with input format 0x22 and channel mask 0x3 (ProcessingMode=1), htEnable=0(0, 0, 0)
+12-21 13:15:53.493  1777  3720 I NSLocationMonitor: getGPSUsingApps() called
+12-21 13:15:53.496  4916  5774 I NSLocationManager_FLP: getGPSUsingApps, No change
+12-21 13:15:53.498  1777  3720 W Binder  : Outgoing transactions from this process must be FLAG_ONEWAY
+12-21 13:15:53.498  1777  3720 W Binder  : java.lang.Throwable
+12-21 13:15:53.498  1777  3720 W Binder  : 	at android.os.BinderProxy.transact(BinderProxy.java:600)
+12-21 13:15:53.498  1777  3720 W Binder  : 	at android.bluetooth.IBluetoothGatt$Stub$Proxy.getAdvertisingSetUids(IBluetoothGatt.java:1089)
+12-21 13:15:53.498  1777  3720 W Binder  : 	at android.bluetooth.BluetoothAdapter.getAdvertisingSetUids(BluetoothAdapter.java:1866)
+12-21 13:15:53.498  1777  3720 W Binder  : 	at android.bluetooth.BluetoothAdapter.getHWUsingApps(BluetoothAdapter.java:2032)
+12-21 13:15:53.498  1777  3720 W Binder  : 	at com.android.server.am.mars.filter.filter.BlueToothConnectedFilter.updateBTUsingPackages(qb/117170184 782c298ef897ca296f09610659c9fa087f56aa960926a2b979fb27ce3ed926ce:21)
+12-21 13:15:53.498  1777  3720 W Binder  : 	at com.android.server.am.FreecessController.freeze(qb/117170184 782c298ef897ca296f09610659c9fa087f56aa960926a2b979fb27ce3ed926ce:125)
+12-21 13:15:53.498  1777  3720 W Binder  : 	at com.android.server.am.FreecessHandler$MainHandler.handleLcdOnFreeze(qb/117170184 782c298ef897ca296f09610659c9fa087f56aa960926a2b979fb27ce3ed926ce:54)
+12-21 13:15:53.498  1777  3720 W Binder  : 	at com.android.server.am.FreecessHandler$MainHandler.handleMessage(qb/117170184 782c298ef897ca296f09610659c9fa087f56aa960926a2b979fb27ce3ed926ce:1801)
+12-21 13:15:53.498  1777  3720 W Binder  : 	at android.os.Handler.dispatchMessageImpl(Handler.java:142)
+12-21 13:15:53.498  1777  3720 W Binder  : 	at android.os.Handler.dispatchMessage(Handler.java:125)
+12-21 13:15:53.498  1777  3720 W Binder  : 	at android.os.Looper.loopOnce(Looper.java:321)
+12-21 13:15:53.498  1777  3720 W Binder  : 	at android.os.Looper.loop(Looper.java:422)
+12-21 13:15:53.498  1777  3720 W Binder  : 	at android.os.HandlerThread.run(HandlerThread.java:139)
+12-21 13:15:53.502  1777  3720 D FreecessHandler: skipping freeze com.instagram.android(10507) result : 12
+12-21 13:15:53.606 31430 13584 I ISG_Wakeup_Verify: [KWD] Bargein - scores: [0.0000, 0.0000, t(14060)], [0.0000, 0.0000, t(14064)], [0.0000, 0.0000, t(14068)], [0.0000, 0.0000, t(14072)], [0.0000, 0.0000, t(14076)], RMS: 3
+12-21 13:15:53.780 12552 12879 D BufferPoolAccessor2.0: bufferpool2 0xb400006f50000438 : 5(36700160 size) total buffers - 5(36700160 size) used buffers - 169/175 (recycle/alloc) - 6/175 (fetch/transfer)
+12-21 13:15:53.811 31430 13584 I ISG_Wakeup_Verify: [KWD] Bargein - scores: [0.0000, 0.0000, t(14080)], [0.0000, 0.0039, t(14084)], [0.0000, 0.0000, t(14088)], [0.0000, 0.0010, t(14092)], [0.0010, 0.0010, t(14096)], RMS: 3
+12-21 13:15:53.934 12552 18058 D BufferPoolAccessor2.0: bufferpool2 0xb400006f4ffde278 : 5(40960 size) total buffers - 1(8192 size) used buffers - 246/251 (recycle/alloc) - 5/250 (fetch/transfer)
+12-21 13:15:53.937  1639 18059 D BufferPoolAccessor2.0: bufferpool2 0xb4000077c1c5f488 : 10(40960 size) total buffers - 6(24576 size) used buffers - 238/248 (recycle/alloc) - 10/247 (fetch/transfer)
+12-21 13:15:53.970  3279  3668 I TUILLThread: run: EPOLL_SKIP
+12-21 13:15:53.972  3279  3670 I TUIThread: epoll_call: EPOLL_SKIP
+12-21 13:15:54.012 31430 13584 I ISG_Wakeup_Verify: [KWD] Bargein - scores: [0.0000, 0.0000, t(14100)], [0.0000, 0.0000, t(14104)], [0.0000, 0.0000, t(14108)], [0.0000, 0.0000, t(14112)], [0.0000, 0.0000, t(14116)], RMS: 3
+12-21 13:15:54.175  1777  7690 D BSOHChargingDataCollector:  BSOH Sys-servce ... 
+12-21 13:15:54.175  1777  7690 D BSOHChargingDataCollector: performBatteryWork++
+12-21 13:15:54.175  1777  7690 D BSOHChargingDataCollector: performBatteryWork battery com.android.server.bsoh.device.PrimeBattery@2041927
+12-21 13:15:54.175  1777  7690 D BSOHChargingDataCollector: primeBatt readVoltage from sysFsBattVolt,  path : /sys/class/power_supply/battery/batt_voltage_now
+12-21 13:15:54.183  1777  7690 D BSOHChargingDataCollector: 0 	 BattData addData data : BattData { voltage:4.285, current:0.815625, soc:0.99, temperature:35.6, status:2, timestamp:1797839154183, voltage_chg:null}
+12-21 13:15:54.183  1777  7690 D BSOHChargingDataCollector: performBatteryWork--
+12-21 13:15:54.201 31430 13584 I ISG_Wakeup_Verify: [KWD] Bargein - scores: [0.0000, 0.0000, t(14120)], [0.0000, 0.0000, t(14124)], [0.0000, 0.0000, t(14128)], [0.0000, 0.0000, t(14132)], [0.0000, 0.0000, t(14136)], RMS: 3
+12-21 13:15:54.290 12552 12878 D BufferPoolAccessor2.0: bufferpool2 0xb400006f4ff1a2b8 : 0(0 size) total buffers - 0(0 size) used buffers - 1178/1184 (recycle/alloc) - 6/1268 (fetch/transfer)
+12-21 13:15:54.290 12552 12878 D BufferPoolAccessor2.0: evictor expired: 3, evicted: 1
+12-21 13:15:54.302  1639  1791 D BufferPoolAccessor2.0: bufferpool2 0xb4000077c1c51d78 : 0(0 size) total buffers - 0(0 size) used buffers - 0/0 (recycle/alloc) - 0/0 (fetch/transfer)
+12-21 13:15:54.302  1639  1791 D BufferPoolAccessor2.0: evictor expired: 2, evicted: 1
+12-21 13:15:54.415 31430 13584 I ISG_Wakeup_Verify: [KWD] Bargein - scores: [0.0000, 0.0000, t(14140)], [0.0000, 0.0000, t(14144)], [0.0000, 0.0000, t(14148)], [0.0000, 0.0010, t(14152)], [0.0078, 0.0020, t(14156)], RMS: 3
+12-21 13:15:54.466  1777  3720 I NSLocationMonitor: getGPSUsingApps() called
+12-21 13:15:54.466  4916  5774 I NSLocationManager_FLP: getGPSUsingApps, No change
+12-21 13:15:54.476  1777  3720 D MARs:ActiveTrafficFilter: filter : com.samsung.android.app.galaxyregistry(0)
+12-21 13:15:54.476  1777  3720 D FreecessHandler: skipping freeze com.samsung.android.app.galaxyregistry(10459) result : 8
+12-21 13:15:54.578 16960 16960 I wpa_sslib: cmd: GETNCHOMODE
+12-21 13:15:54.579 16960 16960 I wpa_sslib: Response: GETNCHOMODE 0
+12-21 13:15:54.606 31430 13584 I ISG_Wakeup_Verify: [KWD] Bargein - scores: [0.0098, 0.0010, t(14160)], [0.0088, 0.0000, t(14164)], [0.0039, 0.0010, t(14168)], [0.0039, 0.0000, t(14172)], [0.0010, 0.0000, t(14176)], RMS: 14
+12-21 13:15:54.653  1777  2000 I ActivityManager: Changes in 10146 5 to 15, 400 to 256
+12-21 13:15:54.655  1438 26069 V APM_AudioPolicyManager: setAppState(portId:5248, state:2)
+12-21 13:15:54.819 31430 13584 I ISG_Wakeup_Verify: [KWD] Bargein - scores: [0.0049, 0.0000, t(14180)], [0.0059, 0.0000, t(14184)], [0.0029, 0.0000, t(14188)], [0.0293, 0.0029, t(14192)], [0.0645, 0.0156, t(14196)], RMS: 10
+12-21 13:15:54.828  1777  2931 E SemWifiLinkQualityMonitor: Too old or invalid TMI: currentTime=1797839154828 lastDateWindow=1797837095000
+12-21 13:15:54.829  1777  4514 D SemWifiUsabilityStatsMonitor: onWifiUsabilityStats - seqNum 13244, isSameBssidAndFreq true
+12-21 13:15:54.830  1777  2931 I SemWifiLinkQualityMonitor: Link stat: -63.0 / 270 / 0 / 1.08 (27) / 468 / 585 || 100.0 : 468.00 / 0.5 : 0.93 / 0.55 : 0.00 / G (G) || 99345cfa5745: 0.089 / 89.793 / N / V || N NC / 0 0 0 0 / N 102.0 / N -1 0.000 0.000 / N / X 6 / 81319291 0 0 || 28.869 || 100 || 2026-12-21 12:41:35 / 0 0 0 0 0 0 / 0 0 0 0 0 0 / 0 0 0 0 0 0
+12-21 13:15:54.831  1777  2839 D ConnectivityService: notifyType CALLBACK_CAP_CHANGED for [148 WIFI]
+12-21 13:15:54.839  1777  2881 D SemWifiApNsd:Client: lpInterface:wlan0
+12-21 13:15:54.840  1777  2881 I WifiConnectivityMonitor.NCC: sNetworkCallback(oCC) FULL : 148(valid: true/captive: false)
+12-21 13:15:54.841  3292  3796 I WifiPickerTracker: NetworkCallback : onCapabilitiesChanged
+12-21 13:15:54.842  3292  3796 D WifiPickerTracker: updateWifiEntries capabilities
+12-21 13:15:54.844  1777  2933 I SemInsManager: 99345cfa5 | X,37,50,12,31,114,114,114,0,N,N,N,1 | X, X, X | X,X,X,X,X
+12-21 13:15:54.847  3292  3796 D WifiPickerTracker: update AutoHotspot Entries() : bleAccessPoints -> 0
+12-21 13:15:54.847  3292  3796 D WifiPickerTracker: update AutoHotspotMcf Entries() : bleAccessPoints -> 0
+12-21 13:15:54.847  3292  3796 D WifiPickerTracker: handleNetworkCapabilitiesChanged
+12-21 13:15:54.848  1777  2881 I WifiConnectivityMonitor.NCC: [ Transports: WIFI Capabilities: NOT_METERED&INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&VALIDATED&NOT_ROAMING&FOREGROUND&NOT_CONGESTED&NOT_SUSPENDED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED LinkUpBandwidth>=68710Kbps LinkDnBandwidth>=58874Kbps TransportInfo: <SSID: <unknown ssid>, BSSID: 02:00:00:**:**:00, MAC: 02:00:00:**:**:00, IP: /192.***.*.7, Security type: 2, Supplicant state: COMPLETED, Wi-Fi standard: 11ac, RSSI: -63, Link speed: 468Mbps, Tx Link speed: 468Mbps, Max Supported Tx Link speed: 866Mbps, Calculated Tx : 260Mbps, Rx Link speed: 585Mbps, Max Supported Rx Link speed: 866Mbps, Calculated Rx : 498Mbps, Frequency: 5745MHz, Net ID: -1, Metered hint: false, score: 60, isUsable: true, CarrierMerged: false, SubscriptionId: -1, IsPrimary: 1, Trusted: true, Restricted: false, Ephemeral: false, OEM paid: false, OEM private: false, OSU AP: false, FQDN: <none>, Provider friendly name: <none>, Requesting package name: <none><none>MLO Information: , Is TID-To-Link negotiation supported by the AP: false, AP MLD Address: <none>, AP MLO Link Id: <none>, AP MLO Affiliated links: <none>, Vendor Data: <none>> SignalStrength: -63 AdminUids: [1000] SSID: "Airtel_Montu" UnderlyingNetworks: Null]
+12-21 13:15:54.848  1777  2881 D [STDP]NetworkInfoCollector: onCapabilitiesChanged - SSID: <unknown ssid>, BSSID: 02:00:00:00:00:00, MAC: 02:00:00:00:00:00, IP: /192.168.1.7, Security type: 2, Supplicant state: COMPLETED, Wi-Fi standard: 11ac, RSSI: -63, Link speed: 468Mbps, Tx Link speed: 468Mbps, Max Supported Tx Link speed: 866Mbps, Calculated Tx : 260Mbps, Rx Link speed: 585Mbps, Max Supported Rx Link speed: 866Mbps, Calculated Rx : 498Mbps, Frequency: 5745MHz, Net ID: -1, Metered hint: false, score: 60, isUsable: true, CarrierMerged: false, SubscriptionId: -1, IsPrimary: 1, Trusted: true, Restricted: false, Ephemeral: false, OEM paid: false, OEM private: false, OSU AP: false, FQDN: <none>, Provider friendly name: <none>, Requesting package name: <none><none>MLO Information: , Is TID-To-Link negotiation supported by the AP: false, AP MLD Address: <none>, AP MLO Link Id: <none>, AP MLO Affiliated links: <none>, Vendor Data: <none>
+12-21 13:15:54.849  1777  2881 D SemWifiApTrafficPriority: onCapabilitiesChanged Wifi:wlan0,mGapiValue:58.874Uplink: 68.71
+12-21 13:15:54.849  1777  2881 D [STDP]NetworkInfoCollector: onCapabilitiesChanged - SSID: <unknown ssid>, BSSID: 02:00:00:00:00:00, MAC: 02:00:00:00:00:00, IP: /192.168.1.7, Security type: 2, Supplicant state: COMPLETED, Wi-Fi standard: 11ac, RSSI: -63, Link speed: 468Mbps, Tx Link speed: 468Mbps, Max Supported Tx Link speed: 866Mbps, Calculated Tx : 260Mbps, Rx Link speed: 585Mbps, Max Supported Rx Link speed: 866Mbps, Calculated Rx : 498Mbps, Frequency: 5745MHz, Net ID: -1, Metered hint: false, score: 60, isUsable: true, CarrierMerged: false, SubscriptionId: -1, IsPrimary: 1, Trusted: true, Restricted: false, Ephemeral: false, OEM paid: false, OEM private: false, OSU AP: false, FQDN: <none>, Provider friendly name: <none>, Requesting package name: <none><none>MLO Information: , Is TID-To-Link negotiation supported by the AP: false, AP MLD Address: <none>, AP MLO Link Id: <none>, AP MLO Affiliated links: <none>, Vendor Data: <none>
+12-21 13:15:54.852  3417  3587 I NullBinder: NullBinder for android.net.action.RECOMMEND_NETWORKS triggering remote TransactionTooLargeException due to Service without Chimera impl, calling uid: 1000, calling pid: 0
+12-21 13:15:54.852  3417  3587 W libbinder.Binder: Large reply transaction of 1056768 bytes, interface descriptor , function: UNKNOWN_FUNCTION_NAME, code: 1, flags: 17
+12-21 13:15:54.853  1777  2966 D WifiConnectivityMonitor: HANDLE_ON_CAPABILITIES_CHANGED
+12-21 13:15:54.853  1777  2966 I SemWifiConfigManager: addOrUpdateNetwork "Airtel_Montu"WPA_PSK (unchanged)
+12-21 13:15:54.853  1777  2966 D WifiConnectivityMonitor: "Airtel_Montu"WPA_PSK markRssiAtInvalidated : -127 time=0
+12-21 13:15:54.853  1777  2966 I WifiConnectivityMonitor: determineMode : MODE_AGG_BY_SWITCH_TO_MOBILE_DATA_OPTION
+12-21 13:15:54.853  1777  2966 D OpenNetworkQos[4.00]: updateBssidNoInternet: mBssidNoInternet = false
+12-21 13:15:54.853  1777  2966 D OpenNetworkQos[4.00]: getOpenNetworkQosNoInternetStatus: false
+12-21 13:15:54.853  1777  2966 D OpenNetworkQos[4.00]: getOpenNetworkQosScores: 26 30 30 
+12-21 13:15:54.854  1777  2966 I WifiProfileShare: network QoS data was changed (internet), updateQoSData networkType: true, qosData: false
+12-21 13:15:54.854  1777  2966 D WifiConnectivityMonitor: VALIDATED_DETECTED
+12-21 13:15:54.855  1777  3828 V WifiProfileShare.Caster: update wips network, size: 0
+12-21 13:15:54.855  1777  3828 D WifiProfileShare: nearby scanning settings run
+12-21 13:15:54.855  1777  3828 D WifiProfileShare: network score provider settings enabled
+12-21 13:15:54.855  1777  3828 D OpenNetworkQos[4.00]: getOpenNetworkQosScores: 26 30 30 
+12-21 13:15:54.855  1777  3828 D OpenNetworkQos[4.00]: getOpenNetworkQosNoInternetStatus: false
+12-21 13:15:54.855  1777  3828 I WifiProfileShare.Caster: current network type: 0, score: [26, 30, 30]
+12-21 13:15:54.855  1777  3828 V WifiProfileShare.Cache: update network score b4:a7:c6:**:**:12
+12-21 13:15:54.856  1777  3828 D WifiProfileShare.ScanMatcher: getMcfDataList size:6
+12-21 13:15:54.856  1777  3828 I WifiProfileShare.Caster: qos data was updated , before:type:QOS, pBssid:e7:86:a6, qosData:7c after:type:QOS, pBssid:e7:86:a6, qosData:7c
+12-21 13:15:54.856  3417 15800 I NearbyMediums: Wifi changed new SSID: [REDACTED]
+12-21 13:15:54.856  3417 15800 I NearbyMediums: WifiLanConnectivityInfo is not changed, skip notify.
+12-21 13:15:54.857  1777  3828 I [MCFSDK_android_2.0.5007]_4_McfCasterImpl: isNetworkEnabled - type : 1 ret : true
+12-21 13:15:54.857  1777  3828 D WifiProfileShare.McfCast: -ME--- mIsNetworkEnabled :true
+12-21 13:15:54.857  1777  3828 D WifiProfileShare.McfCast: updateQoSData ignored, same contents
+12-21 13:15:54.857  1777  3828 D WifiProfileShare.MCF: success update QosData !
+12-21 13:15:54.857  1777  2958 D SemApeService: Deducted link capacity (M: R=409 T=245) RSSI=-65
+12-21 13:15:54.857  1777  2958 D SemApeService: Deducted link capacity (M: R=409 T=245) on (wlan0) GoogleAPI(M: R=58 T=68) RSSI=-65 isDefault=false isMlo=false
+12-21 13:15:54.858  1777  3828 I [MCFSDK_android_2.0.5007]_4_McfCasterImpl: isNetworkEnabled - type : 1 ret : true
+12-21 13:15:54.858  1777  3828 D WifiProfileShare.McfCast: -ME--- mIsNetworkEnabled :true
+12-21 13:15:54.858  1777  3828 D WifiProfileShare.McfCast: -ME--- updatePasswordDate pwdData size:6
+12-21 13:15:54.863  3292  3796 I WifiPickerTracker: DefaultNetworkCallback : onCapabilitiesChanged
+12-21 13:15:54.866  1777  2951 D SGM:GameManager: identifyGamePackage. com.instagram.android, mCurrentUserId: 0, callingMethodInfo: com.samsung.android.game.SemGameManager.isGamePackage(SemGameManager.java:106)
+12-21 13:15:54.866  1777  2951 D SGM:SemGameManager: isGamePackage(), pkgName=com.instagram.android, ret=false
+12-21 13:15:54.923  1449  1503 I SurfaceFlinger: Current= 60, Period= 60, Distance= 0
+12-21 13:15:54.941  1449  1503 I SurfaceFlinger: Current= 60, Period= 60, Distance= 60
+12-21 13:15:54.960  5943  5943 I HBD     : f onCapabilityChanged  setNetworkState currentNetworkState : wifi 
+12-21 13:15:54.960  5943  5943 I HBD     : g LogTag.TAG_LMDOWNLOAD network status is changed.
+12-21 13:15:55.008 31430 13584 I ISG_Wakeup_Verify: [KWD] Bargein - scores: [0.0176, 0.0410, t(14200)], [0.0244, 0.2539, t(14204)], [0.0088, 0.6523, t(14208)], [0.0010, 0.7529, t(14212)], [0.0000, 0.4375, t(14216)], RMS: 3
+12-21 13:15:55.177  1777  7690 D BSOHChargingDataCollector:  BSOH Sys-servce ... 
+12-21 13:15:55.177  1777  7690 D BSOHChargingDataCollector: performBatteryWork++
+12-21 13:15:55.177  1777  7690 D BSOHChargingDataCollector: performBatteryWork battery com.android.server.bsoh.device.PrimeBattery@2041927
+12-21 13:15:55.177  1777  7690 D BSOHChargingDataCollector: primeBatt readVoltage from sysFsBattVolt,  path : /sys/class/power_supply/battery/batt_voltage_now
+12-21 13:15:55.186  1777  7690 D BSOHChargingDataCollector: 0 	 BattData addData data : BattData { voltage:4.286, current:0.815625, soc:0.99, temperature:35.6, status:2, timestamp:1797839155186, voltage_chg:null}
+12-21 13:15:55.186  1777  7690 D BSOHChargingDataCollector: performBatteryWork--
+12-21 13:15:55.202 31430 13584 I ISG_Wakeup_Verify: [KWD] Bargein - scores: [0.0000, 0.0898, t(14220)], [0.0000, 0.0088, t(14224)], [0.0000, 0.0088, t(14228)], [0.0000, 0.0010, t(14232)], [0.0000, 0.0010, t(14236)], RMS: 3
+12-21 13:15:55.218   659   659 D io_stats: !@   8,0 r 45849437 794795640 w 12330809 142761436 d 831961 81066784 f 300502 744175 iot 4631856 5644159 th 0 0 0 pt 0 inp 0 0 81319.682
+12-21 13:15:55.219   659   659 D io_stats: !@ Read_top(KB): abox_log(1684) 1028 stagram.android(12552) 124 kworker/u20:3(13397) 12
+12-21 13:15:55.219   659   659 D io_stats: !@ Write_top(KB): kworker/u20:3(13397) 932 id.bixby.wakeup(31430) 8
+12-21 13:15:55.346 31430 31478 I AsyncCachedReader: Ph_[increasing RB:, he.c[pos=3600640 lim=4560640 cap=960000] inner::java.nio.HeapByteBuffer[pos=720640 lim=960000 cap=960000]] [VF-ATP-2] 
+12-21 13:15:55.365  3417 16482 I NearbySharing: Network state changed: NetworkState(isRestricted=false, isOnline=true, isCongested=false, isMetered=false, isWifiConnected=true)
+12-21 13:15:55.402 31430 13584 I ISG_Wakeup_Verify: [KWD] Bargein - scores: [0.0000, 0.0010, t(14240)], [0.0010, 0.0010, t(14244)], [0.0146, 0.0049, t(14248)], [0.0254, 0.0000, t(14252)], [0.0117, 0.0010, t(14256)], RMS: 5
+12-21 13:15:55.451 16960 16960 I wpa_supplicant: Heartbeat 6676
+12-21 13:15:55.588 10576 10576 I adbd    : adbd service requested 'shell,v2,TERM=dumb:export ANDROID_LOG_TAGS=''; exec logcat '-d''
+12-21 13:15:55.612 31430 13584 I ISG_Wakeup_Verify: [KWD] Bargein - scores: [0.0166, 0.0010, t(14260)], [0.0127, 0.0010, t(14264)], [0.0059, 0.0029, t(14268)], [0.0059, 0.0078, t(14272)], [0.0039, 0.0039, t(14276)], RMS: 3

@@ -2,7 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('vaultHost', {
   getState: () => ipcRenderer.invoke('get-host-state'),
-  login: (email) => ipcRenderer.invoke('login-host', { email }),
+  login: (email, password) => ipcRenderer.invoke('login-host', { email, password }),
   pair: (code) => ipcRenderer.invoke('pair-host', { code }),
   logout: () => ipcRenderer.invoke('logout-host'),
   chooseFolder: () => ipcRenderer.invoke('choose-storage-folder'),

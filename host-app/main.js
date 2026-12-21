@@ -30,6 +30,61 @@ if (!gotSingleInstanceLock) {
   });
 }
 
+const SUPABASE_URL = process.env.VITE_SUPABASE_URL || 'https://gspbrggtqdnbnrlzibbx.supabase.co';
+const SUPABASE_ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_GkS0YmvmitBT-7sAMJ9XeA_SbRGvccI';
+const WORKER_URL = (process.env.VITE_WORKER_URL || 'https://vaultline-r2-worker.gamegroveparam.workers.dev').replace(/\/$/, '');
+const WORKER_TOKEN = process.env.VITE_WORKER_TOKEN || '78fe10497af84f2a88e7520568b1b2d4adc31553c81c46de853625d6d7d227c2';
+
+function getSessionPath() {
+  return path.join(app.getPath('userData'), 'host-session.enc');
+}
+
+function saveEncryptedSession(sessionObj) {
+  try {
+    const raw = JSON.stringify(sessionObj);
+    if (safeStorage.isEncryptionAvailable()) {
+      fs.writeFileSync(getSessionPath(), safeStorage.encryptString(raw));
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function loadEncryptedSession() {
+  try {
+    const p = getSessionPath();
+    if (!fs.existsSync(p) || !safeStorage.isEncryptionAvailable()) return null;
+    const raw = safeStorage.decryptString(fs.readFileSync(p));
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+async function fetchCloudPendingItems(storageFolder) {
+  const sess = loadEncryptedSession();
+  if (!sess?.accessToken) return [];
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/vault_items?select=id,sha256,r2_key,storage_status,created_at&order=created_at.desc`, {
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${sess.accessToken}`,
+    },
+  });
+  if (!res.ok) return [];
+  const rows = await res.json();
+  const existingNames = new Set(listVaultItems(storageFolder).map((it) => path.basename(it.name)));
+  return (Array.isArray(rows) ? rows : [])
+    .filter((r) => r.r2_key && r.sha256 && !existingNames.has(`${r.id}.vlt2`))
+    .map((r) => ({
+      id: r.id,
+      filename: `${r.id}.vlt2`,
+      encryptedSha256: r.sha256,
+      dateTaken: r.created_at,
+      sizeBytes: 0,
+      downloadUrl: `${WORKER_URL}/object?key=${encodeURIComponent(r.r2_key)}`,
+    }));
+}
+
 function getDefaultDesktopFolder() {
   try {
     return path.join(app.getPath('desktop'), 'Vaultline Photos');
@@ -233,12 +288,25 @@ function ensureTransferManager() {
         }
       },
       downloadChunk: async (item, offset) => {
-        const res = await fetch(item.downloadUrl, {
-          headers: offset > 0 ? { Range: `bytes=${offset}-` } : {},
-        });
+        const headers = { Authorization: `Bearer ${WORKER_TOKEN}` };
+        if (offset > 0) headers.Range = `bytes=${offset}-`;
+        const res = await fetch(item.downloadUrl, { headers });
         if (!res.ok) throw new Error(`Download failed (${res.status})`);
         const buf = new Uint8Array(await res.arrayBuffer());
         return { chunk: buf, done: true, total: offset + buf.length };
+      },
+      confirmWithVault: async ({ itemId }) => {
+        const sess = loadEncryptedSession();
+        if (!sess?.accessToken || !itemId) return;
+        await fetch(`${SUPABASE_URL}/rest/v1/vault_items?id=eq.${encodeURIComponent(itemId)}`, {
+          method: 'PATCH',
+          headers: {
+            apikey: SUPABASE_ANON_KEY,
+            Authorization: `Bearer ${sess.accessToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ storage_status: 'vault and host' }),
+        }).catch(() => {});
       },
     });
   }
@@ -248,11 +316,19 @@ function ensureTransferManager() {
   return transferManager;
 }
 
-function triggerHostCheck(reason = 'manual') {
+async function triggerHostCheck(reason = 'manual') {
   lastCheckedAt = new Date().toISOString();
   const config = loadConfig();
   if (!config.loggedIn || !config.storageFolder) return;
   const tm = ensureTransferManager();
+  try {
+    const cloudMissing = await fetchCloudPendingItems(config.storageFolder);
+    if (cloudMissing.length > 0) {
+      tm.enqueueMissing(cloudMissing);
+    }
+  } catch {
+    // Ignore transient network errors
+  }
   if (tm.queue.length > 0 && !tm.paused) {
     tm.processQueue().catch(() => {});
   }
@@ -323,11 +399,35 @@ ipcMain.handle('get-host-state', () => {
   return { ...config, items };
 });
 
-ipcMain.handle('login-host', (_event, { email }) => {
+ipcMain.handle('login-host', async (_event, { email, password }) => {
+  const cleanEmail = String(email || '').trim();
+  try {
+    const authRes = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ email: cleanEmail, password: String(password || '') }),
+    });
+    const authData = await authRes.json();
+    if (!authRes.ok || !authData.access_token) {
+      return { error: authData.error_description || authData.msg || 'Wrong email or password.' };
+    }
+    saveEncryptedSession({
+      accessToken: authData.access_token,
+      refreshToken: authData.refresh_token,
+      userId: authData.user?.id,
+    });
+  } catch {
+    return { error: 'Could not reach cloud. Check your internet connection.' };
+  }
+
   const config = loadConfig();
   config.loggedIn = true;
-  config.email = String(email || '').trim();
+  config.email = cleanEmail;
   saveConfig(config);
+  triggerHostCheck('login');
   return { ...config, items: listVaultItems(config.storageFolder) };
 });
 
@@ -474,13 +574,22 @@ ipcMain.handle('get-transfer-status', () => {
   return tm.getStatus();
 });
 
-ipcMain.handle('trigger-sync-now', (_event, { pendingItems = [], priorityIds = [] } = {}) => {
+ipcMain.handle('trigger-sync-now', async (_event, { pendingItems = [], priorityIds = [] } = {}) => {
+  const config = loadConfig();
   const tm = ensureTransferManager();
-  if (pendingItems.length > 0) {
-    tm.enqueueMissing(pendingItems, { priorityIds });
+  const cloudMissing = await fetchCloudPendingItems(config.storageFolder).catch(() => []);
+  const combined = [...pendingItems, ...cloudMissing];
+  if (combined.length > 0) {
+    tm.enqueueMissing(combined, { priorityIds });
   }
   tm.resume();
-  return tm.getStatus();
+  await tm.processQueue().catch(() => {});
+  return {
+    ...tm.getStatus(),
+    lastCheckedAt: new Date().toISOString(),
+    lastHeartbeatAt,
+    health: getTrayHealthSummary(tm.getStatus()),
+  };
 });
 
 ipcMain.handle('pause-transfer', () => {

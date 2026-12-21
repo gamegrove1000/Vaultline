@@ -185,7 +185,11 @@ loginBtn.addEventListener('click', async () => {
     authStatus.textContent = 'Please enter your email and password.';
     return;
   }
-  const state = await window.vaultHost.login(email);
+  const state = await window.vaultHost.login(email, password);
+  if (state?.error) {
+    authStatus.textContent = state.error;
+    return;
+  }
   passwordInput.value = '';
   renderState(state);
 });
@@ -263,7 +267,16 @@ chkWifi.addEventListener('change', async () => {
 });
 
 syncNowBtn.addEventListener('click', async () => {
-  renderTransferStatus(await window.vaultHost.triggerSyncNow({}));
+  syncNowBtn.disabled = true;
+  if (statusCircleEl) statusCircleEl.textContent = 'Checking cloud...';
+  try {
+    const status = await window.vaultHost.triggerSyncNow({});
+    renderTransferStatus(status);
+    const state = await window.vaultHost.getState();
+    renderState(state);
+  } finally {
+    syncNowBtn.disabled = false;
+  }
 });
 pauseBtn.addEventListener('click', async () => {
   renderTransferStatus(await window.vaultHost.pauseTransfer());

@@ -476,10 +476,17 @@ async function loadLazyMoreScreen(subRoute) {
 }
 
 async function bootApp() {
-  await initNativeChrome();
-  await initSharedRuntime();
-  initFamilyUi();
-  initFriendlyInteractions();
+  setTimeout(() => { hideSplashWhenReady(); }, 1000);
+  try {
+    await initNativeChrome();
+    await initSharedRuntime();
+    initFamilyUi();
+    initFriendlyInteractions();
+  } catch (err) {
+    console.error('Boot error:', err);
+  } finally {
+    await hideSplashWhenReady();
+  }
 
   const router = new SpaRouter({
     onCloseOverlay: () => {
