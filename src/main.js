@@ -31,6 +31,11 @@ import { isDeviceOnline } from './deviceCrypto.js';
 import { requestTransferToLaptop } from './transferCommands.js';
 import { supabase } from './supabaseClient.js';
 import { initFriendlyInteractions, animateSuccessCheck } from './smoothMotion.js';
+import {
+  getBiometricStatus,
+  saveBiometricPassword,
+  unlockWithBiometricPrompt,
+} from './biometricUnlock.js';
 
 initFriendlyInteractions();
 import {
@@ -829,6 +834,7 @@ async function unlockGallery(password) {
     }
 
     unlockedPassword = password;
+    await saveBiometricPassword(password);
     galleryPasswordInput.value = '';
     passwordInput.value = '';
     decryptedPhotos = nextPhotos;
@@ -850,6 +856,23 @@ async function unlockGallery(password) {
 unlockGalleryBtn.addEventListener('click', () => {
   unlockGallery(galleryPasswordInput.value || passwordInput.value);
 });
+
+const biometricUnlockBtn = document.getElementById('biometric-unlock-btn');
+if (biometricUnlockBtn) {
+  getBiometricStatus().then((st) => {
+    if (st.available && st.hasSaved) {
+      biometricUnlockBtn.classList.remove('hidden');
+    }
+  });
+  biometricUnlockBtn.addEventListener('click', async () => {
+    try {
+      const secret = await unlockWithBiometricPrompt();
+      if (secret) await unlockGallery(secret);
+    } catch (err) {
+      galleryStatus.textContent = err.message || 'Fingerprint unlock cancelled.';
+    }
+  });
+}
 
 lockGalleryBtn.addEventListener('click', async () => {
   await sodium.ready;

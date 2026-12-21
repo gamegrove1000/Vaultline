@@ -527,8 +527,9 @@
             <label class="v-mono-label" for="gallery-password-input">Password</label>
             <input id="gallery-password-input" class="line-input" type="password" placeholder="Enter password" />
           </div>
-          <div>
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
             <button id="unlock-gallery-btn" class="v-btn v-btn--primary" type="button">Unlock</button>
+            <button id="biometric-unlock-btn" class="v-btn hidden" type="button">Unlock with fingerprint</button>
           </div>
         </div>
         <p id="gallery-status" class="v-mono-data" style="margin-top: var(--sp-2); color: var(--text-muted);"></p>
