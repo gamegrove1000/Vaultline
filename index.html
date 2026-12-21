@@ -52,23 +52,40 @@
             <p id="login-hero-sub" class="v-muted" style="margin:0; max-width:300px;">Your private space for personal and family photos</p>
           </div>
 
-          <!-- Guest Sign In / Create Account Card -->
+          <!-- Guest Sign In / Create Account / Forgot Password Card -->
           <div id="login-guest-card" class="moon-login-card">
-            <div class="moon-seg" role="tablist" aria-label="Account access mode">
-              <button id="auth-mode-signin" class="moon-seg__btn moon-seg__btn--active" type="button">Sign in</button>
-              <button id="auth-mode-signup" class="moon-seg__btn" type="button">Create account</button>
+            <div id="auth-main-form" style="display:flex; flex-direction:column; gap:12px;">
+              <div class="moon-seg" role="tablist" aria-label="Account access mode">
+                <button id="auth-mode-signin" class="moon-seg__btn moon-seg__btn--active" type="button">Sign in</button>
+                <button id="auth-mode-signup" class="moon-seg__btn" type="button">Create account</button>
+              </div>
+
+              <div style="display:flex; flex-direction:column; gap:10px;">
+                <input id="auth-email-input" class="v-input" type="email" placeholder="Email address" autocomplete="email" style="min-height:52px; border-radius:17px;" />
+                <input id="auth-password-input" class="v-input" type="password" placeholder="Your password (6+ characters)" autocomplete="current-password" style="min-height:52px; border-radius:17px;" />
+              </div>
+
+              <button id="auth-submit-btn" class="v-btn v-btn--primary" type="button" style="min-height:54px; font-size:1rem; width:100%;">Sign in</button>
+
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <button id="auth-forgot-toggle-btn" class="v-btn v-btn--ghost v-btn--sm" type="button" style="color:var(--accent-warm); padding:6px 10px;">Forgot password?</button>
+                <button id="auth-skip-local-btn" class="v-btn v-btn--ghost v-btn--sm" type="button" style="color:var(--text-muted); padding:6px 10px;">Use phone only</button>
+              </div>
             </div>
 
-            <div style="display:flex; flex-direction:column; gap:10px;">
-              <input id="auth-email-input" class="v-input" type="email" placeholder="Email address" autocomplete="email" style="min-height:52px; border-radius:17px;" />
-              <input id="auth-password-input" class="v-input" type="password" placeholder="Your password (6+ characters)" autocomplete="current-password" style="min-height:52px; border-radius:17px;" />
+            <!-- Forgot Password Recovery Panel (12 Keys Reset + Email Link Option) -->
+            <div id="auth-forgot-panel" class="hidden" style="display:flex; flex-direction:column; gap:10px;">
+              <strong class="v-display-md">Reset your password</strong>
+              <p class="v-muted" style="margin:0; font-size:0.84rem;">Enter your email, your 12 Keys, and choose a new password. All your locked photos stay safe.</p>
+              <input id="forgot-email-input" class="v-input" type="email" placeholder="Email address" autocomplete="email" />
+              <input id="forgot-phrase-input" class="v-input" type="text" placeholder="Enter your 12 Keys separated by spaces" autocomplete="off" />
+              <input id="forgot-new-pw-input" class="v-input" type="password" placeholder="New password (6+ characters)" autocomplete="new-password" />
+              <button id="forgot-submit-btn" class="v-btn v-btn--primary" type="button" style="min-height:52px; width:100%;">Reset password &amp; Sign in</button>
+              <button id="forgot-send-email-btn" class="v-btn v-btn--sm" type="button" style="width:100%;">Send reset link by email instead</button>
+              <button id="forgot-cancel-btn" class="v-btn v-btn--ghost v-btn--sm" type="button" style="width:100%;">Back to Sign in</button>
             </div>
 
-            <button id="auth-submit-btn" class="v-btn v-btn--primary" type="button" style="min-height:54px; font-size:1rem; width:100%;">Sign in</button>
-
-            <p id="auth-feedback-box" class="v-muted hidden" style="margin:0; text-align:center; padding:8px 12px; border-radius:14px; background:var(--bg-surface); font-size:0.86rem;"></p>
-
-            <button id="auth-skip-local-btn" class="v-btn v-btn--ghost v-btn--sm" type="button" style="width:100%; color:var(--text-muted);">Continue on this phone only</button>
+            <p id="auth-feedback-box" class="v-muted hidden" style="margin:0; text-align:center; padding:9px 12px; border-radius:14px; background:var(--bg-surface); font-size:0.86rem;"></p>
           </div>
 
           <!-- Signed-In Account Profile Card -->
@@ -81,8 +98,22 @@
               <span class="v-pill v-pill--success"><span class="v-dot v-dot--online"></span>Connected</span>
             </div>
 
+            <!-- Shown right after Create Account (or when user taps View my 12 Keys) -->
+            <div id="account-new-keys-box" class="v-card hidden" style="display:flex; flex-direction:column; gap:8px; background:rgba(6,9,25,0.62);">
+              <strong style="color:var(--accent-warm); font-size:0.9rem;">Save your 12 Keys</strong>
+              <p class="v-muted" style="margin:0; font-size:0.81rem;">Write these 12 words down. They let you reset a forgotten password without losing your locked photos.</p>
+              <div id="account-keys-words" style="font-weight:600; font-size:0.88rem; line-height:1.65; word-spacing:4px;"></div>
+              <div style="display:flex; gap:8px;">
+                <button id="account-copy-keys-btn" class="v-btn v-btn--primary v-btn--sm" type="button" style="flex:1;">Copy 12 Keys</button>
+                <button id="account-hide-keys-btn" class="v-btn v-btn--sm" type="button" style="flex:1;">I saved them</button>
+              </div>
+            </div>
+
             <button id="account-goto-family-btn" class="v-btn v-btn--primary" type="button" style="min-height:52px; width:100%;">Open Family &amp; Laptop</button>
-            <button id="account-back-home-btn" class="v-btn" type="button" style="min-height:48px; width:100%;">Back to Home</button>
+            <div style="display:flex; gap:8px;">
+              <button id="account-show-keys-btn" class="v-btn v-btn--sm" type="button" style="flex:1;">View my 12 Keys</button>
+              <button id="account-back-home-btn" class="v-btn v-btn--sm" type="button" style="flex:1;">Go to Home</button>
+            </div>
 
             <div class="v-row" style="padding-top:6px;">
               <div>
@@ -92,7 +123,10 @@
               <button id="settings-2fa-setup" class="v-btn v-btn--sm" type="button">Set up</button>
             </div>
 
-            <button id="account-signout-btn" class="v-btn v-btn--danger v-btn--sm" type="button" style="width:100%;">Sign out</button>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button id="account-signout-btn" class="v-btn v-btn--sm" type="button" style="flex:1;">Sign out</button>
+              <button id="account-delete-btn" class="v-btn v-btn--danger v-btn--sm" type="button" style="flex:1;">Delete account</button>
+            </div>
           </div>
         </div>
       </section>
@@ -693,7 +727,7 @@
       </div>
     </div>
 
-    <!-- Permanent 4-Tab Bottom Navigation Bar (Home, Photos, Devices, Settings) -->
+    <!-- Permanent 5-Tab Bottom Navigation Bar (Home, Photos, Devices, Account, Settings) -->
     <nav id="spa-bottom-nav" class="v-bottom-nav" aria-label="Main navigation">
       <button type="button" data-route="home" class="active">
         <svg class="v-icon" viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 10v10h14V10"/></svg>
@@ -706,6 +740,10 @@
       <button type="button" data-route="devices">
         <svg class="v-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><line x1="2" y1="20" x2="22" y2="20"/></svg>
         Devices
+      </button>
+      <button type="button" data-route="login">
+        <svg class="v-icon" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.8-3.8 5-6 8-6s6.2 2.2 8 6"/></svg>
+        Account
       </button>
       <button type="button" data-route="settings">
         <svg class="v-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>

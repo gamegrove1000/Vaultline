@@ -129,6 +129,7 @@ function createEmptyState() {
     familyLaptopCodes: [],
     familyLaptopMembers: [],
     joinAttempts: [],
+    accountRecovery: {},
   };
 }
 
@@ -885,57 +886,252 @@ export default {
 
     const url = new URL(request.url);
 
-    // Public auth helper endpoints (server-side confirmed Sign Up & self-healing Sign In)
-    if (request.method === 'POST' && (url.pathname === '/api/auth/signup' || url.pathname === '/api/auth/signin')) {
+    // Public auth helper endpoints (server-side confirmed Sign Up, Sign In, Forgot-Password Recovery, and Account Deletion)
+    if (
+      request.method === 'POST' &&
+      (url.pathname === '/api/auth/signup' ||
+        url.pathname === '/api/auth/signin' ||
+        url.pathname === '/api/auth/recover-password' ||
+        url.pathname === '/api/auth/save-recovery' ||
+        url.pathname === '/api/auth/delete-account')
+    ) {
+      if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) {
+        return jsonResponse({ ok: false, message: 'Cloud login is not configured on the server.' }, 500, env, request);
+      }
+
+      // 1. Authenticated Save-Recovery (syncs wrapped_master_key, key_check, recovery_auth_hash to Postgres + Worker)
+      if (url.pathname === '/api/auth/save-recovery') {
+        const authed = await verifySupabaseJwt(request, env);
+        if (!authed) return jsonResponse({ ok: false, message: 'Sign in required.' }, 401, env, request);
+        const b = await request.json().catch(() => ({}));
+        if (!b.wrapped_master_key || !b.key_check) {
+          return jsonResponse({ ok: false, message: 'Missing key backup fields.' }, 400, env, request);
+        }
+        const state = await loadSystemState(env.VAULT_BUCKET);
+        state.accountRecovery = state.accountRecovery || {};
+        state.accountRecovery[authed.id] = {
+          email: String(authed.email || '').toLowerCase(),
+          wrapped_master_key: String(b.wrapped_master_key),
+          key_check: String(b.key_check),
+          recovery_auth_hash: b.recovery_auth_hash ? String(b.recovery_auth_hash) : state.accountRecovery[authed.id]?.recovery_auth_hash || null,
+          updated_at: new Date().toISOString(),
+        };
+        await saveSystemState(env.VAULT_BUCKET, state);
+
+        if (env.SUPABASE_SERVICE_ROLE_KEY) {
+          await fetch(`${env.SUPABASE_URL}/rest/v1/vault_accounts`, {
+            method: 'POST',
+            headers: {
+              apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+              Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+              'Content-Type': 'application/json',
+              Prefer: 'resolution=merge-duplicates',
+            },
+            body: JSON.stringify({
+              user_id: authed.id,
+              wrapped_master_key: String(b.wrapped_master_key),
+              key_check: String(b.key_check),
+              updated_at: new Date().toISOString(),
+            }),
+          }).catch(() => {});
+        }
+        return jsonResponse({ ok: true }, 200, env, request);
+      }
+
+      // 2. Authenticated Full Account & Data Deletion (R2 objects + Worker state + Supabase Auth + Postgres CASCADE)
+      if (url.pathname === '/api/auth/delete-account') {
+        const authed = await verifySupabaseJwt(request, env);
+        if (!authed) return jsonResponse({ ok: false, message: 'Sign in required to delete your account.' }, 401, env, request);
+
+        let r2Deleted = 0;
+        if (env.VAULT_BUCKET?.list) {
+          let cursor;
+          do {
+            const listed = await env.VAULT_BUCKET.list({ prefix: `users/${authed.id}/`, cursor });
+            const keys = (listed.objects || []).map((o) => o.key);
+            for (const k of keys) {
+              await env.VAULT_BUCKET.delete(k);
+              r2Deleted += 1;
+            }
+            cursor = listed.truncated ? listed.cursor : undefined;
+          } while (cursor);
+        }
+
+        const state = await loadSystemState(env.VAULT_BUCKET);
+        state.devices = (state.devices || []).filter((d) => d.user_id !== authed.id);
+        state.vaultItems = (state.vaultItems || []).filter((x) => x.user_id !== authed.id);
+        state.transferCommands = (state.transferCommands || []).filter((c) => c.user_id !== authed.id);
+        state.familyGroupMembers = (state.familyGroupMembers || []).filter((m) => m.user_id !== authed.id);
+        state.familyGroups = (state.familyGroups || []).filter((g) => g.owner_id !== authed.id);
+        state.familyLaptopMembers = (state.familyLaptopMembers || []).filter((m) => m.user_id !== authed.id);
+        state.familyLaptops = (state.familyLaptops || []).filter((l) => l.owner_id !== authed.id);
+        if (state.accountRecovery) delete state.accountRecovery[authed.id];
+        await saveSystemState(env.VAULT_BUCKET, state);
+
+        let authUserDeleted = false;
+        if (env.SUPABASE_SERVICE_ROLE_KEY) {
+          // Delete Postgres rows explicitly + delete auth.users (which also cascades all FK tables)
+          for (const tbl of ['vault_items', 'devices', 'vault_accounts']) {
+            await fetch(`${env.SUPABASE_URL}/rest/v1/${tbl}?user_id=eq.${encodeURIComponent(authed.id)}`, {
+              method: 'DELETE',
+              headers: {
+                apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+                Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+              },
+            }).catch(() => {});
+          }
+          const delAuth = await fetch(`${env.SUPABASE_URL}/auth/v1/admin/users/${authed.id}`, {
+            method: 'DELETE',
+            headers: {
+              apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+              Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+            },
+          });
+          authUserDeleted = delAuth.ok;
+        }
+        return jsonResponse({ ok: true, r2Deleted, authUserDeleted }, 200, env, request);
+      }
+
       const body = await request.json().catch(() => ({}));
       const email = String(body.email || '').trim().toLowerCase();
-      const password = String(body.password || '');
+      const password = String(body.password || body.new_password || '');
       if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         return jsonResponse({ ok: false, message: 'Enter a valid email address.' }, 400, env, request);
       }
       if (password.length < 6) {
         return jsonResponse({ ok: false, message: 'Choose a password with at least 6 characters.' }, 400, env, request);
       }
-      if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) {
-        return jsonResponse({ ok: false, message: 'Cloud login is not configured on the server.' }, 500, env, request);
-      }
 
-      const signInDirect = async () => {
-        const tokenRes = await fetch(`${env.SUPABASE_URL}/auth/v1/token?grant_type=password`, {
-          method: 'POST',
-          headers: { apikey: env.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password }),
-        });
-        const tokenData = await tokenRes.json().catch(() => ({}));
-        return { ok: tokenRes.ok && Boolean(tokenData.access_token), status: tokenRes.status, data: tokenData };
-      };
-
-      const confirmExistingByEmail = async () => {
-        if (!env.SUPABASE_SERVICE_ROLE_KEY) return false;
-        const listRes = await fetch(`${env.SUPABASE_URL}/auth/v1/admin/users?page=1&per_page=100`, {
+      const findUserByEmail = async () => {
+        if (!env.SUPABASE_SERVICE_ROLE_KEY) return null;
+        const listRes = await fetch(`${env.SUPABASE_URL}/auth/v1/admin/users?page=1&per_page=200`, {
           headers: {
             apikey: env.SUPABASE_SERVICE_ROLE_KEY,
             Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
           },
         });
         const listData = await listRes.json().catch(() => ({}));
-        const found = (listData.users || []).find((u) => String(u.email || '').toLowerCase() === email);
-        if (!found) return false;
-        if (!found.email_confirmed_at) {
-          await fetch(`${env.SUPABASE_URL}/auth/v1/admin/users/${found.id}`, {
-            method: 'PUT',
-            headers: {
-              apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-              Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ email_confirm: true }),
-          });
-        }
-        return true;
+        return (listData.users || []).find((u) => String(u.email || '').toLowerCase() === email) || null;
       };
 
+      const signInDirect = async (pw = password) => {
+        const tokenRes = await fetch(`${env.SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+          method: 'POST',
+          headers: { apikey: env.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password: pw }),
+        });
+        const tokenData = await tokenRes.json().catch(() => ({}));
+        return { ok: tokenRes.ok && Boolean(tokenData.access_token), status: tokenRes.status, data: tokenData };
+      };
+
+      const upsertPostgresVaultAccount = async (uid, wrappedMasterKey, keyCheck) => {
+        if (!env.SUPABASE_SERVICE_ROLE_KEY || !uid || !wrappedMasterKey || !keyCheck) return;
+        await fetch(`${env.SUPABASE_URL}/rest/v1/vault_accounts`, {
+          method: 'POST',
+          headers: {
+            apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+            Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+            'Content-Type': 'application/json',
+            Prefer: 'resolution=merge-duplicates',
+          },
+          body: JSON.stringify({
+            user_id: uid,
+            wrapped_master_key: String(wrappedMasterKey),
+            key_check: String(keyCheck),
+            updated_at: new Date().toISOString(),
+          }),
+        }).catch(() => {});
+      };
+
+      const fetchPostgresVaultAccount = async (uid) => {
+        if (!env.SUPABASE_SERVICE_ROLE_KEY || !uid) return null;
+        const r = await fetch(`${env.SUPABASE_URL}/rest/v1/vault_accounts?user_id=eq.${encodeURIComponent(uid)}&select=wrapped_master_key,key_check`, {
+          headers: {
+            apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+            Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+          },
+        }).catch(() => null);
+        if (!r || !r.ok) return null;
+        const rows = await r.json().catch(() => []);
+        return rows[0] || null;
+      };
+
+      // 3. Forgot Password Recovery using 12 Keys proof (recovery_auth_hash)
+      if (url.pathname === '/api/auth/recover-password') {
+        const state = await loadSystemState(env.VAULT_BUCKET);
+        const nowMs = Date.now();
+        const rawIp = request.headers.get('CF-Connecting-IP') || '0.0.0.0';
+        const ipHash = await sha256Hex(`recover:${email}:${rawIp}`);
+        const rl = checkRateLimit(state, `recover:${email}`, ipHash, nowMs);
+        if (!rl.allowed) {
+          return jsonResponse({ ok: false, message: rl.message }, 429, env, request);
+        }
+
+        const providedHash = String(body.recovery_auth_hash || '').trim().toLowerCase();
+        const foundUser = await findUserByEmail();
+        const rec = foundUser ? state.accountRecovery?.[foundUser.id] : null;
+        const expectedHash = String(rec?.recovery_auth_hash || '').trim().toLowerCase();
+
+        // Constant-time hash comparison
+        let match = Boolean(foundUser && expectedHash && providedHash.length === expectedHash.length && providedHash.length >= 32);
+        if (match) {
+          let diff = 0;
+          for (let i = 0; i < expectedHash.length; i += 1) {
+            diff |= expectedHash.charCodeAt(i) ^ providedHash.charCodeAt(i);
+          }
+          match = diff === 0;
+        }
+
+        if (!match) {
+          logJoinAttempt(state, { userId: `recover:${email}`, ipHash, kind: 'recover', success: false, reason: 'bad_recovery_keys' });
+          await saveSystemState(env.VAULT_BUCKET, state);
+          return jsonResponse({ ok: false, message: 'Those 12 Keys do not match this account. Check the words and try again.' }, 401, env, request);
+        }
+
+        // Update password in Supabase Auth
+        const updRes = await fetch(`${env.SUPABASE_URL}/auth/v1/admin/users/${foundUser.id}`, {
+          method: 'PUT',
+          headers: {
+            apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+            Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ password, email_confirm: true }),
+        });
+        if (!updRes.ok) {
+          return jsonResponse({ ok: false, message: 'Could not reset password right now. Try again.' }, 500, env, request);
+        }
+
+        if (body.wrapped_master_key && body.key_check) {
+          state.accountRecovery[foundUser.id] = {
+            ...rec,
+            email,
+            wrapped_master_key: String(body.wrapped_master_key),
+            key_check: String(body.key_check),
+            updated_at: new Date().toISOString(),
+          };
+          await saveSystemState(env.VAULT_BUCKET, state);
+          await upsertPostgresVaultAccount(foundUser.id, body.wrapped_master_key, body.key_check);
+        }
+
+        const freshLogin = await signInDirect(password);
+        if (!freshLogin.ok) {
+          return jsonResponse({ ok: false, message: 'Password updated. Tap Sign in with your new password.' }, 200, env, request);
+        }
+        return jsonResponse({
+          ok: true,
+          session: { access_token: freshLogin.data.access_token, refresh_token: freshLogin.data.refresh_token },
+          user: freshLogin.data.user,
+          vault_account: {
+            wrapped_master_key: body.wrapped_master_key || rec.wrapped_master_key,
+            key_check: body.key_check || rec.key_check,
+          },
+        }, 200, env, request);
+      }
+
+      // 4. Sign Up (Create Account + save public.vault_accounts + recovery_auth_hash)
       if (url.pathname === '/api/auth/signup') {
+        let createdUserId = null;
         if (env.SUPABASE_SERVICE_ROLE_KEY) {
           const createRes = await fetch(`${env.SUPABASE_URL}/auth/v1/admin/users`, {
             method: 'POST',
@@ -946,63 +1142,100 @@ export default {
             },
             body: JSON.stringify({ email, password, email_confirm: true }),
           });
-          if (!createRes.ok) {
-            // Maybe user already created this email earlier — confirm if needed and try signing straight in!
-            await confirmExistingByEmail();
+          if (createRes.ok) {
+            const createdData = await createRes.json().catch(() => ({}));
+            createdUserId = createdData?.id || null;
+          } else {
+            const found = await findUserByEmail();
+            if (found && !found.email_confirmed_at) {
+              await fetch(`${env.SUPABASE_URL}/auth/v1/admin/users/${found.id}`, {
+                method: 'PUT',
+                headers: {
+                  apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+                  Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ email_confirm: true }),
+              });
+            }
             const retryLogin = await signInDirect();
             if (retryLogin.ok) {
+              const uid = retryLogin.data.user?.id;
+              const existingVaultAcc = await fetchPostgresVaultAccount(uid);
               return jsonResponse({
                 ok: true,
+                alreadyExisted: true,
                 session: { access_token: retryLogin.data.access_token, refresh_token: retryLogin.data.refresh_token },
                 user: retryLogin.data.user,
+                vault_account: existingVaultAcc,
               }, 200, env, request);
             }
-            const errJson = await createRes.json().catch(() => ({}));
-            const rawMsg = String(errJson.msg || errJson.message || '');
-            if (/already|registered|exists/i.test(rawMsg)) {
-              return jsonResponse({ ok: false, message: 'An account with this email already exists. Tap Sign in and enter your password.' }, 409, env, request);
-            }
-            return jsonResponse({ ok: false, message: 'Could not create account right now. Check your email and password and try again.' }, 400, env, request);
-          }
-        } else {
-          // Fallback to public signup if service role secret not set
-          const pubRes = await fetch(`${env.SUPABASE_URL}/auth/v1/signup`, {
-            method: 'POST',
-            headers: { apikey: env.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email, password }),
-          });
-          if (!pubRes.ok) {
-            return jsonResponse({ ok: false, message: 'Could not create account. Try tapping Sign in if you already registered.' }, 400, env, request);
+            return jsonResponse({ ok: false, message: 'An account with this email already exists. Switch to Sign in and enter your password.' }, 409, env, request);
           }
         }
 
         const loginAfter = await signInDirect();
-        if (loginAfter.ok) {
-          return jsonResponse({
-            ok: true,
-            session: { access_token: loginAfter.data.access_token, refresh_token: loginAfter.data.refresh_token },
-            user: loginAfter.data.user,
-          }, 200, env, request);
+        if (!loginAfter.ok) {
+          return jsonResponse({ ok: false, message: 'Could not sign into new account. Try tapping Sign in.' }, 400, env, request);
         }
-        return jsonResponse({ ok: false, message: 'Account created. Tap Sign in to continue.' }, 200, env, request);
+        const uid = createdUserId || loginAfter.data.user?.id;
+        if (uid && body.wrapped_master_key && body.key_check) {
+          await upsertPostgresVaultAccount(uid, body.wrapped_master_key, body.key_check);
+          const state = await loadSystemState(env.VAULT_BUCKET);
+          state.accountRecovery = state.accountRecovery || {};
+          state.accountRecovery[uid] = {
+            email,
+            wrapped_master_key: String(body.wrapped_master_key),
+            key_check: String(body.key_check),
+            recovery_auth_hash: body.recovery_auth_hash ? String(body.recovery_auth_hash) : null,
+            updated_at: new Date().toISOString(),
+          };
+          await saveSystemState(env.VAULT_BUCKET, state);
+        }
+
+        return jsonResponse({
+          ok: true,
+          session: { access_token: loginAfter.data.access_token, refresh_token: loginAfter.data.refresh_token },
+          user: loginAfter.data.user,
+          vault_account: body.wrapped_master_key ? { wrapped_master_key: body.wrapped_master_key, key_check: body.key_check } : null,
+        }, 200, env, request);
       }
 
-      // /api/auth/signin
+      // 5. Sign In (/api/auth/signin)
       let loginRes = await signInDirect();
       if (!loginRes.ok) {
         const rawErr = String(loginRes.data?.error_description || loginRes.data?.msg || '');
         if (/not confirmed/i.test(rawErr)) {
-          const confirmed = await confirmExistingByEmail();
-          if (confirmed) loginRes = await signInDirect();
+          const found = await findUserByEmail();
+          if (found) {
+            await fetch(`${env.SUPABASE_URL}/auth/v1/admin/users/${found.id}`, {
+              method: 'PUT',
+              headers: {
+                apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+                Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({ email_confirm: true }),
+            });
+            loginRes = await signInDirect();
+          }
         }
       }
       if (!loginRes.ok) {
-        return jsonResponse({ ok: false, message: 'Wrong email or password. Try again, or switch to Create account if you are new.' }, 401, env, request);
+        return jsonResponse({ ok: false, message: 'Wrong email or password. Try again, or tap Forgot password?' }, 401, env, request);
       }
+      const uid = loginRes.data.user?.id;
+      const state = await loadSystemState(env.VAULT_BUCKET);
+      const vaultAcc = (await fetchPostgresVaultAccount(uid)) || (uid && state.accountRecovery?.[uid] ? {
+        wrapped_master_key: state.accountRecovery[uid].wrapped_master_key,
+        key_check: state.accountRecovery[uid].key_check,
+      } : null);
+
       return jsonResponse({
         ok: true,
         session: { access_token: loginRes.data.access_token, refresh_token: loginRes.data.refresh_token },
         user: loginRes.data.user,
+        vault_account: vaultAcc,
       }, 200, env, request);
     }
 

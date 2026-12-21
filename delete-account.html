@@ -17,6 +17,8 @@
         </p>
         <label class="v-label" for="del-email">Account email</label>
         <input id="del-email" class="v-input" type="email" placeholder="you@example.com" />
+        <label class="v-label" for="del-pw">Account password</label>
+        <input id="del-pw" class="v-input" type="password" placeholder="Your password" />
         <label class="v-label" for="del-confirm">Type DELETE to confirm</label>
         <input id="del-confirm" class="v-input" type="text" placeholder="DELETE" />
         <button id="del-submit" class="v-btn v-btn--danger" type="button">Delete my account and all my data</button>
@@ -27,7 +29,11 @@
       import { deleteAccountAndAllData } from '/src/accountDeletion.js';
       import { supabase } from '/src/supabaseClient.js';
 
+      const WORKER_URL = (import.meta.env?.VITE_WORKER_URL || 'https://vaultline-r2-worker.gamegroveparam.workers.dev').replace(/\/$/, '');
+
       document.getElementById('del-submit')?.addEventListener('click', async () => {
+        const email = (document.getElementById('del-email')?.value || '').trim().toLowerCase();
+        const password = document.getElementById('del-pw')?.value || '';
         const confirmVal = (document.getElementById('del-confirm')?.value || '').trim();
         const statusEl = document.getElementById('del-status');
         if (confirmVal !== 'DELETE') {
@@ -36,9 +42,33 @@
         }
         if (statusEl) statusEl.textContent = 'Removing your cloud files, previews, and account data...';
         try {
-          const { data } = supabase ? await supabase.auth.getUser() : { data: null };
-          await deleteAccountAndAllData({ userId: data?.user?.id || null, supabase });
-          if (statusEl) statusEl.textContent = 'Your account and cloud data have been deleted.';
+          let accessToken = null;
+          let userId = null;
+          if (supabase) {
+            const { data } = await supabase.auth.getSession();
+            accessToken = data?.session?.access_token || null;
+            userId = data?.session?.user?.id || null;
+          }
+          if (!accessToken && email && password) {
+            const r = await fetch(`${WORKER_URL}/api/auth/signin`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email, password }),
+            });
+            const d = await r.json().catch(() => ({}));
+            if (!d?.ok || !d?.session?.access_token) {
+              if (statusEl) statusEl.textContent = d?.message || 'Wrong email or password.';
+              return;
+            }
+            accessToken = d.session.access_token;
+            userId = d.user?.id || null;
+          }
+          const rep = await deleteAccountAndAllData({ userId, accessToken, workerUrl: WORKER_URL, supabase });
+          if (!rep.authUserDeleted && !userId) {
+            if (statusEl) statusEl.textContent = 'Enter your email and password above so we can verify and delete your account.';
+            return;
+          }
+          if (statusEl) statusEl.textContent = 'Your account, database records, and cloud files have been permanently deleted.';
         } catch (err) {
           if (statusEl) statusEl.textContent = err?.message || 'Could not complete deletion right now.';
         }

@@ -102,8 +102,11 @@ for (const b of bannedChecks) {
 }
 console.log('[PASS] Bundle security, single-nav, and plain-language checks passed!');
 
-// 5. Run live 3-account backend E2E verification
-console.log('[4/5] Running live 3-account E2E test against real Supabase + Cloudflare R2...');
+// 5. Run live backend E2E verifications (Auth/DB/Forgot-Password/Delete-Account + 3-Account Family)
+console.log('[4/6] Running live Auth, DB Registration, Forgot Password & Delete Account E2E test...');
+execSync('node scripts/e2e-real-auth.mjs', { stdio: 'inherit' });
+
+console.log('[5/6] Running live 3-account Family E2E test against real Supabase + Cloudflare R2...');
 execSync('node scripts/e2e-real-family.mjs', { stdio: 'inherit' });
 
-console.log('[5/5] RELEASE GATE PASSED — safe to build Release APK!');
+console.log('[6/6] RELEASE GATE PASSED — safe to build Release APK!');

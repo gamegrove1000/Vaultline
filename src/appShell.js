@@ -12,7 +12,15 @@ import { EncryptedThumbCache } from './thumbCache.js';
 import { VirtualGalleryController, decryptBlobOffThread } from './spaGallery.js';
 import { initWorkerPoolKey } from './workerDecryptClient.js';
 import { buildJustifiedVirtualRows, filterPhotos, groupPhotosByMonthYear } from './galleryLogic.js';
-import { unlockAccountKey, decryptMetadata } from './crypto.js';
+import {
+  unlockAccountKey,
+  decryptMetadata,
+  generateRecoveryAndMasterKey,
+  recoveryPhraseToMasterKey,
+  wrapMasterKey,
+  unwrapMasterKey,
+  createKeyCheck,
+} from './crypto.js';
 import { moveToTrash, restoreFromTrash } from './cleanup.js';
 import { getFreeUpSpaceCandidates, executeFreeUpSpace } from './restoreAndFreeSpace.js';
 import {
@@ -918,8 +926,15 @@ function initFreeUpSpaceUI() {
   });
 }
 
+async function computeRecoveryAuthHash(masterKeyBytes) {
+  const hex = [...masterKeyBytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const buf = new TextEncoder().encode(`vaultline-recovery-auth-v1:${hex}`);
+  const dig = await crypto.subtle.digest('SHA-256', buf);
+  return [...new Uint8Array(dig)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 function initSettingsAndAuthUI(router) {
-  // Dedicated Moonlitt Login / Create Account section (completely separate from Settings)
+  // Dedicated Moonlitt Account tab (5th tab in bottom bar, separate from Settings)
   const modeSigninBtn = document.getElementById('auth-mode-signin');
   const modeSignupBtn = document.getElementById('auth-mode-signup');
   const emailIn = document.getElementById('auth-email-input');
@@ -931,6 +946,22 @@ function initSettingsAndAuthUI(router) {
   const signedCard = document.getElementById('login-signedin-card');
   const activeEmailEl = document.getElementById('account-active-email');
 
+  const mainFormBox = document.getElementById('auth-main-form');
+  const forgotToggleBtn = document.getElementById('auth-forgot-toggle-btn');
+  const forgotPanel = document.getElementById('auth-forgot-panel');
+  const forgotEmailIn = document.getElementById('forgot-email-input');
+  const forgotPhraseIn = document.getElementById('forgot-phrase-input');
+  const forgotNewPwIn = document.getElementById('forgot-new-pw-input');
+  const forgotSubmitBtn = document.getElementById('forgot-submit-btn');
+  const forgotSendEmailBtn = document.getElementById('forgot-send-email-btn');
+  const forgotCancelBtn = document.getElementById('forgot-cancel-btn');
+
+  const newKeysBox = document.getElementById('account-new-keys-box');
+  const keysWordsEl = document.getElementById('account-keys-words');
+  const copyKeysBtn = document.getElementById('account-copy-keys-btn');
+  const hideKeysBtn = document.getElementById('account-hide-keys-btn');
+  const showKeysBtn = document.getElementById('account-show-keys-btn');
+
   const topAccountPill = document.getElementById('top-account-pill');
   const topAccountDot = document.getElementById('top-account-dot');
   const topAccountLabel = document.getElementById('top-account-label');
@@ -939,8 +970,26 @@ function initSettingsAndAuthUI(router) {
   const settingsBadge = document.getElementById('settings-account-badge');
   const settingsOpenLoginBtn = document.getElementById('settings-open-login-btn');
 
+  const PHRASE_CACHE_KEY = 'vaultline_my_12_keys_v1';
   let authMode = 'signin';
   let authBusy = false;
+  let currentPhrase = (() => {
+    try { return localStorage.getItem(PHRASE_CACHE_KEY) || ''; } catch { return ''; }
+  })();
+
+  function renderMy12Keys(phrase, open = false) {
+    if (phrase) {
+      currentPhrase = phrase;
+      try { localStorage.setItem(PHRASE_CACHE_KEY, phrase); } catch {}
+    }
+    if (keysWordsEl && currentPhrase) {
+      const words = currentPhrase.trim().split(/\s+/);
+      keysWordsEl.textContent = words.map((w, i) => `${i + 1}. ${w}`).join('   ');
+    }
+    if (open && currentPhrase) {
+      newKeysBox?.classList.remove('hidden');
+    }
+  }
 
   function showAuthFeedback(msg, isError = false) {
     if (!feedbackBox) return;
@@ -972,11 +1021,29 @@ function initSettingsAndAuthUI(router) {
   modeSigninBtn?.addEventListener('click', () => setAuthMode('signin'));
   modeSignupBtn?.addEventListener('click', () => setAuthMode('signup'));
 
+  // Forgot Password panel toggles
+  forgotToggleBtn?.addEventListener('click', () => {
+    mainFormBox?.classList.add('hidden');
+    forgotPanel?.classList.remove('hidden');
+    if (forgotEmailIn && emailIn?.value && !forgotEmailIn.value) {
+      forgotEmailIn.value = emailIn.value.trim();
+    }
+    showAuthFeedback('');
+    hapticLight();
+  });
+
+  forgotCancelBtn?.addEventListener('click', () => {
+    forgotPanel?.classList.add('hidden');
+    mainFormBox?.classList.remove('hidden');
+    showAuthFeedback('');
+    hapticLight();
+  });
+
   function updateChromeForAuthRoute() {
     const onLoginRoute = appState.activeTab === 'login';
-    // Full-screen distraction-free Moonlitt login portal when on login screen
     document.getElementById('moon-top-bar')?.classList.toggle('hidden', onLoginRoute);
-    document.getElementById('spa-bottom-nav')?.classList.toggle('hidden', onLoginRoute && !isSignedInUser);
+    // Keep the 5-tab bottom bar (Home, Photos, Devices, Account, Settings) permanently accessible!
+    document.getElementById('spa-bottom-nav')?.classList.remove('hidden');
   }
 
   async function syncAuthUi({ autoRouteIfGuest = false } = {}) {
@@ -998,6 +1065,7 @@ function initSettingsAndAuthUI(router) {
       if (settingsEmail) settingsEmail.textContent = emailStr;
       if (settingsBadge) { settingsBadge.textContent = 'Signed in'; settingsBadge.className = 'v-pill v-pill--success'; }
       if (settingsOpenLoginBtn) settingsOpenLoginBtn.textContent = 'Manage account';
+      if (currentPhrase) renderMy12Keys(currentPhrase, false);
       await familyClient.registerDevice({ id: getOrCreateThisDeviceId(), name: 'My Phone', type: 'phone' }).catch(() => {});
     } else {
       guestCard?.classList.remove('hidden');
@@ -1036,42 +1104,47 @@ function initSettingsAndAuthUI(router) {
     authBusy = true;
     if (submitBtn) {
       submitBtn.disabled = true;
-      submitBtn.textContent = authMode === 'signup' ? 'Creating your space...' : 'Signing in...';
+      submitBtn.textContent = authMode === 'signup' ? 'Creating account...' : 'Signing in...';
     }
     showAuthFeedback('');
 
     try {
+      let generatedKeys = null;
+      let signupKeyBundle = {};
+      if (authMode === 'signup') {
+        generatedKeys = await generateRecoveryAndMasterKey();
+        const wrappedMasterKey = await wrapMasterKey(generatedKeys.masterKey, password);
+        const keyCheck = await createKeyCheck(generatedKeys.masterKey);
+        const recoveryAuthHash = await computeRecoveryAuthHash(generatedKeys.masterKey);
+        signupKeyBundle = {
+          wrapped_master_key: wrappedMasterKey,
+          key_check: keyCheck,
+          recovery_auth_hash: recoveryAuthHash,
+        };
+      }
+
       const endpoint = authMode === 'signup' ? '/api/auth/signup' : '/api/auth/signin';
       let sessionTokens = null;
+      let returnedVaultAcc = null;
+      let alreadyExisted = false;
       let errMessage = '';
 
       try {
         const res = await fetch(`${WORKER_BASE_URL}${endpoint}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password }),
+          body: JSON.stringify({ email, password, ...signupKeyBundle }),
         });
         const payload = await res.json().catch(() => null);
         if (payload?.ok && payload?.session?.access_token) {
           sessionTokens = payload.session;
+          returnedVaultAcc = payload.vault_account || null;
+          alreadyExisted = Boolean(payload.alreadyExisted);
         } else if (payload?.message) {
           errMessage = payload.message;
         }
       } catch {
-        // Fallback to direct Supabase client if Worker unreachable
-        if (supabase?.auth) {
-          if (authMode === 'signup') {
-            const { data, error } = await supabase.auth.signUp({ email, password });
-            if (error) errMessage = error.message;
-            else if (data?.session) sessionTokens = data.session;
-          } else {
-            const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-            if (error) errMessage = error.message;
-            else if (data?.session) sessionTokens = data.session;
-          }
-        } else {
-          errMessage = 'No internet. Try again when you are online.';
-        }
+        errMessage = 'No internet. Try again when you are online.';
       }
 
       if (!sessionTokens) {
@@ -1087,16 +1160,41 @@ function initSettingsAndAuthUI(router) {
         });
       }
 
+      // Ensure vault_accounts row & master key exist for older accounts signing in for the first time
+      if (authMode === 'signup' && generatedKeys && !alreadyExisted) {
+        renderMy12Keys(generatedKeys.phrase, true);
+      } else if (returnedVaultAcc?.wrapped_master_key) {
+        await unwrapMasterKey(returnedVaultAcc.wrapped_master_key, password).catch(() => null);
+      } else {
+        const freshKeys = await generateRecoveryAndMasterKey();
+        const wrappedMasterKey = await wrapMasterKey(freshKeys.masterKey, password);
+        const keyCheck = await createKeyCheck(freshKeys.masterKey);
+        const recoveryAuthHash = await computeRecoveryAuthHash(freshKeys.masterKey);
+        await fetch(`${WORKER_BASE_URL}/api/auth/save-recovery`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${sessionTokens.access_token}`,
+          },
+          body: JSON.stringify({
+            wrapped_master_key: wrappedMasterKey,
+            key_check: keyCheck,
+            recovery_auth_hash: recoveryAuthHash,
+          }),
+        }).catch(() => {});
+        renderMy12Keys(freshKeys.phrase, true);
+      }
+
       if (pwIn) pwIn.value = '';
       unlockPhotosSession(password).catch(() => {});
       hapticSuccess();
-      showAuthFeedback(authMode === 'signup' ? 'Welcome to Vaultline!' : 'Signed in.', false);
+      showAuthFeedback(authMode === 'signup' ? 'Account created! Save your 12 Keys below.' : 'Signed in.', false);
       await syncAuthUi();
       await refreshHomeAndDevices();
       familyController?.refreshState?.().catch?.(() => {});
-      setTimeout(() => {
-        router?.navigate('home');
-      }, 260);
+      if (authMode === 'signin') {
+        setTimeout(() => { router?.navigate('home'); }, 220);
+      }
     } finally {
       authBusy = false;
       if (submitBtn) {
@@ -1105,6 +1203,123 @@ function initSettingsAndAuthUI(router) {
       }
     }
   }
+
+  // Real Forgot Password Submit (12 Keys -> Reset Password & Sign In)
+  forgotSubmitBtn?.addEventListener('click', async () => {
+    const email = (forgotEmailIn?.value || emailIn?.value || '').trim().toLowerCase();
+    const phrase = (forgotPhraseIn?.value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const newPassword = forgotNewPwIn?.value || '';
+
+    if (!email || !email.includes('@')) {
+      showAuthFeedback('Enter your account email.', true);
+      return;
+    }
+    if (phrase.split(' ').filter(Boolean).length !== 12) {
+      showAuthFeedback('Enter all 12 Keys separated by spaces.', true);
+      return;
+    }
+    if (newPassword.length < 6) {
+      showAuthFeedback('Choose a new password with at least 6 characters.', true);
+      return;
+    }
+
+    forgotSubmitBtn.disabled = true;
+    forgotSubmitBtn.textContent = 'Verifying your 12 Keys...';
+    showAuthFeedback('');
+    try {
+      let masterKey;
+      try {
+        masterKey = await recoveryPhraseToMasterKey(phrase);
+      } catch {
+        showAuthFeedback('Those 12 words are not valid Keys. Check spelling and try again.', true);
+        return;
+      }
+      const recoveryAuthHash = await computeRecoveryAuthHash(masterKey);
+      const wrappedMasterKey = await wrapMasterKey(masterKey, newPassword);
+      const keyCheck = await createKeyCheck(masterKey);
+
+      const res = await fetch(`${WORKER_BASE_URL}/api/auth/recover-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email,
+          new_password: newPassword,
+          recovery_auth_hash: recoveryAuthHash,
+          wrapped_master_key: wrappedMasterKey,
+          key_check: keyCheck,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!data?.ok || !data?.session?.access_token) {
+        hapticWarning();
+        showAuthFeedback(data?.message || 'Could not reset password. Check your 12 Keys and try again.', true);
+        return;
+      }
+
+      if (supabase?.auth) {
+        await supabase.auth.setSession({
+          access_token: data.session.access_token,
+          refresh_token: data.session.refresh_token,
+        });
+      }
+      renderMy12Keys(phrase, false);
+      if (forgotPhraseIn) forgotPhraseIn.value = '';
+      if (forgotNewPwIn) forgotNewPwIn.value = '';
+      forgotPanel?.classList.add('hidden');
+      mainFormBox?.classList.remove('hidden');
+      unlockPhotosSession(newPassword).catch(() => {});
+      hapticSuccess();
+      showToast('Password reset and signed in');
+      await syncAuthUi();
+      await refreshHomeAndDevices();
+    } finally {
+      forgotSubmitBtn.disabled = false;
+      forgotSubmitBtn.textContent = 'Reset password & Sign in';
+    }
+  });
+
+  forgotSendEmailBtn?.addEventListener('click', async () => {
+    const email = (forgotEmailIn?.value || emailIn?.value || '').trim().toLowerCase();
+    if (!email || !email.includes('@')) {
+      showAuthFeedback('Enter your account email first.', true);
+      return;
+    }
+    if (supabase?.auth?.resetPasswordForEmail) {
+      const { error } = await supabase.auth.resetPasswordForEmail(email);
+      if (error) {
+        showAuthFeedback('Email link unavailable right now — use your 12 Keys above to reset immediately.', true);
+      } else {
+        showAuthFeedback('Password reset link sent to your email.', false);
+      }
+    }
+  });
+
+  copyKeysBtn?.addEventListener('click', async () => {
+    if (!currentPhrase) return;
+    try {
+      await navigator.clipboard?.writeText(currentPhrase);
+      hapticSuccess();
+      showToast('12 Keys copied');
+    } catch {
+      showToast('Write down the 12 words shown above');
+    }
+  });
+
+  hideKeysBtn?.addEventListener('click', () => {
+    newKeysBox?.classList.add('hidden');
+    markOnboardingComplete();
+    hapticLight();
+  });
+
+  showKeysBtn?.addEventListener('click', () => {
+    if (currentPhrase) {
+      renderMy12Keys(currentPhrase, true);
+      newKeysBox?.classList.toggle('hidden', false);
+    } else {
+      showToast('Your 12 Keys were shown when you created this account.');
+    }
+    hapticLight();
+  });
 
   submitBtn?.addEventListener('click', handleAuthSubmit);
   pwIn?.addEventListener('keydown', (e) => {
@@ -1147,8 +1362,32 @@ function initSettingsAndAuthUI(router) {
     showToast('Signed out');
   });
 
+  async function confirmAndDeleteMyAccount() {
+    const ok = typeof window !== 'undefined' && window.confirm
+      ? window.confirm('Delete your account and all cloud files, previews, and database records permanently? This cannot be undone.')
+      : true;
+    if (!ok) return;
+    try {
+      const { data } = supabase ? await supabase.auth.getUser() : { data: null };
+      await deleteAccountAndAllData({
+        userId: data?.user?.id || null,
+        supabase,
+        workerUrl: WORKER_BASE_URL,
+        queueStorage: appState.queueStorage,
+        thumbCache,
+      });
+      hapticSuccess();
+      showToast('Account and cloud data deleted');
+      window.location.reload();
+    } catch (err) {
+      recordSafeError(err);
+      hapticWarning();
+      showToast('Something went wrong on our side. Tap to try again, or send a report.');
+    }
+  }
+
+  document.getElementById('account-delete-btn')?.addEventListener('click', confirmAndDeleteMyAccount);
   syncAuthUi({ autoRouteIfGuest: true }).catch(() => {});
-  return { syncAuthUi, updateChromeForAuthRoute };
 
   // Connection check under Settings > Advanced (Part 6)
   document.getElementById('settings-conn-check-btn')?.addEventListener('click', async () => {
@@ -1283,28 +1522,7 @@ function initSettingsAndAuthUI(router) {
     }
   });
 
-  document.getElementById('settings-delete-account')?.addEventListener('click', async () => {
-    const ok = typeof window !== 'undefined' && window.confirm
-      ? window.confirm('Delete your account and all cloud files, previews, and data? This cannot be undone.')
-      : true;
-    if (!ok) return;
-    try {
-      const { data } = supabase ? await supabase.auth.getUser() : { data: null };
-      await deleteAccountAndAllData({
-        userId: data?.user?.id || null,
-        supabase,
-        queueStorage: appState.queueStorage,
-        thumbCache,
-      });
-      hapticSuccess();
-      showToast('Account and cloud data deleted');
-      window.location.reload();
-    } catch (err) {
-      recordSafeError(err);
-      hapticWarning();
-      showToast('Something went wrong on our side. Tap to try again, or send a report.');
-    }
-  });
+  document.getElementById('settings-delete-account')?.addEventListener('click', confirmAndDeleteMyAccount);
 
   document.getElementById('spa-error-retry-btn')?.addEventListener('click', () => {
     document.getElementById('spa-error-fallback')?.classList.add('hidden');
@@ -1349,6 +1567,8 @@ function initSettingsAndAuthUI(router) {
     onbModal?.classList.add('hidden');
     refreshHomeAndDevices();
   });
+
+  return { syncAuthUi, updateChromeForAuthRoute };
 }
 
 async function bootApp() {

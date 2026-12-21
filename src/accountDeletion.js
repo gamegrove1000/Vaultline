@@ -5,18 +5,22 @@
 export async function deleteAccountAndAllData({
   userId = null,
   supabase = null,
+  workerUrl = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_WORKER_URL) || 'https://vaultline-r2-worker.gamegroveparam.workers.dev',
+  accessToken = null,
   queueStorage = null,
   thumbCache = null,
   deleteCloudObjectFn = null,
+  fetchFn = typeof fetch !== 'undefined' ? fetch : null,
 } = {}) {
   const report = {
     cloudFilesDeleted: 0,
     previewsDeleted: 0,
     dbRowsDeleted: false,
+    authUserDeleted: false,
     localCleared: false,
   };
 
-  // 1. Delete cloud originals & previews
+  // 1. Delete local queue cloud originals & previews if custom callback provided
   if (queueStorage) {
     const items = await queueStorage.getAllVaultItems();
     for (const item of items) {
@@ -34,12 +38,40 @@ export async function deleteAccountAndAllData({
     }
   }
 
-  // 2. Delete Supabase database rows (vault_items, devices, hub_members, profiles)
+  // 2. Call verified Server Account Deletion endpoint (deletes all R2 users/<uid>/ files, Postgres rows, and auth.users!)
+  let jwt = accessToken;
+  if (!jwt && supabase?.auth?.getSession) {
+    const { data } = await supabase.auth.getSession().catch(() => ({ data: null }));
+    jwt = data?.session?.access_token || null;
+  }
+
+  if (jwt && workerUrl && fetchFn) {
+    try {
+      const cleanUrl = String(workerUrl).replace(/\/$/, '');
+      const res = await fetchFn(`${cleanUrl}/api/auth/delete-account`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${jwt}`,
+        },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data?.ok) {
+        report.cloudFilesDeleted += Number(data.r2Deleted || 0);
+        report.authUserDeleted = Boolean(data.authUserDeleted);
+        report.dbRowsDeleted = true;
+      }
+    } catch {
+      // Fall through to client-side cleanup below
+    }
+  }
+
+  // 3. Fallback client-side Supabase table deletion & signOut
   if (supabase && userId) {
-    const tables = ['vault_items', 'devices', 'hub_members', 'hubs'];
-    for (const table of tables) {
+    const userTables = ['vault_items', 'devices', 'vault_accounts', 'family_group_members', 'family_laptop_members'];
+    for (const table of userTables) {
       try {
-        await supabase.from(table).delete().eq(table === 'hub_members' ? 'member_id' : 'owner_id', userId);
+        await supabase.from(table).delete().eq('user_id', userId);
       } catch {
         // continue cleaning remaining tables
       }
@@ -51,6 +83,9 @@ export async function deleteAccountAndAllData({
     }
     report.dbRowsDeleted = true;
   } else {
+    if (supabase?.auth?.signOut) {
+      await supabase.auth.signOut().catch(() => {});
+    }
     report.dbRowsDeleted = true;
   }
 
