@@ -5,6 +5,7 @@ const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 const SYSTEM_STATE_KEY = '_system/vaultline_backend_state_v2.json';
 const RATE_WINDOW_MS = 15 * 60 * 1000;
 const MAX_FAILED_ATTEMPTS = 5;
+const MAX_IP_FAILED_ATTEMPTS = 30;
 
 export function isValidR2Key(key) {
   if (typeof key !== 'string' || !SAFE_KEY_RE.test(key)) return false;
@@ -186,14 +187,19 @@ export function canAccessObjectKey({ state, userId, key, mode = 'read' }) {
 }
 
 function checkRateLimit(state, userId, ipHash, nowMs) {
-  const recentFails = state.joinAttempts.filter(
-    (a) =>
-      !a.success &&
-      nowMs - new Date(a.created_at).getTime() < RATE_WINDOW_MS &&
-      (a.user_id === userId || (ipHash && a.ip_hash === ipHash))
+  const windowFails = state.joinAttempts.filter(
+    (a) => !a.success && nowMs - new Date(a.created_at).getTime() < RATE_WINDOW_MS
   );
-  if (recentFails.length >= MAX_FAILED_ATTEMPTS) {
-    const oldestMs = Math.min(...recentFails.map((a) => new Date(a.created_at).getTime()));
+  const userFails = windowFails.filter((a) => a.user_id === userId);
+  const ipFails = ipHash ? windowFails.filter((a) => a.ip_hash === ipHash) : [];
+  const blockingFails =
+    userFails.length >= MAX_FAILED_ATTEMPTS
+      ? userFails
+      : ipFails.length >= MAX_IP_FAILED_ATTEMPTS
+      ? ipFails
+      : null;
+  if (blockingFails) {
+    const oldestMs = Math.min(...blockingFails.map((a) => new Date(a.created_at).getTime()));
     const waitMins = Math.max(1, Math.ceil((oldestMs + RATE_WINDOW_MS - nowMs) / 60000));
     return { allowed: false, waitMins, message: `Too many tries. Please wait ${waitMins} minutes.` };
   }
@@ -432,8 +438,6 @@ async function handleRpc(action, body, user, request, env) {
   if (action === 'redeem_group_code') {
     const norm = normalizeCode(body.code);
     if (norm.startsWith('LAP')) {
-      logJoinAttempt(state, { userId: user.id, ipHash, kind: 'group', success: false, reason: 'wrong_code_type_laptop' });
-      await saveSystemState(bucket, state);
       return { ok: false, reason: 'wrong_code_type_laptop', message: 'That is a laptop code. Use Join a family laptop instead.' };
     }
     const rl = checkRateLimit(state, user.id, ipHash, nowMs);
@@ -671,8 +675,6 @@ async function handleRpc(action, body, user, request, env) {
   if (action === 'redeem_laptop_code') {
     const norm = normalizeCode(body.code);
     if (norm.startsWith('FAM')) {
-      logJoinAttempt(state, { userId: user.id, ipHash, kind: 'laptop', success: false, reason: 'wrong_code_type_group' });
-      await saveSystemState(bucket, state);
       return { ok: false, reason: 'wrong_code_type_group', message: 'That is a group code. Use Join a family group instead.' };
     }
     const rl = checkRateLimit(state, user.id, ipHash, nowMs);
@@ -889,9 +891,24 @@ export default {
       }
       const action = url.pathname.slice('/api/rpc/'.length);
       const body = request.method === 'POST' ? await request.json().catch(() => ({})) : {};
-      const result = await handleRpc(action, body, jwtUser, request, env);
-      const status = result?.status || 200;
-      return jsonResponse(result, status, env, request);
+      let result;
+      try {
+        result = await handleRpc(action, body, jwtUser, request, env);
+      } catch {
+        return jsonResponse(
+          { ok: false, reason: 'server_error', message: 'Something went wrong on our side. Tap to try again, or send a report.' },
+          500,
+          env,
+          request
+        );
+      }
+      const httpStatus =
+        typeof result?.httpStatus === 'number'
+          ? result.httpStatus
+          : typeof result?.status === 'number' && result.status >= 200 && result.status <= 599
+          ? result.status
+          : 200;
+      return jsonResponse(result, httpStatus, env, request);
     }
 
     if (!jwtUser && !hasLegacyWorkerToken) {

@@ -8,6 +8,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node --test",
+    "e2e:family": "node scripts/e2e-real-family.mjs",
+    "verify:supabase": "node scripts/verify-supabase-setup.mjs",
+    "release:check": "node scripts/release-check.mjs",
     "bump:version": "node scripts/bump-version.mjs",
     "android:sync": "npm run build && npx cap sync android"
   },
