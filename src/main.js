@@ -30,6 +30,9 @@ import { FetchRequestStore } from './fetchRequests.js';
 import { isDeviceOnline } from './deviceCrypto.js';
 import { requestTransferToLaptop } from './transferCommands.js';
 import { supabase } from './supabaseClient.js';
+import { initFriendlyInteractions, animateSuccessCheck } from './smoothMotion.js';
+
+initFriendlyInteractions();
 import {
   getFreeUpSpaceCandidates,
   restoreSelectedPhotos,
@@ -209,18 +212,33 @@ toggleFiltersBtn.addEventListener('click', () => {
 });
 
 function renderQueue({ items, stats, running }) {
+  const uploadVisual = document.getElementById('upload-visual');
+  const ringArc = document.getElementById('upload-ring-arc');
+  const checkPath = document.getElementById('upload-check-path');
   if (items.length === 0) {
     queueProgressBox.classList.add('hidden');
+    if (uploadVisual) uploadVisual.classList.add('hidden');
     clearBtn.classList.add('hidden');
     resumeBtn.classList.add('hidden');
     return;
   }
 
   queueProgressBox.classList.remove('hidden');
+  if (uploadVisual) uploadVisual.classList.remove('hidden');
   const percent = stats.total > 0 ? Math.round((stats.finished / stats.total) * 100) : 0;
   overallProgress.style.width = `${percent}%`;
-  progressSummary.textContent =
-    `${stats.finished} / ${stats.total} (${percent}%) — ${stats.done} DONE • ${stats.skipped} DUPLICATE • ${stats.failed} FAILED`;
+  if (ringArc) {
+    ringArc.style.strokeDashoffset = String(113 - (113 * percent) / 100);
+  }
+  if (running) {
+    statusEl.textContent = `Moving ${stats.total} ${stats.total === 1 ? 'photo' : 'photos'} to the cloud`;
+    if (checkPath) checkPath.style.strokeDashoffset = '48';
+  } else if (stats.failed > 0) {
+    statusEl.textContent = "Some photos didn't go through. Tap to try again";
+  } else if (stats.finished >= stats.total && stats.total > 0) {
+    statusEl.textContent = 'Your photos are safe';
+    animateSuccessCheck(checkPath);
+  }
 
   clearBtn.classList.toggle('hidden', stats.done + stats.skipped === 0);
   resumeBtn.classList.toggle('hidden', running || !queue.hasPending());
@@ -1326,4 +1344,14 @@ if (transferSelectedBtn) {
     if (!selectedOrder.length) return;
     triggerTransferToLaptop([...selectedOrder]);
   });
+}
+
+// Handle direct shortcuts from Home screen (?action=upload or ?action=free-space)
+const urlParams = new URLSearchParams(window.location.search);
+if (urlParams.get('action') === 'upload') {
+  uploadPanel.classList.remove('hidden');
+  toggleUploadBtn.classList.add('active');
+} else if (urlParams.get('action') === 'free-space') {
+  filtersPanel.classList.remove('hidden');
+  toggleFiltersBtn.classList.add('active');
 }

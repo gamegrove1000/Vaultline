@@ -137,6 +137,10 @@
   - Replaced `index.html` with a calm, effortless Home screen (`src/home.js`) showing only a warm greeting, 3 big round buttons (**Upload photos**, **My photos**, **Keys**), one calm **Laptop** card, and a gentle **Free up phone space** suggestion when safe.
   - Preserved the full gallery as `gallery.html` and added `src/smoothMotion.js` (Motion One springs, haptics, reduced-motion support).
 
+- **Parts 3 & 5 (Three Main Actions & Simple Setup) Complete:**
+  - Simplified `gallery.html` & `src/main.js` with friendly Upload progress ring (`Moving X photos to the cloud` → `Your photos are safe`), plain-language viewer/gallery actions, and **More** menu.
+  - Simplified `account.html` & `src/account.js` into a 3-step setup with progress dots, plain-language **Your keys** screen (`Copy`, `Print`, `I saved them`, `Check my keys`), no codes/pairing jargon, and `"A new laptop was added to your account"` security notice helper.
+
 ## What Is Next
-- **Parts 3–6 & Final Checks:** Polish the 3 main actions (`gallery.html`, `account.html`), simple Laptop screen & clean Laptop app, 3-step no-code setup, and `SIMPLE_APP_TEST.md`.
+- **Part 4, Part 6 & Final Checks:** Simple Laptop screen (`devices.html`) + clean Laptop app (`host-app/index.html`) with Settings > Advanced, remaining Motion One polish, and `SIMPLE_APP_TEST.md`.
 - Create the Cloudflare Worker for presigned R2 upload/download URLs, wire up multi-image R2 upload, and add the second photo-viewing page (`decrypt.html`).

@@ -9,6 +9,25 @@ import {
 } from './crypto.js';
 import { supabase } from './supabaseClient.js';
 import { RateLimiter } from './rateLimit.js';
+import { initFriendlyInteractions } from './smoothMotion.js';
+
+initFriendlyInteractions();
+
+function setSetupDot(step) {
+  for (let i = 1; i <= 3; i++) {
+    const dot = document.getElementById(`dot-${i}`);
+    if (dot) dot.style.background = i <= step ? 'var(--brass)' : 'var(--border-hairline)';
+  }
+}
+
+export function createNewLaptopSecurityNotice(email, laptopName = 'New Laptop') {
+  return {
+    to: email,
+    subject: 'A new laptop was added to your account',
+    body: `A new laptop (${laptopName}) signed into your Vaultline account.`,
+    disconnectActionLabel: "This wasn't me",
+  };
+}
 
 const authLimiter = new RateLimiter({
   maxAttempts: 5,
@@ -146,6 +165,7 @@ function showLoggedOutPanel(panel) {
 }
 
 function enterLoggedInState(email, masterKey, redirectWithMoment = false) {
+  setSetupDot(3);
   activeEmail = email;
   activeMasterKey = masterKey;
   currentUserEmailEl.textContent = email;
@@ -160,6 +180,7 @@ function enterLoggedInState(email, masterKey, redirectWithMoment = false) {
 }
 
 function showRecoveryPhraseConfirmation(email, masterKey, phrase) {
+  setSetupDot(2);
   activeEmail = email;
   activeMasterKey = masterKey;
   pendingPhraseWords = phrase.split(' ');
