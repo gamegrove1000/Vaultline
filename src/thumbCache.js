@@ -7,17 +7,19 @@ export const MAX_THUMB_CACHE_BYTES = 500 * 1024 * 1024; // 500 MB
  * Enforces a 500 MB LRU size limit and encrypts every cached thumbnail with the master/cache key.
  */
 export class EncryptedThumbCache {
-  constructor({ storage, maxBytes = MAX_THUMB_CACHE_BYTES }) {
+  constructor({ storage = null, maxBytes = MAX_THUMB_CACHE_BYTES } = {}) {
     this.storage = storage;
     this.maxBytes = maxBytes;
   }
 
   async getTotalBytes() {
+    if (!this.storage) return 0;
     const items = await this.storage.getAllThumbCache();
     return items.reduce((sum, item) => sum + (item.size || 0), 0);
   }
 
   async get(id, key) {
+    if (!this.storage) return null;
     const entry = await this.storage.getThumbCacheItem(id);
     if (!entry || !entry.encryptedBlob) return null;
 

@@ -37,7 +37,7 @@ import { initFamilyUi } from './familyUi.js';
 
 const TAB_ORDER = ['home', 'photos', 'devices', 'storage', 'settings'];
 const DEST_STORAGE_KEY = 'vaultline_storage_dest_v1';
-const thumbCache = new EncryptedThumbCache();
+const thumbCache = new EncryptedThumbCache({ storage: appState.queueStorage });
 
 let galleryController = null;
 let galleryRows = [];

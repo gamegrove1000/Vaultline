@@ -88,7 +88,20 @@ body {
   max-width: 540px;
   margin: 0 auto;
   overflow-x: clip;
-  padding: 16px 16px calc(92px + env(safe-area-inset-bottom));
+  padding: 20px 16px calc(94px + env(safe-area-inset-bottom));
+}
+
+/* Solid safe-area top shield so scrolled content never collides with status bar clock */
+body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: env(safe-area-inset-top);
+  background: var(--bg-void);
+  z-index: 45;
+  pointer-events: none;
 }
 
 .spa-view {
