@@ -114,6 +114,16 @@ export function initFamilyUi({ ownerId = 'owner-local', ownerName = 'Param' } = 
           sub.textContent = m.status === 'paused' ? 'Paused' : formatMemberBackupStatus(m.lastBackupAt);
           const btns = document.createElement('div');
           btns.style.cssText = 'display:flex; gap:6px; flex-wrap:wrap;';
+          const limitBtn = document.createElement('button');
+          limitBtn.className = 'v-btn';
+          limitBtn.textContent = 'Change limit';
+          limitBtn.onclick = () => {
+            const order = [FAMILY_QUOTA_PRESETS['10gb'], FAMILY_QUOTA_PRESETS['50gb'], FAMILY_QUOTA_PRESETS['100gb'], null];
+            const idx = order.indexOf(m.quotaBytes);
+            m.quotaBytes = order[(idx + 1) % order.length];
+            showToast(`Limit updated to ${formatBytesPlain(m.quotaBytes)}.`);
+            renderLists();
+          };
           const pauseBtn = document.createElement('button');
           pauseBtn.className = 'v-btn';
           pauseBtn.textContent = m.status === 'paused' ? 'Resume' : 'Pause';
@@ -129,7 +139,7 @@ export function initFamilyUi({ ownerId = 'owner-local', ownerName = 'Param' } = 
             showToast(`${m.memberName} removed. Locked files kept for 30 days.`);
             renderLists();
           };
-          btns.append(pauseBtn, remBtn);
+          btns.append(limitBtn, pauseBtn, remBtn);
           row.append(top, sub, btns);
           membersListEl.appendChild(row);
         }
