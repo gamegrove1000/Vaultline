@@ -122,19 +122,26 @@ export class RealFamilyClient {
     if (!jwt) {
       return { ok: false, reason: 'not_signed_in', message: 'Sign in first to use family features.' };
     }
-    let res;
-    try {
-      res = await this.fetchFn(`${this.workerUrl}/api/rpc/${action}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${jwt}`,
-          ...(this.deviceId ? { 'X-Device-Id': this.deviceId } : {}),
-        },
-        body: JSON.stringify(payload),
-      });
-    } catch {
-      return { ok: false, reason: 'offline', message: 'No internet. Try again when you are online.' };
+    let res = null;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        res = await this.fetchFn(`${this.workerUrl}/api/rpc/${action}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${jwt}`,
+            ...(this.deviceId ? { 'X-Device-Id': this.deviceId } : {}),
+          },
+          body: JSON.stringify(payload),
+          ...(typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(12000) } : {}),
+        });
+        if (res.status < 502 || attempt === 1) break;
+      } catch {
+        if (attempt === 1) {
+          return { ok: false, reason: 'offline', message: 'No internet. Try again when you are online.' };
+        }
+      }
+      await new Promise((r) => setTimeout(r, 350));
     }
     const data = await res.json().catch(() => null);
     if (!data) {
@@ -182,6 +189,7 @@ export class RealFamilyClient {
   }
 
   async createFamilyGroup({ name, ownerName, requireApproval = true, publicKey = null, wrappedGroupKey = null }) {
+    let pgGroupId = null;
     if (this.supabase) {
       const { data, error } = await this.supabase.rpc('create_family_group', {
         p_name: name,
@@ -191,14 +199,12 @@ export class RealFamilyClient {
         p_owner_wrapped_group_key: wrappedGroupKey,
       });
       if (!error && data?.group_id) {
-        // Also mirror to Edge RPC so Worker R2 path guard knows group ownership immediately
-        await this.callEdgeRpc('create_family_group', {
-          name, owner_name: ownerName, require_approval: requireApproval, public_key: publicKey, wrapped_group_key: wrappedGroupKey,
-        }).catch(() => {});
-        return { ok: true, ...data };
+        pgGroupId = data.group_id;
       }
     }
+    // Always sync with identical group_id to Edge RPC so Cloudflare R2 path guard and codes share the exact UUID
     return this.callEdgeRpc('create_family_group', {
+      ...(pgGroupId ? { id: pgGroupId } : {}),
       name,
       owner_name: ownerName,
       require_approval: requireApproval,
@@ -277,7 +283,20 @@ export class RealFamilyClient {
   }
 
   async registerFamilyLaptop({ deviceId, name, ownerName, defaultQuotaBytes = FAMILY_QUOTA_PRESETS['50gb'], freeDiskBytes = null, hasBackupDrive = false }) {
+    let pgLaptopId = null;
+    if (this.supabase) {
+      const { data, error } = await this.supabase.rpc('register_family_laptop', {
+        p_device_id: deviceId,
+        p_name: name,
+        p_owner_name: ownerName,
+        p_default_quota_bytes: defaultQuotaBytes,
+      });
+      if (!error && data?.laptop_id) {
+        pgLaptopId = data.laptop_id;
+      }
+    }
     return this.callEdgeRpc('register_family_laptop', {
+      ...(pgLaptopId ? { id: pgLaptopId } : {}),
       device_id: deviceId,
       name,
       owner_name: ownerName,
@@ -345,7 +364,29 @@ export class RealFamilyClient {
   }
 
   async upsertVaultItem(item) {
-    return this.callEdgeRpc('upsert_vault_item', { item });
+    const res = await this.callEdgeRpc('upsert_vault_item', { item });
+    if (res?.ok && this.supabase) {
+      const { data: u } = await this.supabase.auth.getUser();
+      if (u?.user?.id) {
+        await this.supabase
+          .from('vault_items')
+          .upsert({
+            id: item.id,
+            user_id: u.user.id,
+            sha256: item.sha256,
+            size_bytes: Number(item.size_bytes || 0),
+            storage_status: item.storage_status || 'vault only',
+            destination: item.destination || 'personal',
+            family_laptop_id: item.family_laptop_id || null,
+            r2_key: item.r2_key || null,
+            r2_thumb_key: item.r2_thumb_key || null,
+            encrypted_metadata: item.encrypted_metadata || '{}',
+          })
+          .then(() => {})
+          .catch(() => {});
+      }
+    }
+    return res;
   }
 
   async listVaultItems() {

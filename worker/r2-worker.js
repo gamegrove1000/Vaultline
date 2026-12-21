@@ -382,8 +382,10 @@ async function handleRpc(action, body, user, request, env) {
 
   // ==================== FAMILY GROUP (FAM-XXXX-YYYY) ====================
   if (action === 'create_family_group') {
+    const requestedId = typeof body.id === 'string' && body.id.trim() ? body.id.trim() : crypto.randomUUID();
+    const existingIdx = state.familyGroups.findIndex((g) => g.id === requestedId && g.owner_id === user.id);
     const group = {
-      id: crypto.randomUUID(),
+      id: requestedId,
       owner_id: user.id,
       owner_name: String(body.owner_name || user.email?.split('@')[0] || 'Owner').trim(),
       name: String(body.name || 'Our Family').trim(),
@@ -391,7 +393,8 @@ async function handleRpc(action, body, user, request, env) {
       key_version: 1,
       created_at: nowIso,
     };
-    state.familyGroups.push(group);
+    if (existingIdx >= 0) state.familyGroups[existingIdx] = group;
+    else state.familyGroups.push(group);
     state.familyGroupMembers.push({
       id: crypto.randomUUID(),
       group_id: group.id,
@@ -626,7 +629,7 @@ async function handleRpc(action, body, user, request, env) {
       lap.last_heartbeat = nowIso;
     } else {
       lap = {
-        id: crypto.randomUUID(),
+        id: typeof body.id === 'string' && body.id.trim() ? body.id.trim() : crypto.randomUUID(),
         owner_id: user.id,
         owner_name: ownerName,
         device_id: deviceId,

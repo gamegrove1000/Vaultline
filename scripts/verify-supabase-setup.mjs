@@ -78,18 +78,17 @@ async function main() {
   }
 
   const missingRpcs = [];
+  const openApiRes = await fetch(`${url}/rest/v1/`, {
+    headers: { apikey: key, Authorization: `Bearer ${key}` },
+  });
+  const openApiJson = await openApiRes.json().catch(() => ({}));
+  const paths = openApiJson?.paths || {};
   for (const fn of REQUIRED_RPCS) {
-    const r = await fetch(`${url}/rest/v1/rpc/${fn}`, {
-      method: 'POST',
-      headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: '{}',
-    });
-    const txt = await r.text();
-    if (r.status === 404 && txt.includes('PGRST202')) {
+    if (paths[`/rpc/${fn}`]) {
+      console.log(`  [OK RPC]        ${fn}`);
+    } else {
       console.log(`  [MISSING RPC]   ${fn}`);
       missingRpcs.push(fn);
-    } else {
-      console.log(`  [OK RPC]        ${fn}`);
     }
   }
 
