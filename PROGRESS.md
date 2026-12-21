@@ -157,6 +157,18 @@
   - **Part 5 (Web Worker & 5,000-Photo Virtual Scroll):** Added `src/decryptWorker.js`, `src/workerDecryptClient.js`, and `VirtualGalleryController` (`src/spaGallery.js`) with `IntersectionObserver`, `decoding="async"`, object URL revocation, and 20-ahead preloading.
   - **Part 6 & Final Checks:** Wrote `tests/spaPolish.test.js` & `POLISH_REPORT.md` (all **74 automated tests pass**) and built the Release APK.
 
+- **Android Parts 1–3 (MediaStore Access, WorkManager Auto-Backup & Real Free Up Space) Complete:**
+  - Built native Kotlin `PhotoLibraryPlugin.kt` (`MediaStore` listing, chunked `readChunk`, Android 13+/14+ partial permission handling, `MediaStore.createDeleteRequest` on Android 11+, battery settings shortcut).
+  - Built `AutoBackupWorker.kt` + `BootReceiver.kt` (`WorkManager` with Wi-Fi-only, charging-only, <15% battery pause, exponential backoff, daily catch-up, `MediaStore` content trigger, foreground notification, and boot resume).
+  - Added `src/photoLibrary.js`, `src/autoBackup.js`, Home Auto-Backup controls, **"Keep backups running"** brand guides (Xiaomi, Samsung, Oppo, Realme, Vivo, OnePlus), and real **Free up phone space** modal with `tests/freeUpSpaceReal.test.js`.
+  - **Android Permissions Explained (Plain English for Google Play):**
+    - `INTERNET` & `ACCESS_NETWORK_STATE`: Upload encrypted backups and check if Wi-Fi is connected.
+    - `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_VISUAL_USER_SELECTED`, `READ_EXTERNAL_STORAGE` (≤ Android 12): Read your chosen photos and videos so the app can encrypt and back them up.
+    - `ACCESS_MEDIA_LOCATION`: Keep original GPS location inside encrypted photo details when permitted.
+    - `RECEIVE_BOOT_COMPLETED`, `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`: Keep automatic backups running reliably in the background and resume after phone restarts.
+    - `POST_NOTIFICATIONS`: Show a quiet progress notification during long video backups and alert you if your laptop has been offline for 3+ days.
+    - `USE_BIOMETRIC` & `VIBRATE`: Unlock your photos with fingerprint/face and give gentle button tap feedback.
+
 ## What Is Next
-- Install the Release APK (`android/app/build/outputs/apk/release/app-release-unsigned.apk` or signed release APK) on your phone and test switching tabs, offline fonts, and photo opening.
+- **Part 4 & Final Checks:** Always-on Laptop app hardening (single instance, `--hidden` tray startup, crash self-restart & sanitized log, tray health states, 60s heartbeat, auto-update, Windows `.exe` / Mac `.dmg` installer config) and `DAILY_USE_REPORT.md`.
 - Create the Cloudflare Worker for presigned R2 upload/download URLs, wire up multi-image R2 upload, and add the second photo-viewing page (`decrypt.html`).

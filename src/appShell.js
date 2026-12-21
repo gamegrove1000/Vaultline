@@ -29,6 +29,24 @@ import { uploadEncryptedStreamToR2 } from './r2Upload.js';
 import { moveToTrash, restoreFromTrash } from './cleanup.js';
 import { getFreeUpSpaceCandidates, executeFreeUpSpace } from './restoreAndFreeSpace.js';
 import { RateLimiter } from './rateLimit.js';
+import {
+  getMediaPermissionStatus,
+  requestMediaPermissions,
+  openAppAndroidSettings,
+  openBatterySettings,
+  listPhoneMedia,
+  requestNativeDeletePhotos,
+  scheduleNativeAutoBackup,
+  triggerNativeBackupNow,
+  getPhoneBackupBadge,
+} from './photoLibrary.js';
+import {
+  BRAND_BATTERY_GUIDES,
+  loadAutoBackupSettings,
+  saveAutoBackupSettings,
+  estimateBackupMinutes,
+  formatAutoBackupStatusLine,
+} from './autoBackup.js';
 
 const TAB_ORDER = ['home', 'photos', 'laptop', 'keys', 'more'];
 const authLimiter = new RateLimiter({ maxAttempts: 5, windowMs: 15 * 60 * 1000, lockoutMs: 15 * 60 * 1000 });
@@ -161,6 +179,11 @@ function initPhotosView() {
       tile.style.borderRadius = '12px';
       tile.style.overflow = 'hidden';
       tile.style.flexShrink = '0';
+
+      const badge = document.createElement('span');
+      badge.textContent = photo.backupBadge || (photo.storageStatus ? 'Backed up' : 'Not backed up');
+      badge.style.cssText = 'position:absolute; top:6px; left:6px; z-index:3; padding:2px 8px; border-radius:999px; font-size:0.68rem; font-weight:700; background:rgba(14,13,12,0.78); color:#f5efe6;';
+      tile.appendChild(badge);
 
       const img = document.createElement('img');
       img.alt = photo.filename || 'Photo';
@@ -504,10 +527,189 @@ async function bootApp() {
   initPhotosView();
   initLaptopView();
   initUploadModal();
+  initMediaAndAutoBackupUI();
+  initFreeUpSpaceUI();
   await refreshHomeView();
 
   router.init();
   await hideSplashWhenReady();
+}
+
+function initMediaAndAutoBackupUI() {
+  const settings = loadAutoBackupSettings();
+  const chkAuto = document.getElementById('chk-auto-backup');
+  const chkWifi = document.getElementById('chk-auto-wifi');
+  const chkCharge = document.getElementById('chk-auto-charge');
+  const statusEl = document.getElementById('home-autobackup-status');
+  const etaEl = document.getElementById('home-backup-eta');
+
+  if (chkAuto) chkAuto.checked = settings.enabled;
+  if (chkWifi) chkWifi.checked = settings.wifiOnly;
+  if (chkCharge) chkCharge.checked = settings.chargingOnly;
+  if (statusEl) statusEl.textContent = formatAutoBackupStatusLine(settings);
+
+  async function syncSchedule() {
+    const next = {
+      ...loadAutoBackupSettings(),
+      enabled: Boolean(chkAuto?.checked),
+      wifiOnly: Boolean(chkWifi?.checked),
+      chargingOnly: Boolean(chkCharge?.checked),
+    };
+    saveAutoBackupSettings(next);
+    await scheduleNativeAutoBackup(next);
+    if (statusEl) statusEl.textContent = formatAutoBackupStatusLine(next);
+  }
+
+  chkAuto?.addEventListener('change', syncSchedule);
+  chkWifi?.addEventListener('change', syncSchedule);
+  chkCharge?.addEventListener('change', syncSchedule);
+
+  // Check MediaStore permission status cleanly
+  getMediaPermissionStatus().then((perm) => {
+    const partialBanner = document.getElementById('spa-partial-banner');
+    if (partialBanner) partialBanner.classList.toggle('hidden', perm !== 'partial');
+  });
+
+  document.getElementById('btn-allow-all-photos')?.addEventListener('click', () => {
+    document.getElementById('spa-perm-modal')?.classList.remove('hidden');
+  });
+
+  document.getElementById('btn-grant-media-perm')?.addEventListener('click', async () => {
+    const res = await requestMediaPermissions();
+    if (res === 'denied') {
+      document.getElementById('perm-modal-title').textContent = 'Photo access is off';
+      document.getElementById('perm-modal-body').textContent =
+        'To back up your photos, please turn on photo access in Android settings.';
+      document.getElementById('btn-open-android-settings')?.classList.remove('hidden');
+    } else {
+      document.getElementById('spa-perm-modal')?.classList.add('hidden');
+      document.getElementById('spa-partial-banner')?.classList.toggle('hidden', res !== 'partial');
+      await syncSchedule();
+    }
+  });
+
+  document.getElementById('btn-open-android-settings')?.addEventListener('click', () => openAppAndroidSettings());
+  document.getElementById('btn-close-perm-modal')?.addEventListener('click', () => {
+    document.getElementById('spa-perm-modal')?.classList.add('hidden');
+  });
+
+  document.getElementById('btn-backup-everything')?.addEventListener('click', async () => {
+    const perm = await getMediaPermissionStatus();
+    if (perm === 'denied') {
+      document.getElementById('spa-perm-modal')?.classList.remove('hidden');
+      return;
+    }
+    const phoneItems = await listPhoneMedia({ limit: 500 });
+    const totalBytes = phoneItems.reduce((s, i) => s + Number(i.sizeBytes || 0), 0);
+    if (etaEl) {
+      etaEl.textContent = phoneItems.length
+        ? `${phoneItems.length} items • ${estimateBackupMinutes(totalBytes)}`
+        : 'Checking for new photos...';
+    }
+    await triggerNativeBackupNow();
+    hapticSuccess();
+    showToast('Backup started');
+  });
+
+  const brandList = document.getElementById('brand-battery-list');
+  if (brandList) {
+    brandList.replaceChildren();
+    for (const g of BRAND_BATTERY_GUIDES) {
+      const row = document.createElement('div');
+      row.className = 'v-card v-card--elevated';
+      row.style.padding = '12px';
+      row.innerHTML = `<strong>${g.brand}</strong><div style="color:var(--text-muted); font-size:0.88rem; margin-top:4px;">${g.steps}</div>`;
+      brandList.appendChild(row);
+    }
+  }
+
+  document.getElementById('btn-keep-running')?.addEventListener('click', () => {
+    document.getElementById('spa-battery-modal')?.classList.remove('hidden');
+  });
+  document.getElementById('btn-close-battery-modal')?.addEventListener('click', () => {
+    document.getElementById('spa-battery-modal')?.classList.add('hidden');
+  });
+  document.getElementById('btn-open-battery-settings')?.addEventListener('click', () => openBatterySettings());
+}
+
+function initFreeUpSpaceUI() {
+  const modal = document.getElementById('spa-free-space-modal');
+  const summaryEl = document.getElementById('free-space-summary-line');
+  const reviewEl = document.getElementById('free-space-review-list');
+  const resultEl = document.getElementById('free-space-result-line');
+  const exclFavs = document.getElementById('chk-exclude-favs');
+  const exclAlbums = document.getElementById('chk-exclude-albums');
+  const confirmBtn = document.getElementById('btn-confirm-free-space');
+
+  let currentCandidates = [];
+
+  function refreshCandidates() {
+    let list = getFreeUpSpaceCandidates(appState.decryptedPhotos);
+    if (exclFavs?.checked) list = list.filter((p) => !p.favourite);
+    if (exclAlbums?.checked) list = list.filter((p) => !p.albumIds?.length);
+    currentCandidates = list;
+
+    const totalBytes = list.reduce((s, p) => s + Number(p.localSizeBytes || 0), 0);
+    const gb = (totalBytes / (1024 * 1024 * 1024)).toFixed(2);
+    const mb = (totalBytes / (1024 * 1024)).toFixed(1);
+    const sizeLabel = totalBytes >= 1024 * 1024 * 1024 ? `${gb} GB` : `${mb} MB`;
+
+    if (summaryEl) {
+      summaryEl.textContent = list.length
+        ? `Free up ${sizeLabel} by removing ${list.length} photos that are safely stored.`
+        : 'No verified photos to remove right now.';
+    }
+    if (reviewEl) {
+      reviewEl.replaceChildren();
+      for (const item of list.slice(0, 50)) {
+        const div = document.createElement('div');
+        div.textContent = `${item.filename} (${((item.localSizeBytes || 0) / (1024 * 1024)).toFixed(1)} MB)`;
+        reviewEl.appendChild(div);
+      }
+    }
+    if (confirmBtn) confirmBtn.disabled = list.length === 0;
+  }
+
+  document.getElementById('btn-open-free-space')?.addEventListener('click', () => {
+    refreshCandidates();
+    if (resultEl) resultEl.textContent = '';
+    modal?.classList.remove('hidden');
+  });
+  document.getElementById('btn-close-free-space')?.addEventListener('click', () => modal?.classList.add('hidden'));
+  exclFavs?.addEventListener('change', refreshCandidates);
+  exclAlbums?.addEventListener('change', refreshCandidates);
+
+  confirmBtn?.addEventListener('click', async () => {
+    if (!currentCandidates.length) return;
+    confirmBtn.disabled = true;
+    if (resultEl) resultEl.textContent = 'Checking copies before removing...';
+
+    const res = await executeFreeUpSpace({
+      candidates: currentCandidates,
+      batchSize: 50,
+      verifyLiveHashFn: async (photo) => Boolean(photo.sha256 && photo.storageStatus === ITEM_STATUSES.VAULT_AND_HOST),
+      requestAndroidConfirmFn: async (batch) => {
+        const ids = batch.map((b) => b.mediaStoreId || b.id).filter(Boolean);
+        const del = await requestNativeDeletePhotos(ids);
+        return Boolean(del.deleted && !del.cancelled);
+      },
+      moveToTrashFn: async (photo) => {
+        photo.hasLocalPhoneCopy = false;
+        photo.storageStatus = ITEM_STATUSES.HOST_ONLY;
+        await appState.queueStorage.saveVaultItem(photo);
+      },
+    });
+
+    if (res.cancelled) {
+      if (resultEl) resultEl.textContent = 'Cancelled. Nothing was deleted.';
+    } else if (res.abortedOffline) {
+      if (resultEl) resultEl.textContent = 'Offline. Nothing was deleted.';
+    } else {
+      hapticSuccess();
+      if (resultEl) resultEl.textContent = `Removed ${res.deletedIds.length} phone copies. They stay in My photos.`;
+    }
+    confirmBtn.disabled = false;
+  });
 }
 
 bootApp();

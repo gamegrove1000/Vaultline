@@ -93,6 +93,30 @@
           </span>
         </header>
 
+        <section id="spa-partial-banner" class="v-card hidden v-stagger" style="border-color: var(--border-active); display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+          <span style="font-size:0.92rem;">Backup only covers the photos you allowed. Allow all for full backup.</span>
+          <button id="btn-allow-all-photos" class="v-btn v-btn--primary" type="button" style="min-height:44px; padding:8px 16px;">Allow all</button>
+        </section>
+
+        <section id="home-autobackup-card" class="v-card v-stagger" style="display:flex; flex-direction:column; gap:12px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+            <div>
+              <h2 class="v-display-md">Back up automatically</h2>
+              <p id="home-autobackup-status" style="margin:2px 0 0; color:var(--text-muted); font-size:0.92rem;">Ready to back up automatically</p>
+            </div>
+            <input id="chk-auto-backup" type="checkbox" checked style="width:24px; height:24px; accent-color: var(--brass);" />
+          </div>
+          <div style="display:flex; gap:14px; flex-wrap:wrap; font-size:0.9rem; color:var(--text-muted);">
+            <label style="display:flex; align-items:center; gap:6px;"><input id="chk-auto-wifi" type="checkbox" checked /> Wi-Fi only</label>
+            <label style="display:flex; align-items:center; gap:6px;"><input id="chk-auto-charge" type="checkbox" checked /> Only while charging</label>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="btn-backup-everything" class="v-btn v-btn--primary" type="button" style="flex:1; min-height:48px;">Back up everything now</button>
+            <button id="btn-keep-running" class="v-btn" type="button" style="min-height:48px;">Keep backups running</button>
+          </div>
+          <p id="home-backup-eta" style="margin:0; color:var(--text-faint); font-size:0.85rem;"></p>
+        </section>
+
         <section class="v-card v-stagger" style="display:flex; flex-direction:column; gap:12px;">
           <div style="display:flex; justify-content:space-between; align-items:center;">
             <div>
@@ -118,6 +142,30 @@
           </button>
         </section>
 
+        <section id="spa-partial-banner" class="v-card hidden v-stagger" style="border-color: var(--border-active); display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+          <span style="font-size:0.92rem;">Backup only covers the photos you allowed. Allow all for full backup.</span>
+          <button id="btn-allow-all-photos" class="v-btn v-btn--primary" type="button" style="min-height:44px; padding:8px 16px;">Allow all</button>
+        </section>
+
+        <section id="home-autobackup-card" class="v-card v-stagger" style="display:flex; flex-direction:column; gap:12px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+            <div>
+              <h2 class="v-display-md">Back up automatically</h2>
+              <p id="home-autobackup-status" style="margin:2px 0 0; color:var(--text-muted); font-size:0.92rem;">Ready to back up automatically</p>
+            </div>
+            <input id="chk-auto-backup" type="checkbox" checked style="width:24px; height:24px; accent-color: var(--brass);" />
+          </div>
+          <div style="display:flex; gap:14px; flex-wrap:wrap; font-size:0.9rem; color:var(--text-muted);">
+            <label style="display:flex; align-items:center; gap:6px;"><input id="chk-auto-wifi" type="checkbox" checked /> Wi-Fi only</label>
+            <label style="display:flex; align-items:center; gap:6px;"><input id="chk-auto-charge" type="checkbox" checked /> Only while charging</label>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="btn-backup-everything" class="v-btn v-btn--primary" type="button" style="flex:1; min-height:48px;">Back up everything now</button>
+            <button id="btn-keep-running" class="v-btn" type="button" style="min-height:48px;">Keep backups running</button>
+          </div>
+          <p id="home-backup-eta" style="margin:0; color:var(--text-faint); font-size:0.85rem;"></p>
+        </section>
+
         <section class="v-card v-stagger" style="display:flex; flex-direction:column; gap:12px;">
           <div style="display:flex; align-items:center; justify-content:space-between;">
             <h2 class="v-display-md">Laptop</h2>
@@ -132,7 +180,7 @@
             <strong>Free up phone space</strong>
             <div style="color:var(--text-muted); font-size:0.9rem;">Clear photos safe on your laptop</div>
           </div>
-          <button class="v-btn" type="button" style="min-height:48px;" onclick="location.hash='#/photos'">Open</button>
+          <button id="btn-open-free-space" class="v-btn" type="button" style="min-height:48px;">Open</button>
         </section>
       </section>
 
@@ -246,6 +294,46 @@
     <div id="spa-viewer" class="viewer-overlay hidden">
       <button id="spa-viewer-close" class="v-btn" type="button" style="position:fixed; top:calc(16px + env(safe-area-inset-top)); right:16px; z-index:95; min-height:48px;">Close</button>
       <img id="spa-viewer-img" alt="Photo" />
+    </div>
+
+    <!-- Permission Explanation Modal -->
+    <div id="spa-perm-modal" class="hidden" style="position:fixed; inset:0; z-index:85; background:var(--bg-void); padding:calc(28px + env(safe-area-inset-top)) 16px 40px; overflow-y:auto;">
+      <div class="v-card" style="max-width:460px; margin:0 auto; display:flex; flex-direction:column; gap:14px;">
+        <h2 id="perm-modal-title" class="v-display-md">Allow photo access</h2>
+        <p id="perm-modal-body" style="margin:0; color:var(--text-muted);">To back up your photos, the app needs to see them. Only you can open them.</p>
+        <button id="btn-grant-media-perm" class="v-btn v-btn--primary" type="button" style="width:100%;">Allow access</button>
+        <button id="btn-open-android-settings" class="v-btn hidden" type="button" style="width:100%;">Open Android settings</button>
+        <button id="btn-close-perm-modal" class="v-btn" type="button" style="width:100%;">Not now</button>
+      </div>
+    </div>
+
+    <!-- Keep Backups Running Guide Modal -->
+    <div id="spa-battery-modal" class="hidden" style="position:fixed; inset:0; z-index:85; background:var(--bg-void); padding:calc(24px + env(safe-area-inset-top)) 16px 40px; overflow-y:auto;">
+      <div class="v-card" style="max-width:480px; margin:0 auto; display:flex; flex-direction:column; gap:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h2 class="v-display-md">Keep backups running</h2>
+          <button id="btn-close-battery-modal" class="v-btn" type="button" style="min-height:44px; padding:6px 14px;">Close</button>
+        </div>
+        <p style="margin:0; color:var(--text-muted);">Some phones stop backup apps when the screen is off. Allow unrestricted battery use so your photos back up automatically.</p>
+        <button id="btn-open-battery-settings" class="v-btn v-btn--primary" type="button" style="width:100%;">Open battery settings</button>
+        <div id="brand-battery-list" style="display:flex; flex-direction:column; gap:10px;"></div>
+      </div>
+    </div>
+
+    <!-- Real Free Up Phone Space Modal -->
+    <div id="spa-free-space-modal" class="hidden" style="position:fixed; inset:0; z-index:85; background:var(--bg-void); padding:calc(24px + env(safe-area-inset-top)) 16px 40px; overflow-y:auto;">
+      <div class="v-card" style="max-width:480px; margin:0 auto; display:flex; flex-direction:column; gap:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h2 class="v-display-md">Free up phone space</h2>
+          <button id="btn-close-free-space" class="v-btn" type="button" style="min-height:44px; padding:6px 14px;">Cancel</button>
+        </div>
+        <p id="free-space-summary-line" style="margin:0; font-weight:700;">Checking safely stored photos...</p>
+        <label style="display:flex; align-items:center; gap:8px; font-size:0.95rem;"><input id="chk-exclude-favs" type="checkbox" checked /> Exclude favourites</label>
+        <label style="display:flex; align-items:center; gap:8px; font-size:0.95rem;"><input id="chk-exclude-albums" type="checkbox" /> Exclude albums</label>
+        <div id="free-space-review-list" style="max-height:180px; overflow-y:auto; font-size:0.88rem; color:var(--text-muted);"></div>
+        <button id="btn-confirm-free-space" class="v-btn v-btn--danger" type="button" style="width:100%;">Remove from this phone</button>
+        <p id="free-space-result-line" style="margin:0; color:var(--text-muted); font-size:0.92rem;"></p>
+      </div>
     </div>
 
     <!-- Permanent Bottom Navigation Bar (Never Reloads) -->
