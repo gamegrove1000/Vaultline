@@ -281,12 +281,47 @@
         </div>
 
         <!-- Family Storage Section (Repaired Navigation Target: #/family & #/family/join) -->
-        <div id="devices-family-panel" class="v-card" style="display:flex; flex-direction:column; gap:12px;">
+        <div id="devices-family-panel" class="v-card" style="display:flex; flex-direction:column; gap:14px;">
           <div style="display:flex; justify-content:space-between; align-items:center;">
             <h2 class="v-display-md">Family storage</h2>
-            <span class="v-pill">Locked per member</span>
+            <span class="v-pill">4-digit code</span>
           </div>
-          <p class="v-muted" style="margin:0;">You store family photos locked in separate folders. Only each member can open their own photos.</p>
+
+          <!-- JOIN FIRST: Always visible right at the top so family members never miss it -->
+          <div id="family-member-join-card" style="padding:14px; border-radius:16px; background:var(--bg-elevated); display:flex; flex-direction:column; gap:8px;">
+            <strong style="font-size:1rem;">Join the family laptop</strong>
+            <p class="v-muted" style="margin:0; font-size:0.86rem;">Everyone in your family enters the same 4-digit code. Your photos stay locked with your own Keys so nobody else can see them.</p>
+            <input id="family-join-code-input" class="v-input" type="text" inputmode="numeric" maxlength="4" placeholder="Enter 4-digit code (e.g. 4318)" style="font-size:1.15rem; letter-spacing:0.18em; text-align:center;" />
+            <button id="family-join-submit-btn" class="v-btn v-btn--primary" type="button" style="width:100%;">Join the family laptop</button>
+            <p id="family-join-status" class="v-muted" style="margin:0;"></p>
+            <div id="family-leave-actions" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
+              <button id="family-download-back-btn" class="v-btn v-btn--sm" type="button">Download everything back</button>
+              <button id="family-leave-30d-btn" class="v-btn v-btn--sm" type="button">Leave and keep photos for 30 days</button>
+            </div>
+          </div>
+
+          <!-- OWNER CONTROLS: Make 4-digit family code & approve members -->
+          <div style="padding-top:12px; border-top:1px solid var(--border-hairline); display:flex; flex-direction:column; gap:10px;">
+            <strong style="font-size:0.95rem;">Are you the laptop owner? Make a 4-digit family code</strong>
+            <p class="v-muted" style="margin:0; font-size:0.84rem;">Share one 4-digit code so your whole family can join your laptop.</p>
+            <input id="family-invite-name" class="v-input" type="text" placeholder="Group name (e.g. Our Family)" />
+            <select id="family-invite-ttl" class="v-input">
+              <option value="15m" selected>Code lasts 15 minutes</option>
+              <option value="24h">Code lasts 24 hours</option>
+              <option value="7d">Code lasts 7 days</option>
+            </select>
+            <button id="family-make-code-btn" class="v-btn" type="button">Get 4-digit family code</button>
+            <div id="family-code-box" class="hidden" style="text-align:center; padding:12px; border-radius:16px; background:var(--bg-elevated);">
+              <div id="family-code-value" class="v-display-md" style="letter-spacing:0.18em; font-size:1.8rem;"></div>
+              <p id="family-code-countdown" class="v-muted" style="margin:6px 0;"></p>
+              <div id="family-code-qr" style="margin:10px auto; width:132px; height:132px; background:#fff; padding:6px; border-radius:12px;"></div>
+              <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+                <button id="family-copy-code-btn" class="v-btn v-btn--sm" type="button">Copy</button>
+                <button id="family-share-code-btn" class="v-btn v-btn--sm" type="button">Share</button>
+                <button id="family-new-code-btn" class="v-btn v-btn--sm" type="button">New code</button>
+              </div>
+            </div>
+          </div>
 
           <div id="family-hub-status-card" style="padding:12px; border-radius:16px; background:var(--bg-elevated); display:flex; flex-direction:column; gap:6px;">
             <strong id="family-hub-online-text">Family laptop is on</strong>
@@ -302,28 +337,6 @@
             </label>
           </div>
 
-          <div style="display:flex; flex-direction:column; gap:8px;">
-            <strong style="font-size:0.95rem;">Family group code (4-digit OTP)</strong>
-            <p class="v-muted" style="margin:0; font-size:0.84rem;">Share one 4-digit code so your whole family can join this laptop.</p>
-            <input id="family-invite-name" class="v-input" type="text" placeholder="Group name (e.g. Our Family)" />
-            <select id="family-invite-ttl" class="v-input">
-              <option value="15m" selected>Code lasts 15 minutes</option>
-              <option value="24h">Code lasts 24 hours</option>
-              <option value="7d">Code lasts 7 days</option>
-            </select>
-            <button id="family-make-code-btn" class="v-btn v-btn--primary" type="button">Get 4-digit family code</button>
-            <div id="family-code-box" class="hidden" style="text-align:center; padding:12px; border-radius:16px; background:var(--bg-elevated);">
-              <div id="family-code-value" class="v-display-md" style="letter-spacing:0.12em;"></div>
-              <p id="family-code-countdown" class="v-muted" style="margin:6px 0;"></p>
-              <div id="family-code-qr" style="margin:10px auto; width:132px; height:132px; background:#fff; padding:6px; border-radius:12px;"></div>
-              <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
-                <button id="family-copy-code-btn" class="v-btn v-btn--sm" type="button">Copy</button>
-                <button id="family-share-code-btn" class="v-btn v-btn--sm" type="button">Share</button>
-                <button id="family-new-code-btn" class="v-btn v-btn--sm" type="button">New code</button>
-              </div>
-            </div>
-          </div>
-
           <div>
             <strong style="font-size:0.95rem;">Waiting to join</strong>
             <div id="family-pending-list" class="v-muted" style="margin-top:4px;">No one waiting right now.</div>
@@ -332,18 +345,6 @@
           <div>
             <strong style="font-size:0.95rem;">Family members</strong>
             <div id="family-members-list" class="v-muted" style="margin-top:4px;">No family members yet.</div>
-          </div>
-
-          <div id="family-member-join-card" style="padding-top:12px; border-top:1px solid var(--border-hairline); display:flex; flex-direction:column; gap:8px;">
-            <strong style="font-size:0.95rem;">Join the family laptop</strong>
-            <p class="v-muted" style="margin:0; font-size:0.86rem;">Everyone in your family enters the same 4-digit code. Your photos stay locked with your own Keys so nobody else can see them.</p>
-            <input id="family-join-code-input" class="v-input" type="text" inputmode="numeric" maxlength="4" placeholder="Enter 4-digit code (e.g. 4318)" />
-            <button id="family-join-submit-btn" class="v-btn v-btn--primary" type="button">Join the family laptop</button>
-            <p id="family-join-status" class="v-muted" style="margin:0;"></p>
-            <div id="family-leave-actions" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
-              <button id="family-download-back-btn" class="v-btn v-btn--sm" type="button">Download everything back</button>
-              <button id="family-leave-30d-btn" class="v-btn v-btn--sm" type="button">Leave and keep photos for 30 days</button>
-            </div>
           </div>
         </div>
       </section>
