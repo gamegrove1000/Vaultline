@@ -873,6 +873,7 @@ async function unlockGallery(password) {
     }
 
     unlockedPassword = password;
+    try { sessionStorage.setItem('vaultline_session_unlock_v1', password); } catch {}
     await saveBiometricPassword(password);
     const pwField = document.getElementById('upload-password-field');
     if (pwField) pwField.classList.add('hidden');
@@ -916,6 +917,7 @@ if (biometricUnlockBtn) {
 }
 
 lockGalleryBtn.addEventListener('click', async () => {
+  try { sessionStorage.removeItem('vaultline_session_unlock_v1'); } catch {}
   await sodium.ready;
   if (sessionCacheKey) {
     sodium.memzero(sessionCacheKey);
@@ -1339,6 +1341,14 @@ clearBtn.addEventListener('click', () => queue.clearFinished());
 
 (async () => {
   await queue.init();
+  try {
+    const sessPw = sessionStorage.getItem('vaultline_session_unlock_v1');
+    if (sessPw && !unlockedPassword) {
+      await unlockGallery(sessPw);
+    }
+  } catch {
+    // ignore
+  }
   if (queue.hasPending()) {
     uploadPanel.classList.remove('hidden');
     statusEl.textContent = 'Unfinished items in queue. Enter passphrase and click Resume.';
