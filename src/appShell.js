@@ -34,6 +34,7 @@ import {
   formatAutoBackupStatusLine,
 } from './autoBackup.js';
 import { initFamilyUi } from './familyUi.js';
+import { sendItemsToDestination } from './shareSender.js';
 
 const TAB_ORDER = ['home', 'photos', 'devices', 'storage', 'settings'];
 const DEST_STORAGE_KEY = 'vaultline_storage_dest_v1';
@@ -449,6 +450,23 @@ function initPhotosView() {
     updateSelectionBar();
     showToast('Restored');
   });
+  document.getElementById('spa-sel-send-laptop')?.addEventListener('click', async () => {
+    const ids = [...selectedIds];
+    if (!ids.length) return;
+    const devicesState = JSON.parse(localStorage.getItem('vaultline_devices_server_v1') || 'null');
+    const hostDev = devicesState?.devices?.find((d) => d.type === 'host' && !d.revoked);
+    const online = hostDev ? isDeviceOnline(hostDev.lastSeen) : false;
+    const res = await sendItemsToDestination({
+      existingItemIds: ids,
+      destination: getStorageDestination(),
+      hostOnline: online,
+      queueStorage: appState.queueStorage,
+    });
+    selectedIds.clear();
+    updateSelectionBar();
+    hapticSuccess();
+    showToast(res.message);
+  });
   document.getElementById('spa-sel-share')?.addEventListener('click', () => {
     window.location.href = '/share.html';
   });
@@ -567,37 +585,25 @@ function initUploadModal() {
     }
 
     startBtn.disabled = true;
-    if (statusEl) statusEl.textContent = `Encrypting ${files.length} ${files.length === 1 ? 'file' : 'files'}...`;
+    if (statusEl) statusEl.textContent = `Sending ${files.length} ${files.length === 1 ? 'file' : 'files'}...`;
 
     try {
-      const keyInfo = await deriveKeyWithSalt(pw);
-      const workerUrl = import.meta.env.VITE_WORKER_URL;
-      for (const f of files) {
-        const meta = await extractPhotoMetadata(f);
-        await createPhotoThumbnail(f);
-        const encMeta = await encryptMetadata(meta, null, keyInfo);
-        const id = `ph-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-        let r2Key = null;
-        if (workerUrl) {
-          r2Key = `${id}.vlt2`;
-          await uploadEncryptedStreamToR2({ file: f, password: null, prederived: keyInfo, workerUrl, objectKey: r2Key });
-        }
-        await appState.queueStorage.saveVaultItem({
-          id,
-          sha256: id,
-          localSizeBytes: f.size,
-          mediaType: f.type?.startsWith('video/') ? 'video' : 'image',
-          filename: f.name,
-          storageStatus: ITEM_STATUSES.VAULT_ONLY,
-          r2Key,
-          encryptedMetadataBlob: encMeta,
-          displayDateTaken: meta.dateTaken,
-          createdAt: Date.now(),
-        });
-      }
+      const devicesState = JSON.parse(localStorage.getItem('vaultline_devices_server_v1') || 'null');
+      const hostDev = devicesState?.devices?.find((d) => d.type === 'host' && !d.revoked);
+      const online = hostDev ? isDeviceOnline(hostDev.lastSeen) : false;
+      const res = await sendItemsToDestination({
+        files,
+        password: pw,
+        destination: getStorageDestination(),
+        hostOnline: online,
+        queueStorage: appState.queueStorage,
+        onProgress: ({ current, total }) => {
+          if (statusEl) statusEl.textContent = `Sending ${current} of ${total}...`;
+        },
+      });
       if (!appState.unlockedPassword) await unlockPhotosSession(pw);
       hapticSuccess();
-      if (statusEl) statusEl.textContent = 'Upload completed safely.';
+      if (statusEl) statusEl.textContent = res.message || 'Upload completed safely.';
       if (fileInput) fileInput.value = '';
       await refreshHomeAndStorage();
     } catch {

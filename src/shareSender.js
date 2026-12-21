@@ -1,0 +1,89 @@
+import { deriveKeyWithSalt, encryptMetadata } from './crypto.js';
+import { extractPhotoMetadata, createPhotoThumbnail } from './metadata.js';
+import { uploadEncryptedStreamToR2 } from './r2Upload.js';
+import { ITEM_STATUSES } from './itemStatus.js';
+import { requestTransferToLaptop } from './transferCommands.js';
+
+/**
+ * Unified send pipeline used by both the gallery selection bar ("Send to laptop")
+ * and shared batches. Never deletes anything from the phone.
+ */
+export async function sendItemsToDestination({
+  files = [],
+  existingItemIds = [],
+  password,
+  destination = 'personal',
+  hostOnline = false,
+  queueStorage,
+  workerUrl = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_WORKER_URL : '',
+  onProgress = () => {},
+}) {
+  const results = { sent: 0, skippedDuplicates: 0, failed: [], destination };
+
+  // Case A: Sending already-stored gallery items to the laptop
+  if (existingItemIds.length > 0) {
+    const res = await requestTransferToLaptop({ itemIds: existingItemIds, hostOnline });
+    results.sent = existingItemIds.length;
+    results.message = hostOnline
+      ? `${existingItemIds.length} photos are moving to your laptop.`
+      : 'Safe in the cloud. They will move to your laptop when it turns on.';
+    results.transferResponse = res;
+    return results;
+  }
+
+  // Case B: Sending new File objects through the shared encrypt + dedupe + chunked upload pipeline
+  if (!files.length) return results;
+  const keyInfo = await deriveKeyWithSalt(password);
+  const existing = queueStorage ? await queueStorage.getAllVaultItems() : [];
+  const seenHashes = new Set(existing.map((i) => i.sha256).filter(Boolean));
+
+  for (let i = 0; i < files.length; i += 1) {
+    const f = files[i];
+    onProgress({ current: i + 1, total: files.length });
+    try {
+      const meta = await extractPhotoMetadata(f);
+      const hashKey = meta.sha256 || `${f.name}:${f.size}:${f.lastModified}`;
+      if (seenHashes.has(hashKey)) {
+        results.skippedDuplicates += 1;
+        continue;
+      }
+      await createPhotoThumbnail(f);
+      const encMeta = await encryptMetadata(meta, null, keyInfo);
+      const id = `ph-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      let r2Key = null;
+      if (workerUrl && destination !== 'phone') {
+        r2Key = `${id}.vlt2`;
+        await uploadEncryptedStreamToR2({ file: f, password: null, prederived: keyInfo, workerUrl, objectKey: r2Key });
+      }
+      if (queueStorage) {
+        await queueStorage.saveVaultItem({
+          id,
+          sha256: hashKey,
+          localSizeBytes: f.size,
+          mediaType: f.type?.startsWith('video/') ? 'video' : 'image',
+          filename: f.name,
+          storageStatus: ITEM_STATUSES.VAULT_ONLY,
+          r2Key,
+          encryptedMetadataBlob: encMeta,
+          displayDateTaken: meta.dateTaken,
+          createdAt: Date.now(),
+        });
+      }
+      seenHashes.add(hashKey);
+      results.sent += 1;
+    } catch (err) {
+      results.failed.push({ index: i, error: err?.message || 'Upload failed' });
+    }
+  }
+
+  if (results.failed.length > 0) {
+    results.message = `${results.failed.length} photos did not go through. Tap to try again`;
+  } else if (destination === 'phone') {
+    results.message = `${results.sent} photos are safe on this phone.`;
+  } else {
+    results.message = hostOnline
+      ? `${results.sent} photos are safe in the cloud and moving to your laptop.`
+      : `${results.sent} photos are safe in the cloud. They will move to your laptop when it turns on.`;
+  }
+  return results;
+}

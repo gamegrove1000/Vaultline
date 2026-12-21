@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="send_photos"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_send_photos_short"
+        android:shortcutLongLabel="@string/shortcut_send_photos_long">
+        <intent
+            android:action="com.vaultline.app.ACTION_SEND_PHOTOS"
+            android:targetPackage="com.vaultline.app"
+            android:targetClass="com.vaultline.app.MainActivity" />
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="backup_now"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_backup_now_short"
+        android:shortcutLongLabel="@string/shortcut_backup_now_long">
+        <intent
+            android:action="com.vaultline.app.ACTION_BACKUP_NOW"
+            android:targetPackage="com.vaultline.app"
+            android:targetClass="com.vaultline.app.MainActivity" />
+    </shortcut>
+
+    <share-target android:targetClass="com.vaultline.app.ShareReceiverActivity">
+        <data android:mimeType="image/*" />
+        <data android:mimeType="video/*" />
+        <category android:name="com.vaultline.app.category.SEND_TO_LAPTOP" />
+    </share-target>
+</shortcuts>
