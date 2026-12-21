@@ -226,9 +226,27 @@ virtualViewport.addEventListener(
   { passive: true }
 );
 
+function openUploadMenu() {
+  const pwField = document.getElementById('upload-password-field');
+  if (pwField) {
+    pwField.classList.toggle('hidden', Boolean(unlockedPassword));
+  }
+  uploadPanel.classList.remove('hidden');
+  toggleUploadBtn.classList.add('active');
+}
+
 toggleUploadBtn.addEventListener('click', () => {
-  uploadPanel.classList.toggle('hidden');
-  toggleUploadBtn.classList.toggle('active', !uploadPanel.classList.contains('hidden'));
+  if (uploadPanel.classList.contains('hidden')) {
+    openUploadMenu();
+  } else {
+    uploadPanel.classList.add('hidden');
+    toggleUploadBtn.classList.remove('active');
+  }
+});
+
+document.getElementById('close-upload-btn')?.addEventListener('click', () => {
+  uploadPanel.classList.add('hidden');
+  toggleUploadBtn.classList.remove('active');
 });
 
 toggleFiltersBtn.addEventListener('click', () => {
@@ -856,6 +874,8 @@ async function unlockGallery(password) {
 
     unlockedPassword = password;
     await saveBiometricPassword(password);
+    const pwField = document.getElementById('upload-password-field');
+    if (pwField) pwField.classList.add('hidden');
     galleryPasswordInput.value = '';
     passwordInput.value = '';
     decryptedPhotos = nextPhotos;
@@ -1264,19 +1284,31 @@ const queue = new UploadQueue({
 });
 
 async function runQueueWithPassword(password) {
-  if (!password) {
-    statusEl.textContent = 'Enter your passphrase.';
+  let effectivePw = password || unlockedPassword;
+  if (!effectivePw) {
+    try {
+      effectivePw = await unlockWithBiometricPrompt();
+    } catch {
+      effectivePw = '';
+    }
+  }
+  if (!effectivePw) {
+    statusEl.textContent = 'Enter your password once to start uploading.';
     return;
   }
   encryptBtn.disabled = true;
   resumeBtn.disabled = true;
-  statusEl.textContent = 'Deriving key and running queue...';
+  const uploadVisual = document.getElementById('upload-visual');
+  if (uploadVisual) uploadVisual.classList.remove('hidden');
+  statusEl.textContent = 'Moving your photos to the cloud...';
   try {
-    activeBatchKey = await deriveKeyWithSalt(password);
-    if (!unlockedPassword) await unlockGallery(password);
+    activeBatchKey = await deriveKeyWithSalt(effectivePw);
+    if (!unlockedPassword) await unlockGallery(effectivePw);
     await queue.start();
     const stats = queue.getStats();
-    statusEl.textContent = `${stats.done} uploaded • ${stats.skipped} duplicate • ${stats.failed} failed`;
+    statusEl.textContent = stats.failed > 0
+      ? "Some photos didn't go through. Tap to try again"
+      : 'Your photos are safe';
   } catch (err) {
     statusEl.textContent = err.message;
   } finally {
@@ -1390,39 +1422,46 @@ if (transferSelectedBtn) {
   });
 }
 
-// Handle direct shortcuts from Home screen (?action=upload or ?action=free-space)
+// Handle direct shortcuts from Home screen (?action=upload or ?action=free-space or ?filter=fav)
 const urlParams = new URLSearchParams(window.location.search);
 if (urlParams.get('action') === 'upload') {
-  uploadPanel.classList.remove('hidden');
-  toggleUploadBtn.classList.add('active');
+  openUploadMenu();
 } else if (urlParams.get('action') === 'free-space') {
   filtersPanel.classList.remove('hidden');
   toggleFiltersBtn.classList.add('active');
-}
-if (urlParams.get('filter') === 'fav' && favFilter) {
-  favFilter.checked = true;
 }
 
 const chipAllBtn = document.getElementById('chip-all-btn');
 const chipFavBtn = document.getElementById('chip-fav-btn');
 const chipUploadBtn = document.getElementById('chip-upload-btn');
+const favBannerEl = document.getElementById('gallery-view-banner');
+const emptyTitleEl = document.getElementById('empty-gallery-title');
+const emptySubEl = document.getElementById('empty-gallery-sub');
+
+function activateFavMode(isFav) {
+  if (favFilter) favFilter.checked = isFav;
+  if (chipAllBtn) chipAllBtn.classList.toggle('v-tag--brass', !isFav);
+  if (chipFavBtn) chipFavBtn.classList.toggle('v-tag--brass', isFav);
+  if (favBannerEl) favBannerEl.classList.toggle('hidden', !isFav);
+  if (emptyTitleEl) {
+    emptyTitleEl.textContent = isFav ? 'No favourite photos yet.' : 'No photos backed up yet.';
+  }
+  if (emptySubEl) {
+    emptySubEl.textContent = isFav
+      ? 'Tap the star on any photo to add it to Favourites.'
+      : 'Pick photos or videos to lock privately and back up.';
+  }
+  rebuildTimeline();
+}
+
+if (urlParams.get('filter') === 'fav') {
+  activateFavMode(true);
+}
+
 if (chipAllBtn && chipFavBtn) {
-  chipAllBtn.addEventListener('click', () => {
-    if (favFilter) favFilter.checked = false;
-    chipAllBtn.classList.add('v-tag--brass');
-    chipFavBtn.classList.remove('v-tag--brass');
-    rebuildTimeline();
-  });
-  chipFavBtn.addEventListener('click', () => {
-    if (favFilter) favFilter.checked = true;
-    chipFavBtn.classList.add('v-tag--brass');
-    chipAllBtn.classList.remove('v-tag--brass');
-    rebuildTimeline();
-  });
+  chipAllBtn.addEventListener('click', () => activateFavMode(false));
+  chipFavBtn.addEventListener('click', () => activateFavMode(true));
 }
 if (chipUploadBtn) {
-  chipUploadBtn.addEventListener('click', () => {
-    uploadPanel.classList.remove('hidden');
-    toggleUploadBtn.classList.add('active');
-  });
+  chipUploadBtn.addEventListener('click', () => openUploadMenu());
 }

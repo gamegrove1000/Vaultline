@@ -533,37 +533,42 @@
         <p id="gallery-status" class="v-mono-data" style="margin-top: var(--sp-2); color: var(--text-muted);"></p>
       </section>
 
-      <!-- Simple Upload Drawer -->
-      <section id="upload-panel" class="v-card panel-drawer hidden">
-        <h2 class="v-display-md" style="margin-bottom: var(--sp-2);">Upload photos</h2>
-        <p style="color: var(--text-muted); margin-top: 0;">Only you can see your photos.</p>
-        <div class="controls-grid">
-          <div class="line-field">
-            <label class="v-mono-label" for="image-input">Choose photos or videos</label>
-            <input id="image-input" class="line-input" type="file" accept="image/*,video/*" multiple />
+      <!-- Dedicated Full-Screen Upload Menu -->
+      <section id="upload-panel" class="hidden" style="position:fixed; inset:0; z-index:55; background:var(--bg-void); overflow-y:auto; padding:calc(20px + env(safe-area-inset-top)) 16px 40px;">
+        <div class="v-card" style="max-width:480px; margin:0 auto;">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:14px;">
+            <h2 class="v-display-md" style="margin:0;">Upload photos</h2>
+            <button id="close-upload-btn" class="v-btn" type="button" style="min-height:40px; padding:6px 14px;">Close</button>
           </div>
-          <div class="line-field">
-            <label class="v-mono-label" for="password-input">Password</label>
-            <input id="password-input" class="line-input" type="password" placeholder="Enter password" />
+          <p style="color: var(--text-muted); margin-top: 0;">Only you can see your photos.</p>
+          <div style="display:flex; flex-direction:column; gap:14px;">
+            <div class="line-field">
+              <label class="v-mono-label" for="image-input">Choose photos or videos</label>
+              <input id="image-input" class="line-input" type="file" accept="image/*,video/*" multiple />
+            </div>
+            <div id="upload-password-field" class="line-field">
+              <label class="v-mono-label" for="password-input">Password (only needed if locked)</label>
+              <input id="password-input" class="line-input" type="password" placeholder="Enter password" />
+            </div>
+            <div style="display:flex; gap: var(--sp-1); flex-wrap:wrap;">
+              <button id="encrypt-btn" class="v-btn v-btn--primary" type="button" style="width:100%;">Upload</button>
+              <button id="resume-btn" class="v-btn hidden" type="button" style="width:100%;">Try again</button>
+              <button id="clear-btn" class="v-btn hidden" type="button" style="width:100%;">Done</button>
+            </div>
           </div>
-          <div style="display:flex; gap: var(--sp-1); flex-wrap:wrap; align-items:end;">
-            <button id="encrypt-btn" class="v-btn v-btn--primary" type="button" style="width:100%;">Upload</button>
-            <button id="resume-btn" class="v-btn hidden" type="button">Try again</button>
-            <button id="clear-btn" class="v-btn hidden" type="button">Clear</button>
+          <div id="upload-visual" class="hidden" style="display:flex; align-items:center; gap:14px; margin-top: var(--sp-2);">
+            <svg id="upload-ring-svg" width="44" height="44" viewBox="0 0 44 44">
+              <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(23,21,19,0.14)" stroke-width="3.5" />
+              <circle id="upload-ring-arc" cx="22" cy="22" r="18" fill="none" stroke="#9e2a2b" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="113" stroke-dashoffset="113" transform="rotate(-90 22 22)" />
+              <path id="upload-check-path" d="M14 22 L20 28 L31 16" fill="none" stroke="#6b7f4e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="48" stroke-dashoffset="48" />
+            </svg>
+            <p id="status" class="v-mono-data" style="margin:0; color: var(--text-primary);"></p>
           </div>
-        </div>
-        <div id="upload-visual" class="hidden" style="display:flex; align-items:center; gap:14px; margin-top: var(--sp-2);">
-          <svg id="upload-ring-svg" width="44" height="44" viewBox="0 0 44 44">
-            <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(255,248,236,0.14)" stroke-width="3.5" />
-            <circle id="upload-ring-arc" cx="22" cy="22" r="18" fill="none" stroke="#9e2a2b" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="113" stroke-dashoffset="113" transform="rotate(-90 22 22)" />
-            <path id="upload-check-path" d="M14 22 L20 28 L31 16" fill="none" stroke="#6b7f4e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="48" stroke-dashoffset="48" />
-          </svg>
-          <p id="status" class="v-mono-data" style="margin:0; color: var(--text-primary);"></p>
-        </div>
-        <div id="queue-progress-box" class="hidden" style="margin-top: var(--sp-2);">
-          <div class="brass-progress"><div id="overall-progress" class="brass-progress-fill"></div></div>
-          <div id="progress-summary" class="v-mono-label" style="display:none;"></div>
-          <div id="queue-list" class="queue-list" style="display:none;"></div>
+          <div id="queue-progress-box" class="hidden" style="margin-top: var(--sp-2);">
+            <div class="brass-progress"><div id="overall-progress" class="brass-progress-fill"></div></div>
+            <div id="progress-summary" class="v-mono-label" style="display:none;"></div>
+            <div id="queue-list" class="queue-list" style="display:none;"></div>
+          </div>
         </div>
       </section>
 
@@ -604,14 +609,15 @@
 
       <!-- Edge-to-Edge Virtual Scrolling Mosaic -->
       <section id="gallery-controls" class="hidden">
+        <div id="gallery-view-banner" class="hidden" style="padding: 8px 16px; color: var(--text-on-green); font-weight: 700; font-size: 1.1rem;">Favourites</div>
         <div id="empty-gallery-state" class="v-empty-state hidden">
           <svg width="56" height="56" viewBox="0 0 64 64" fill="none" stroke="#efe6d5" stroke-width="1.5">
             <rect x="8" y="12" width="48" height="40" rx="2" stroke-opacity="0.55" />
             <circle cx="24" cy="26" r="4" />
             <path d="M12 46 L26 32 L36 41 L44 34 L52 46" />
           </svg>
-          <p class="v-display-md">No photos backed up yet.</p>
-          <p style="color: var(--text-muted); margin: 0;">Pick photos or videos to lock privately and back up.</p>
+          <p id="empty-gallery-title" class="v-display-md" style="color: var(--text-on-green);">No photos backed up yet.</p>
+          <p id="empty-gallery-sub" style="color: var(--text-muted-on-green); margin: 0;">Pick photos or videos to lock privately and back up.</p>
           <button id="empty-add-btn" class="v-btn v-btn--primary" type="button">Add Photos</button>
         </div>
         <div id="virtual-viewport" class="mosaic-viewport">
