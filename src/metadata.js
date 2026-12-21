@@ -137,7 +137,8 @@ export async function restoreDateTakenInFile(blob, metadata) {
 }
 
 /**
- * Generate a fast 480px JPEG preview thumbnail for a photo File in the browser.
+ * Generate a crisp 1280px HD JPEG preview for a photo File in the browser
+ * so older photos remain sharp and viewable even when the laptop is offline.
  */
 export async function createPhotoThumbnail(file) {
   if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') {
@@ -145,7 +146,7 @@ export async function createPhotoThumbnail(file) {
   }
   try {
     const bitmap = await createImageBitmap(file);
-    const maxW = 480;
+    const maxW = 1280;
     const scale = bitmap.width > maxW ? maxW / bitmap.width : 1;
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
@@ -155,7 +156,7 @@ export async function createPhotoThumbnail(file) {
     bitmap.close();
 
     return await new Promise((resolve) => {
-      canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.8);
+      canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.82);
     });
   } catch {
     return null;
