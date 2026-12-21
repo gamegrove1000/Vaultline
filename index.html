@@ -101,6 +101,15 @@
           <button id="btn-allow-all-photos" class="v-btn v-btn--primary v-btn--sm" type="button">Allow all</button>
         </section>
 
+        <!-- Gentle 3-day / 30-day Keys Reminder -->
+        <section id="home-keys-reminder-card" class="v-card hidden" style="display:flex; flex-direction:column; gap:8px;">
+          <p id="home-keys-reminder-text" style="margin:0; font-size:0.9rem;">Quick check: make sure you still have your 12 Keys somewhere safe.</p>
+          <div style="display:flex; gap:8px;">
+            <button id="btn-keys-reminder-check" class="v-btn v-btn--primary v-btn--sm" type="button">I checked my Keys</button>
+            <button id="btn-keys-reminder-dismiss" class="v-btn v-btn--ghost v-btn--sm" type="button">Later</button>
+          </div>
+        </section>
+
         <div class="moon-desktop-grid">
           <!-- Backup & Sync Actions -->
           <section id="home-autobackup-card" class="v-card" style="display:flex; flex-direction:column; gap:12px;">
@@ -246,6 +255,7 @@
             <button id="spa-get-laptop-btn" class="v-btn" type="button" style="flex:1;">Get photos</button>
             <button id="spa-pause-laptop-btn" class="v-btn v-btn--sm" type="button">Pause</button>
           </div>
+          <a href="/setup-laptop.html" class="v-btn v-btn--ghost v-btn--sm" style="width:100%;">Set up your laptop (4-step guide)</a>
         </div>
 
         <!-- Current Phone & Paired Devices -->
@@ -531,11 +541,53 @@
           <button id="btn-close-free-space" class="v-btn v-btn--sm" type="button">Cancel</button>
         </div>
         <p id="free-space-summary-line" style="margin:0; font-weight:700;">Checking safely stored photos...</p>
+        <div id="free-space-test-restore-box" class="v-card hidden" style="display:flex; flex-direction:column; gap:8px;">
+          <strong>Try a test restore first</strong>
+          <span class="v-muted" style="font-size:0.84rem;">Before freeing phone space for the first time, let us verify we can restore one photo cleanly.</span>
+          <button id="btn-run-test-restore" class="v-btn v-btn--primary v-btn--sm" type="button">Try a test restore first</button>
+        </div>
         <label style="display:flex; align-items:center; gap:8px;"><input id="chk-exclude-favs" type="checkbox" checked /> Exclude favourites</label>
         <label style="display:flex; align-items:center; gap:8px;"><input id="chk-exclude-albums" type="checkbox" /> Exclude albums</label>
         <div id="free-space-review-list" class="v-muted" style="max-height:160px; overflow-y:auto;"></div>
         <button id="btn-confirm-free-space" class="v-btn v-btn--danger" type="button">Remove from this phone</button>
         <p id="free-space-result-line" class="v-muted" style="margin:0;"></p>
+      </div>
+    </div>
+
+    <!-- 3-Screen First-Time Setup for Family & Friends -->
+    <div id="spa-onboarding-modal" class="v-modal-backdrop hidden">
+      <div class="v-sheet" style="display:flex; flex-direction:column; gap:12px;">
+        <div id="onb-step-1" style="display:flex; flex-direction:column; gap:10px;">
+          <span class="v-label">Welcome &middot; 1 of 3</span>
+          <h2 class="v-display-md">Your photos, kept private</h2>
+          <p class="v-muted" style="margin:0;">1. Your photos are locked on your phone before they ever leave.</p>
+          <p class="v-muted" style="margin:0;">2. Full-quality copies move quietly to your laptop or family laptop.</p>
+          <p class="v-muted" style="margin:0;">3. Nothing is ever removed from your phone until two safe copies exist.</p>
+          <button id="onb-next-1" class="v-btn v-btn--primary" type="button" style="width:100%;">Next</button>
+        </div>
+
+        <div id="onb-step-2" class="hidden" style="display:flex; flex-direction:column; gap:10px;">
+          <span class="v-label">Destination &middot; 2 of 3</span>
+          <h2 class="v-display-md">Where should your photos go?</h2>
+          <button id="onb-dest-personal" class="v-btn" type="button" style="width:100%;">My own laptop</button>
+          <button id="onb-dest-family" class="v-btn" type="button" style="width:100%;">A family laptop (with code)</button>
+          <button id="onb-dest-phone" class="v-btn" type="button" style="width:100%;">This phone only</button>
+          <button id="onb-next-2" class="v-btn v-btn--primary" type="button" style="width:100%;">Continue</button>
+        </div>
+
+        <div id="onb-step-3" class="hidden" style="display:flex; flex-direction:column; gap:10px;">
+          <span class="v-label">Your Keys &middot; 3 of 3</span>
+          <h2 class="v-display-md">Save your 12 Keys</h2>
+          <p class="v-muted" style="margin:0;">These words are the only way to open your photos if you forget your password.</p>
+          <div id="onb-keys-preview" class="v-card" style="font-size:0.86rem; line-height:1.6;"></div>
+          <p class="v-muted" style="margin:0; font-size:0.84rem;">Quick check — type words #1, #6, and #12:</p>
+          <input id="onb-word-1" class="v-input" type="text" placeholder="Word #1" />
+          <input id="onb-word-2" class="v-input" type="text" placeholder="Word #6" />
+          <input id="onb-word-3" class="v-input" type="text" placeholder="Word #12" />
+          <p id="onb-keys-msg" class="v-muted" style="margin:0; font-size:0.84rem;"></p>
+          <button id="onb-finish-btn" class="v-btn v-btn--primary" type="button" style="width:100%;">Confirm &amp; Start</button>
+          <button id="onb-skip-btn" class="v-btn v-btn--ghost v-btn--sm" type="button" style="width:100%;">I already saved my Keys</button>
+        </div>
       </div>
     </div>
 

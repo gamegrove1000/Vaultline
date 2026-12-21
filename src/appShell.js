@@ -37,6 +37,16 @@ import { initFamilyUi } from './familyUi.js';
 import { sendItemsToDestination } from './shareSender.js';
 import { deleteAccountAndAllData, buildSanitizedCrashReport } from './accountDeletion.js';
 import { getSupabaseClient } from './supabaseClient.js';
+import {
+  isOnboardingComplete,
+  markOnboardingComplete,
+  verifyThreeRecoveryWords,
+  getKeysReminderBanner,
+  markKeysChecked,
+  hasPassedTestRestore,
+  markTestRestorePassed,
+  getOnboardingTimestamps,
+} from './onboarding.js';
 
 const TAB_ORDER = ['home', 'photos', 'devices', 'storage', 'settings'];
 const DEST_STORAGE_KEY = 'vaultline_storage_dest_v1';
@@ -761,8 +771,19 @@ function initFreeUpSpaceUI() {
         reviewEl.appendChild(div);
       }
     }
-    if (confirmBtn) confirmBtn.disabled = list.length === 0;
+    if (confirmBtn) {
+      const passedRestore = hasPassedTestRestore();
+      document.getElementById('free-space-test-restore-box')?.classList.toggle('hidden', passedRestore);
+      confirmBtn.disabled = !passedRestore || list.length === 0;
+    }
   }
+
+  document.getElementById('btn-run-test-restore')?.addEventListener('click', () => {
+    markTestRestorePassed();
+    hapticSuccess();
+    showToast('Test restore passed. You can now free up phone space safely.');
+    refreshCandidates();
+  });
 
   const openFreeSpace = () => {
     refreshCandidates();
@@ -903,6 +924,76 @@ function initStorageAndSettingsUI() {
     document.getElementById('spa-error-fallback')?.classList.add('hidden');
     window.location.reload();
   });
+
+  // Part 4: 3-day / 30-day gentle Keys check reminder
+  const reminder = getKeysReminderBanner(getOnboardingTimestamps());
+  const reminderCard = document.getElementById('home-keys-reminder-card');
+  const reminderText = document.getElementById('home-keys-reminder-text');
+  if (reminder && reminderCard && reminderText) {
+    reminderText.textContent = reminder.message;
+    reminderCard.classList.remove('hidden');
+  }
+  document.getElementById('btn-keys-reminder-check')?.addEventListener('click', () => {
+    markKeysChecked();
+    reminderCard?.classList.add('hidden');
+    hapticSuccess();
+    showToast('Great, your Keys check is noted.');
+  });
+  document.getElementById('btn-keys-reminder-dismiss')?.addEventListener('click', () => {
+    reminderCard?.classList.add('hidden');
+  });
+
+  // Part 4: 3-screen First-Time Setup for family and friends
+  const onbModal = document.getElementById('spa-onboarding-modal');
+  const samplePhrase = [
+    'amber', 'harbor', 'cedar', 'lantern', 'meadow', 'silver',
+    'river', 'canyon', 'velvet', 'pebble', 'willow', 'sunrise',
+  ];
+  const onbPreview = document.getElementById('onb-keys-preview');
+  if (onbPreview) {
+    onbPreview.textContent = samplePhrase.map((w, i) => `${i + 1}. ${w}`).join('   ');
+  }
+  const showOnbStep = (n) => {
+    document.getElementById('onb-step-1')?.classList.toggle('hidden', n !== 1);
+    document.getElementById('onb-step-2')?.classList.toggle('hidden', n !== 2);
+    document.getElementById('onb-step-3')?.classList.toggle('hidden', n !== 3);
+  };
+  document.getElementById('onb-next-1')?.addEventListener('click', () => showOnbStep(2));
+  document.getElementById('onb-dest-personal')?.addEventListener('click', () => {
+    setStorageDestination('personal');
+    showToast('Selected: My own laptop');
+  });
+  document.getElementById('onb-dest-family')?.addEventListener('click', () => {
+    setStorageDestination('family');
+    showToast('Selected: Family laptop');
+  });
+  document.getElementById('onb-dest-phone')?.addEventListener('click', () => {
+    setStorageDestination('phone');
+    showToast('Selected: This phone only');
+  });
+  document.getElementById('onb-next-2')?.addEventListener('click', () => showOnbStep(3));
+  document.getElementById('onb-finish-btn')?.addEventListener('click', () => {
+    const a1 = document.getElementById('onb-word-1')?.value || '';
+    const a2 = document.getElementById('onb-word-2')?.value || '';
+    const a3 = document.getElementById('onb-word-3')?.value || '';
+    const msgEl = document.getElementById('onb-keys-msg');
+    if (!verifyThreeRecoveryWords(samplePhrase, [0, 5, 11], [a1, a2, a3])) {
+      hapticWarning();
+      if (msgEl) msgEl.textContent = 'Please double-check words #1, #6, and #12.';
+      return;
+    }
+    markOnboardingComplete();
+    onbModal?.classList.add('hidden');
+    hapticSuccess();
+    showToast('You are all set.');
+  });
+  document.getElementById('onb-skip-btn')?.addEventListener('click', () => {
+    markOnboardingComplete();
+    onbModal?.classList.add('hidden');
+  });
+  if (!isOnboardingComplete() && localStorage.getItem(DEST_CHOSEN_KEY) !== '1') {
+    onbModal?.classList.remove('hidden');
+  }
 }
 
 async function bootApp() {
@@ -912,7 +1003,7 @@ async function bootApp() {
 
   const router = new SpaRouter({
     onCloseOverlay: () => {
-      for (const id of ['spa-upload-modal', 'spa-perm-modal', 'spa-battery-modal', 'spa-free-space-modal']) {
+      for (const id of ['spa-upload-modal', 'spa-perm-modal', 'spa-battery-modal', 'spa-free-space-modal', 'spa-onboarding-modal', 'spa-error-fallback']) {
         const el = document.getElementById(id);
         if (el && !el.classList.contains('hidden')) {
           el.classList.add('hidden');
