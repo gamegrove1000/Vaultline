@@ -4,4 +4,4 @@ compatibility_date = "2025-01-01"
 
 [[r2_buckets]]
 binding = "VAULT_BUCKET"
-bucket_name = "vaultline-photos"
+bucket_name = "vaultline-vault"
