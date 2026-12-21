@@ -175,6 +175,38 @@ body::before {
   justify-content: center;
 }
 
+.moon-orbit-outer {
+  transform-origin: 130px 130px;
+  animation: moon-spin-cw 44s linear infinite;
+  will-change: transform;
+}
+
+.moon-orbit-inner {
+  transform-origin: 130px 130px;
+  animation: moon-spin-ccw 28s linear infinite;
+  will-change: transform;
+}
+
+.moon-aura-pulse {
+  transform-origin: 130px 130px;
+  animation: moon-breathe 6s ease-in-out infinite;
+}
+
+@keyframes moon-spin-cw {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes moon-spin-ccw {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+@keyframes moon-breathe {
+  0%, 100% { opacity: 0.85; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.04); }
+}
+
 @media (min-width: 860px) {
   .moon-orb-wrap {
     width: 264px;

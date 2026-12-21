@@ -110,6 +110,13 @@
         margin: 0.5rem 0;
       }
       .hidden { display: none; }
+      .lap-orbit-outer { transform-origin: 110px 110px; animation: lap-cw 42s linear infinite; }
+      .lap-orbit-inner { transform-origin: 110px 110px; animation: lap-ccw 26s linear infinite; }
+      @keyframes lap-cw { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+      @keyframes lap-ccw { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+      @media (prefers-reduced-motion: reduce) {
+        .lap-orbit-outer, .lap-orbit-inner { animation: none; }
+      }
     </style>
   </head>
   <body>
@@ -123,11 +130,15 @@
             <stop offset="100%" stop-color="#11193d" stop-opacity="0.92" />
           </radialGradient>
         </defs>
-        <circle cx="110" cy="110" r="94" fill="none" stroke="rgba(226,236,255,0.13)" stroke-width="1" stroke-dasharray="3 6" />
-        <circle cx="110" cy="110" r="76" fill="none" stroke="rgba(168,197,255,0.45)" stroke-width="2" />
+        <g class="lap-orbit-outer">
+          <circle cx="110" cy="110" r="94" fill="none" stroke="rgba(226,236,255,0.14)" stroke-width="1" stroke-dasharray="3 6" />
+          <circle cx="52" cy="48" r="3" fill="#a8c5ff" />
+        </g>
+        <g class="lap-orbit-inner">
+          <circle cx="110" cy="110" r="76" fill="none" stroke="rgba(168,197,255,0.45)" stroke-width="2" />
+          <circle cx="186" cy="110" r="4" fill="#7ee3b8" />
+        </g>
         <circle cx="110" cy="110" r="54" fill="url(#lapOrb)" />
-        <circle cx="186" cy="110" r="4" fill="#7ee3b8" />
-        <circle cx="52" cy="48" r="3" fill="#a8c5ff" />
       </svg>
       <h1>Vaultline Laptop</h1>
       <p class="meta" style="margin:0;">Personal &amp; family encrypted photo hub</p>
