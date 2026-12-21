@@ -15,12 +15,30 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        installNativeCrashHandler();
         registerPlugin(BiometricPlugin.class);
         registerPlugin(PhotoLibraryPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         publishSharingShortcut();
         handleShortcutIntent(getIntent());
+    }
+
+    private void installNativeCrashHandler() {
+        final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
+            try {
+                String msg = throwable != null && throwable.getMessage() != null ? throwable.getMessage() : "Native error";
+                // Scrub file paths / filenames before saving locally for next-launch upload
+                msg = msg.replaceAll("[A-Za-z0-9._-]+\\.(jpg|jpeg|png|mp4|mov|vlt1|vlt2|vlt3)", "[redacted-file]");
+                getSharedPreferences("vaultline_native_crash", MODE_PRIVATE)
+                    .edit()
+                    .putString("last_error", msg.substring(0, Math.min(msg.length(), 300)))
+                    .putLong("last_crash_ms", System.currentTimeMillis())
+                    .apply();
+            } catch (Throwable ignored) {}
+            if (previous != null) previous.uncaughtException(thread, throwable);
+        });
     }
 
     @Override

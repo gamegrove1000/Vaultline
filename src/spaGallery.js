@@ -81,13 +81,14 @@ export class VirtualGalleryController {
     this.lastScrollTop = scrollTop;
 
     const viewHeight = this.viewportEl.clientHeight || 640;
-    const { startIndex, endIndex } = getVisibleRowRange(rows, scrollTop, viewHeight, 320);
+    const visibleRows = getVisibleRowRange(rows, scrollTop, viewHeight, 3);
+    const startIndex = visibleRows.length ? rows.indexOf(visibleRows[0]) : 0;
+    const endIndex = visibleRows.length ? startIndex + visibleRows.length : 0;
 
     const visibleIds = new Set();
     const frag = document.createDocumentFragment();
 
-    for (let i = startIndex; i < endIndex; i++) {
-      const row = rows[i];
+    for (const row of visibleRows) {
       const rowEl = document.createElement('div');
       rowEl.className = 'm-row';
       rowEl.style.position = 'absolute';

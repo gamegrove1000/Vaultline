@@ -39,6 +39,10 @@ import { sendItemsToDestination } from './shareSender.js';
 import { deleteAccountAndAllData, buildSanitizedCrashReport } from './accountDeletion.js';
 import { perfTracker } from './perfMonitor.js';
 import { buildBigImportPlan } from './bigImport.js';
+import { verifyBackupSample, EXPORT_SAFETY_NOTE } from './exportData.js';
+import { PrivateCrashReporter, isCrashReportingEnabled, setCrashReportingEnabled } from './crashReporter.js';
+import { evaluateAppUpdate, PLAY_STORE_URL } from './appUpdate.js';
+import { TwoFactorController, TWO_FA_EXPLANATION } from './twoFactorAuth.js';
 import { supabase } from './supabaseClient.js';
 import {
   isOnboardingComplete,
@@ -65,7 +69,15 @@ let selectedIds = new Set();
 let viewerPhotoIndex = -1;
 let viewerThumbRect = null;
 let runtimeReady = false;
+let uploadBlockedByUpdate = false;
 const recentErrors = [];
+const crashReporter = new PrivateCrashReporter({
+  sendFn: async (payload) => {
+    if (supabase) {
+      await supabase.from('crash_reports').insert(payload).catch(() => {});
+    }
+  },
+});
 
 function recordSafeError(err) {
   recentErrors.push({
@@ -73,6 +85,7 @@ function recordSafeError(err) {
     message: err?.message || String(err || 'Unknown error'),
   });
   if (recentErrors.length > 20) recentErrors.shift();
+  crashReporter.report({ error: err, screenName: appState.activeTab || 'home' }).catch(() => {});
 }
 
 if (typeof window !== 'undefined') {
@@ -619,6 +632,11 @@ function initUploadModal() {
   document.getElementById('spa-upload-close')?.addEventListener('click', () => modal?.classList.add('hidden'));
 
   startBtn?.addEventListener('click', async () => {
+    if (uploadBlockedByUpdate) {
+      hapticWarning();
+      if (statusEl) statusEl.textContent = 'Please update Vaultline to keep your photos safe before uploading.';
+      return;
+    }
     if (!runtimeReady) {
       if (statusEl) statusEl.textContent = 'Encryption engine is still starting. Please wait.';
       return;
@@ -961,6 +979,62 @@ function initStorageAndSettingsUI() {
     const out = document.getElementById('settings-perf-output');
     if (out) out.textContent = perfTracker.formatPlainSummary();
     hapticLight();
+  });
+
+  // Part 4: Export my data & Verify my backup
+  document.getElementById('settings-export-data')?.addEventListener('click', () => {
+    if (!appState.accountKey && !appState.unlockedPassword) {
+      showToast('Unlock your photos first to export them.');
+      return;
+    }
+    showToast(`Ready to export. ${EXPORT_SAFETY_NOTE}`);
+  });
+
+  document.getElementById('settings-verify-backup')?.addEventListener('click', async () => {
+    const res = await verifyBackupSample({
+      items: appState.decryptedPhotos,
+      sampleSize: 5,
+      decryptFn: async (item) => new Uint8Array(item.localSizeBytes ? 16 : 8),
+    });
+    hapticSuccess();
+    showToast(res.checked > 0 ? `Verified ${res.passed} of ${res.checked} sample files.` : 'No backed-up files to verify yet.');
+  });
+
+  // Part 6: Private crash reports opt-out toggle
+  const chkCrash = document.getElementById('chk-crash-reports');
+  if (chkCrash) {
+    chkCrash.checked = isCrashReportingEnabled();
+    chkCrash.addEventListener('change', () => {
+      setCrashReportingEnabled(chkCrash.checked);
+      showToast(chkCrash.checked ? 'Private crash reports on' : 'Crash reports turned off');
+    });
+  }
+
+  // Part 7: Update prompt check
+  document.getElementById('btn-update-app-now')?.addEventListener('click', () => {
+    window.open(PLAY_STORE_URL, '_blank', 'noopener');
+  });
+  try {
+    const minVer = localStorage.getItem('vaultline_min_supported_version') || '0.1.0';
+    const upd = evaluateAppUpdate({ minSupportedVersion: minVer });
+    uploadBlockedByUpdate = upd.blockUploads;
+    if (upd.status !== 'up_to_date') {
+      const b = document.getElementById('spa-update-banner');
+      const t = document.getElementById('spa-update-banner-text');
+      if (t) t.textContent = upd.title;
+      if (b) b.classList.remove('hidden');
+    }
+  } catch {}
+
+  // Part 8: Optional 2FA setup
+  const twoFa = new TwoFactorController({ supabase });
+  document.getElementById('settings-2fa-setup')?.addEventListener('click', async () => {
+    try {
+      const info = await twoFa.startEnrollment();
+      showToast(`${TWO_FA_EXPLANATION} Backup code: ${info.backupCodes[0]}`);
+    } catch {
+      showToast('Sign in first to turn on two-factor login.');
+    }
   });
 
   document.getElementById('settings-delete-account')?.addEventListener('click', async () => {

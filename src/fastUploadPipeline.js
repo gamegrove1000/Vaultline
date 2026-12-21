@@ -76,6 +76,7 @@ export async function runFastUploadPipeline({
   };
 
   let inFlightBytes = 0;
+  let reservedCloudBytes = cloudWaitingBytes;
   let index = 0;
   let stopped = false;
 
@@ -87,17 +88,13 @@ export async function runFastUploadPipeline({
     }
 
     const itemBytes = Number(item.sizeBytes ?? item.size ?? 0);
-    if (summary.cloudWaitingBytes + itemBytes > cloudLimitBytes) {
-      summary.pausedReason = 'cloud_limit_reached';
-      stopped = true;
-      return;
-    }
-
     // Reserve bounded memory budget (<= 64 MB)
     const reserve = Math.min(itemBytes || PIPELINE_CHUNK_BYTES, PIPELINE_CHUNK_BYTES * 2);
     inFlightBytes += reserve;
     if (inFlightBytes > summary.peakInFlightBytes) summary.peakInFlightBytes = inFlightBytes;
 
+    let uploadedOk = false;
+    let reservedThisItem = false;
     try {
       const sha256 = await perfTracker.timeStage('hash', () => hashFn(item));
       if (knownHashes.has(sha256)) {
@@ -105,6 +102,14 @@ export async function runFastUploadPipeline({
         summary.skippedByHash += 1;
         return;
       }
+
+      if (reservedCloudBytes + itemBytes > cloudLimitBytes) {
+        summary.pausedReason = 'cloud_limit_reached';
+        stopped = true;
+        return;
+      }
+      reservedCloudBytes += itemBytes;
+      reservedThisItem = true;
 
       // Single thumbnail frame only — never runs ffmpeg.wasm 480p proxy during upload
       const previewBlob = previewFn
@@ -143,11 +148,13 @@ export async function runFastUploadPipeline({
       knownFingerprints.add(fp);
       summary.uploaded += 1;
       summary.cloudWaitingBytes += itemBytes;
+      uploadedOk = true;
       perfTracker.markItemDone();
       onProgress({ ...summary, total: items.length });
     } catch (err) {
       summary.failed.push({ id: item.id || item.filename, error: err?.message || 'Upload failed' });
     } finally {
+      if (reservedThisItem && !uploadedOk) reservedCloudBytes = Math.max(0, reservedCloudBytes - itemBytes);
       inFlightBytes = Math.max(0, inFlightBytes - reserve);
     }
   }

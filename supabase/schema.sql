@@ -192,3 +192,47 @@ begin
   from public.vault_items;
 end;
 $$;
+
+
+-- ============================================================================
+-- PRIVATE CRASH REPORTS (Part 6: Insert-only for users, Admin-only SELECT)
+-- ============================================================================
+create table if not exists public.crash_reports (
+  id uuid primary key default gen_random_uuid(),
+  app_version text not null,
+  android_version text,
+  phone_model text,
+  screen_name text,
+  error_text text not null,
+  short_stack text,
+  created_at timestamptz not null default now()
+);
+
+alter table public.crash_reports enable row level security;
+
+create policy "users can insert scrubbed crash reports" on public.crash_reports
+  for insert with check (auth.uid() is not null);
+
+create policy "only admins can read crash reports" on public.crash_reports
+  for select using (public.is_vaultline_admin());
+
+-- ============================================================================
+-- APP CONFIG / MINIMUM SUPPORTED VERSION (Part 7)
+-- ============================================================================
+create table if not exists public.app_config (
+  key text primary key,
+  value text not null,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.app_config enable row level security;
+
+create policy "anyone can read app config" on public.app_config
+  for select using (true);
+
+create policy "only admins can modify app config" on public.app_config
+  for all using (public.is_vaultline_admin());
+
+insert into public.app_config (key, value)
+values ('min_supported_version', '0.1.0')
+on conflict (key) do nothing;

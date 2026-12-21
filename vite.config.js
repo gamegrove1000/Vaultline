@@ -18,6 +18,7 @@ const input = {
   contact: resolve(__dirname, 'contact.html'),
   deleteAccount: resolve(__dirname, 'delete-account.html'),
   setupLaptop: resolve(__dirname, 'setup-laptop.html'),
+  help: resolve(__dirname, 'help.html'),
 };
 
 // Keep internal design/admin pages out of release APKs and production bundles

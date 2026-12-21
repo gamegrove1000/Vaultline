@@ -74,18 +74,13 @@ export async function unlockAccountKey(password, salt = null) {
 function randomSubkeyId() {
   const bytes = sodium.randombytes_buf(8);
   const view = new DataView(bytes.buffer, bytes.byteOffset, 8);
-  // Safe 53-bit positive integer for libsodium JS crypto_kdf_derive_from_key
-  const hi = view.getUint32(0, true) & 0x001fffff;
-  const lo = view.getUint32(4, true);
-  const id = hi * 0x100000000 + lo;
+  const id = view.getBigUint64(0, true);
   return { id, bytes };
 }
 
 function readSubkeyId(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, 8);
-  const hi = view.getUint32(0, true) & 0x001fffff;
-  const lo = view.getUint32(4, true);
-  return hi * 0x100000000 + lo;
+  return view.getBigUint64(0, true);
 }
 
 function extractAccountKey(keyOrPrederived) {
