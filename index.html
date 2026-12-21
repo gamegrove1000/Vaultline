@@ -11,95 +11,143 @@
   <body>
     <main class="spa-shell" id="spa-main">
 
-      <!-- TAB 1: HOME -->
+      <!-- TAB 1: HOME (Moonlitt Immersive Personal Digital Universe) -->
       <section id="view-home" class="spa-view">
-        <header style="display:flex; align-items:center; justify-content:space-between; gap:12px;">
-          <div>
-            <h1 id="home-greeting" class="v-display-xl">Welcome</h1>
-            <p id="home-account-status" class="v-muted" style="margin:2px 0 0;">Only you can open your photos</p>
+        <!-- Floating Top Controls -->
+        <header class="moon-float-bar">
+          <div class="moon-float-group">
+            <span id="home-crypto-pill" class="v-pill v-pill--warn">
+              <span class="v-dot v-dot--warn"></span>
+              <span id="home-crypto-pill-text">Starting</span>
+            </span>
           </div>
-          <span id="home-crypto-pill" class="v-pill v-pill--warn">
-            <span class="v-dot v-dot--warn"></span>
-            <span id="home-crypto-pill-text">Starting</span>
-          </span>
+          <div class="moon-float-group">
+            <button id="home-float-search" class="moon-icon-btn" type="button" aria-label="Search photos">
+              <svg class="v-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            </button>
+            <button id="home-float-devices" class="moon-icon-btn" type="button" aria-label="Devices">
+              <svg class="v-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><line x1="2" y1="20" x2="22" y2="20"/></svg>
+            </button>
+            <button id="home-float-settings" class="moon-icon-btn" type="button" aria-label="Settings">
+              <svg class="v-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
+          </div>
         </header>
 
-        <!-- Key Metrics -->
-        <section class="v-card">
-          <div class="v-stat-grid">
-            <div class="v-stat-box">
+        <!-- Central Luminous Storage Sphere -->
+        <section class="moon-hero">
+          <div class="moon-orb-wrap" aria-label="Vaultline Storage Sphere">
+            <svg viewBox="0 0 260 260" width="100%" height="100%">
+              <defs>
+                <radialGradient id="moonOrbGlow" cx="35%" cy="32%" r="68%">
+                  <stop offset="0%" stop-color="#ffffff" stop-opacity="0.98" />
+                  <stop offset="32%" stop-color="#c8dcff" stop-opacity="0.88" />
+                  <stop offset="68%" stop-color="#4e69b8" stop-opacity="0.52" />
+                  <stop offset="100%" stop-color="#11193d" stop-opacity="0.92" />
+                </radialGradient>
+                <radialGradient id="moonAura" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="#8ab4ff" stop-opacity="0.28" />
+                  <stop offset="65%" stop-color="#6b5ce7" stop-opacity="0.08" />
+                  <stop offset="100%" stop-color="#060919" stop-opacity="0" />
+                </radialGradient>
+              </defs>
+              <!-- Ambient lunar aura -->
+              <circle cx="130" cy="130" r="126" fill="url(#moonAura)" />
+              <!-- Subtle orbital paths for connected devices -->
+              <circle cx="130" cy="130" r="108" fill="none" stroke="rgba(226,236,255,0.12)" stroke-width="1" stroke-dasharray="3 6" />
+              <circle cx="130" cy="130" r="88" fill="none" stroke="rgba(226,236,255,0.18)" stroke-width="1" />
+              <!-- Integrated storage-capacity arc -->
+              <circle id="moon-capacity-arc" cx="130" cy="130" r="88" fill="none" stroke="#a8c5ff" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="553" stroke-dashoffset="520" transform="rotate(-90 130 130)" />
+              <!-- Luminous central storage sphere -->
+              <circle cx="130" cy="130" r="64" fill="url(#moonOrbGlow)" />
+              <!-- Orbital device & media markers -->
+              <circle cx="218" cy="130" r="4.5" fill="#7ee3b8" />
+              <circle cx="62" cy="54" r="3.5" fill="#a8c5ff" />
+              <circle cx="195" cy="212" r="3" fill="#a78bfa" />
+            </svg>
+          </div>
+          <div>
+            <h1 id="home-greeting" class="v-display-xl">Welcome</h1>
+            <p id="home-account-status" class="v-muted" style="margin:4px 0 0;">Personal encrypted cloud &middot; Only you can unlock</p>
+          </div>
+
+          <!-- Open Atmospheric Metrics (no heavy boxes) -->
+          <div class="moon-orb-metrics">
+            <div class="moon-metric-col">
+              <span id="home-stat-photos" class="moon-metric-val">0</span>
               <span class="v-label">Photos</span>
-              <span id="home-stat-photos" class="v-stat-val">0</span>
             </div>
-            <div class="v-stat-box">
+            <div class="moon-metric-col">
+              <span id="home-stat-videos" class="moon-metric-val">0</span>
               <span class="v-label">Videos</span>
-              <span id="home-stat-videos" class="v-stat-val">0</span>
             </div>
-            <div class="v-stat-box">
-              <span class="v-label">Vault used</span>
-              <span id="home-stat-used" class="v-stat-val">0 MB</span>
+            <div class="moon-metric-col">
+              <span id="home-stat-used" class="moon-metric-val">0 MB</span>
+              <span class="v-label">Used</span>
             </div>
-            <div class="v-stat-box">
+            <div class="moon-metric-col">
+              <span id="home-stat-waiting" class="moon-metric-val">0</span>
               <span class="v-label">Waiting</span>
-              <span id="home-stat-waiting" class="v-stat-val">0</span>
             </div>
           </div>
         </section>
 
-        <!-- Partial Permission Banner (unique ID) -->
+        <!-- Partial Permission Banner -->
         <section id="spa-partial-banner" class="v-card hidden" style="border-color: var(--border-active); display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
           <span style="font-size:0.9rem;">Backup only covers the photos you allowed. Allow all for full backup.</span>
           <button id="btn-allow-all-photos" class="v-btn v-btn--primary v-btn--sm" type="button">Allow all</button>
         </section>
 
-        <!-- Storage Destination Experience (3 clear choices) -->
-        <section id="home-storage-choice" class="v-card" style="display:flex; flex-direction:column; gap:10px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <h2 class="v-display-md">Storage destination</h2>
-            <span id="home-dest-badge" class="v-pill">Personal laptop</span>
-          </div>
-          <p id="home-dest-explain" class="v-muted" style="margin:0;">Originals move to your own computer when it is online.</p>
-          <div style="display:flex; flex-direction:column; gap:8px;">
-            <button type="button" class="v-card v-card--interactive v-card--selected" data-dest="personal" style="padding:12px 14px; text-align:left; display:flex; flex-direction:column; gap:2px;">
-              <strong>Personal laptop</strong>
-              <span class="v-muted" style="font-size:0.84rem;">Your own computer holds full-quality originals.</span>
-            </button>
-            <button type="button" class="v-card v-card--interactive" data-dest="family" style="padding:12px 14px; text-align:left; display:flex; flex-direction:column; gap:2px;">
-              <strong>Family laptop</strong>
-              <span class="v-muted" style="font-size:0.84rem;">An approved family computer stores your locked originals.</span>
-            </button>
-            <button type="button" class="v-card v-card--interactive" data-dest="phone" style="padding:12px 14px; text-align:left; display:flex; flex-direction:column; gap:2px;">
-              <strong>Phone-only encrypted vault</strong>
-              <span class="v-muted" style="font-size:0.84rem;">Keep encrypted files in this phone's local vault only.</span>
-            </button>
-          </div>
-        </section>
-
-        <!-- Backup & Laptop Status -->
-        <section id="home-autobackup-card" class="v-card" style="display:flex; flex-direction:column; gap:12px;">
-          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
-            <div>
-              <h2 class="v-display-md">Backup status</h2>
-              <p id="home-autobackup-status" class="v-muted" style="margin:2px 0 0;">Ready to back up automatically</p>
+        <div class="moon-desktop-grid">
+          <!-- Backup & Sync Actions -->
+          <section id="home-autobackup-card" class="v-card" style="display:flex; flex-direction:column; gap:12px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+              <div>
+                <h2 class="v-display-md">Sync &amp; Backup</h2>
+                <p id="home-autobackup-status" class="v-muted" style="margin:2px 0 0;">Ready to back up automatically</p>
+              </div>
+              <input id="chk-auto-backup" type="checkbox" checked aria-label="Back up automatically" style="width:22px; height:22px; accent-color: var(--accent-warm);" />
             </div>
-            <input id="chk-auto-backup" type="checkbox" checked aria-label="Back up automatically" style="width:24px; height:24px; accent-color: var(--brass);" />
-          </div>
-          <div class="v-progress"><div id="home-backup-progress" class="v-progress__fill"></div></div>
-          <div style="display:flex; justify-content:space-between; font-size:0.84rem;" class="v-muted">
-            <span id="home-last-backup">Last backup: Not yet</span>
-            <span id="home-laptop-line">Laptop: Checking...</span>
-          </div>
-          <p id="home-backup-eta" class="v-muted" style="margin:0; font-size:0.84rem;"></p>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button id="home-open-upload" class="v-btn v-btn--primary" type="button" style="flex:1;">Upload</button>
-            <button id="btn-backup-everything" class="v-btn" type="button" style="flex:1;">Back up now</button>
-          </div>
-        </section>
+            <div class="v-progress"><div id="home-backup-progress" class="v-progress__fill"></div></div>
+            <div style="display:flex; justify-content:space-between; font-size:0.84rem;" class="v-muted">
+              <span id="home-last-backup">Last backup: Not yet</span>
+              <span id="home-laptop-line">Laptop: Checking...</span>
+            </div>
+            <p id="home-backup-eta" class="v-muted" style="margin:0; font-size:0.84rem;"></p>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button id="home-open-upload" class="v-btn v-btn--primary" type="button" style="flex:1;">Upload</button>
+              <button id="btn-backup-everything" class="v-btn" type="button" style="flex:1;">Back up now</button>
+            </div>
+          </section>
+
+          <!-- Storage Destination Experience -->
+          <section id="home-storage-choice" class="v-card" style="display:flex; flex-direction:column; gap:10px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <h2 class="v-display-md">Destination</h2>
+              <span id="home-dest-badge" class="v-pill">Personal laptop</span>
+            </div>
+            <p id="home-dest-explain" class="v-muted" style="margin:0;">Originals move to your own computer when it is online.</p>
+            <div style="display:flex; flex-direction:column; gap:8px;">
+              <button type="button" class="v-card v-card--interactive v-card--selected" data-dest="personal" style="padding:11px 14px; text-align:left; display:flex; flex-direction:column; gap:2px;">
+                <strong>Personal laptop</strong>
+                <span class="v-muted" style="font-size:0.82rem;">Your own computer holds full-quality originals.</span>
+              </button>
+              <button type="button" class="v-card v-card--interactive" data-dest="family" style="padding:11px 14px; text-align:left; display:flex; flex-direction:column; gap:2px;">
+                <strong>Family laptop</strong>
+                <span class="v-muted" style="font-size:0.82rem;">An approved family computer stores your locked originals.</span>
+              </button>
+              <button type="button" class="v-card v-card--interactive" data-dest="phone" style="padding:11px 14px; text-align:left; display:flex; flex-direction:column; gap:2px;">
+                <strong>Phone-only encrypted vault</strong>
+                <span class="v-muted" style="font-size:0.82rem;">Keep encrypted files in this phone's local vault only.</span>
+              </button>
+            </div>
+          </section>
+        </div>
 
         <!-- Recent Photos Strip -->
         <section class="v-card" style="display:flex; flex-direction:column; gap:10px;">
           <div style="display:flex; justify-content:space-between; align-items:center;">
-            <h2 class="v-display-md">Recent photos</h2>
+            <h2 class="v-display-md">Recent captures</h2>
             <button class="v-btn v-btn--ghost v-btn--sm" type="button" onclick="location.hash='#/photos'">View all</button>
           </div>
           <div id="home-recent-strip" style="display:grid; grid-template-columns:repeat(4, 1fr); gap:8px;">
@@ -276,9 +324,22 @@
         </div>
       </section>
 
-      <!-- TAB 4: STORAGE -->
+      <!-- TAB 4: STORAGE (Lunar-Calendar Timeline & 4-Layer Storage Health) -->
       <section id="view-storage" class="spa-view hidden">
         <h1 class="v-display-xl">Storage</h1>
+
+        <!-- Lunar-Calendar-Inspired Activity Timeline -->
+        <div class="v-card" style="display:flex; flex-direction:column; gap:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h2 id="storage-cal-month" class="v-display-md">Activity timeline</h2>
+            <span class="v-label">Uploads by day</span>
+          </div>
+          <div class="moon-cal-grid" style="font-size:0.72rem; color:var(--text-faint);">
+            <span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span>
+          </div>
+          <div id="storage-calendar-grid" class="moon-cal-grid"></div>
+          <p id="storage-cal-detail" class="v-muted" style="margin:0; font-size:0.84rem;">Tap a day to view upload and sync activity.</p>
+        </div>
 
         <div class="v-card" style="display:flex; flex-direction:column; gap:10px;">
           <h2 class="v-display-md">Where your photos live</h2>

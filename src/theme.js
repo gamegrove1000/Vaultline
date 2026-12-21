@@ -24,7 +24,7 @@ export async function applyTheme(theme = getSavedTheme()) {
   }
   if (Capacitor.isNativePlatform()) {
     try {
-      await StatusBar.setBackgroundColor({ color: normalized === 'light' ? '#FAF7F2' : '#0C0B0A' });
+      await StatusBar.setBackgroundColor({ color: normalized === 'light' ? '#F3F6FC' : '#060919' });
       await StatusBar.setStyle({ style: normalized === 'light' ? Style.Light : Style.Dark });
     } catch {
       // ignore

@@ -129,6 +129,55 @@ async function refreshHomeAndStorage() {
   const prog = document.getElementById('home-backup-progress');
   if (prog) prog.style.width = `${pct}%`;
 
+  // Update luminous central orb capacity arc
+  const orbArc = document.getElementById('moon-capacity-arc');
+  if (orbArc) {
+    const capPct = Math.min(100, Math.max(8, pct));
+    orbArc.style.strokeDashoffset = String(553 - Math.round((553 * capPct) / 100));
+  }
+
+  // Render Lunar-Calendar-Inspired Storage Timeline
+  const calGrid = document.getElementById('storage-calendar-grid');
+  const calMonth = document.getElementById('storage-cal-month');
+  const calDetail = document.getElementById('storage-cal-detail');
+  if (calGrid) {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = now.getMonth();
+    if (calMonth) {
+      calMonth.textContent = now.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    }
+    const firstDay = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const byDay = new Map();
+    for (const it of items) {
+      const d = new Date(it.createdAt || it.displayDateTaken || Date.now());
+      if (d.getFullYear() === year && d.getMonth() === month) {
+        const day = d.getDate();
+        byDay.set(day, (byDay.get(day) || 0) + 1);
+      }
+    }
+    calGrid.replaceChildren();
+    for (let i = 0; i < firstDay; i += 1) {
+      calGrid.appendChild(document.createElement('div'));
+    }
+    for (let d = 1; d <= daysInMonth; d += 1) {
+      const count = byDay.get(d) || 0;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `moon-cal-day${d === now.getDate() ? ' moon-cal-day--active' : ''}${count > 0 ? ' moon-cal-day--has-data' : ''}`;
+      btn.innerHTML = `<span>${d}</span><span class="moon-cal-orb"></span>`;
+      btn.addEventListener('click', () => {
+        if (calDetail) {
+          calDetail.textContent = count > 0
+            ? `${now.toLocaleDateString(undefined, { month: 'short' })} ${d}: ${count} encrypted ${count === 1 ? 'file' : 'files'} synced.`
+            : `${now.toLocaleDateString(undefined, { month: 'short' })} ${d}: No uploads recorded.`;
+        }
+      });
+      calGrid.appendChild(btn);
+    }
+  }
+
   const settings = loadAutoBackupSettings();
   setText('home-last-backup', settings.lastBackupAt ? `Last backup: ${new Date(settings.lastBackupAt).toLocaleDateString()}` : 'Last backup: Not yet');
 
@@ -814,6 +863,20 @@ async function bootApp() {
       router.navigate(btn.dataset.route);
     });
   }
+
+  document.getElementById('home-float-search')?.addEventListener('click', () => {
+    hapticLight();
+    router.navigate('photos');
+    setTimeout(() => document.getElementById('spa-gallery-search')?.focus(), 80);
+  });
+  document.getElementById('home-float-devices')?.addEventListener('click', () => {
+    hapticLight();
+    router.navigate('devices');
+  });
+  document.getElementById('home-float-settings')?.addEventListener('click', () => {
+    hapticLight();
+    router.navigate('settings');
+  });
 
   initPhotosView();
   initDevicesView();
