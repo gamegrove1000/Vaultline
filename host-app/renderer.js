@@ -26,6 +26,51 @@ const chkPlugged = document.getElementById('chk-plugged');
 const chkWifi = document.getElementById('chk-wifi');
 const lastCheckedLabel = document.getElementById('last-checked-label');
 
+const familyNameInput = document.getElementById('family-member-name');
+const familyTtlSelect = document.getElementById('family-code-ttl');
+const familyGenBtn = document.getElementById('family-gen-code-btn');
+const familyCodePanel = document.getElementById('family-code-panel');
+const familyCodeText = document.getElementById('family-code-text');
+const familyCodeTimer = document.getElementById('family-code-timer');
+const familyCodeQr = document.getElementById('family-code-qr');
+const familyCopyBtn = document.getElementById('family-copy-btn');
+const familyInvitesList = document.getElementById('family-invites-list');
+
+let activeFamilyCode = '';
+let familyTimerHandle = null;
+
+function renderFamilyQrSvg(code) {
+  let hash = 0;
+  for (let i = 0; i < code.length; i += 1) hash = (hash * 31 + code.charCodeAt(i)) >>> 0;
+  const cells = [];
+  for (let r = 0; r < 9; r += 1) {
+    for (let c = 0; c < 9; c += 1) {
+      const corner = (r < 3 && c < 3) || (r < 3 && c > 5) || (r > 5 && c < 3);
+      if (corner || (((hash >> ((r * 9 + c) % 24)) + r + c) % 2 === 0)) {
+        cells.push(`<rect x="${c * 12}" y="${r * 12}" width="11" height="11" fill="#060919" rx="2"/>`);
+      }
+    }
+  }
+  return `<svg viewBox="0 0 108 108" width="116" height="116">${cells.join('')}</svg>`;
+}
+
+function renderFamilyInvites(invites = []) {
+  if (!familyInvitesList) return;
+  familyInvitesList.replaceChildren();
+  for (const inv of invites.slice(0, 5)) {
+    const row = document.createElement('div');
+    row.className = 'item-row';
+    const left = document.createElement('span');
+    left.textContent = inv.label;
+    const right = document.createElement('span');
+    right.className = 'meta';
+    const expired = Date.now() > new Date(inv.expiresAt).getTime();
+    right.textContent = expired ? 'Expired' : 'Active code';
+    row.append(left, right);
+    familyInvitesList.appendChild(row);
+  }
+}
+
 const syncNowBtn = document.getElementById('sync-now-btn');
 const pauseBtn = document.getElementById('pause-btn');
 const resumeBtn = document.getElementById('resume-btn');
@@ -62,6 +107,7 @@ function renderState(state) {
   if (chkKeepAwake) chkKeepAwake.checked = state.keepAwakeWhileMoving !== false;
   chkPlugged.checked = Boolean(state.onlyWhenPluggedIn);
   chkWifi.checked = Boolean(state.wifiOnly);
+  renderFamilyInvites(state.familyInvites || []);
 
   if (!state.items || state.items.length === 0) {
     itemsListEl.textContent = state.storageFolder
@@ -295,6 +341,40 @@ window.addEventListener('online', () => {
 });
 window.addEventListener('offline', () => {
   window.vaultHost.reportNetworkState({ online: false, metered: false });
+});
+
+familyGenBtn?.addEventListener('click', async () => {
+  const label = familyNameInput?.value?.trim() || 'Family member';
+  const ttlMs = Number(familyTtlSelect?.value || 900000);
+  const res = await window.vaultHost.generateFamilyCode({ label, ttlMs });
+  if (!res?.plainCode) return;
+  activeFamilyCode = res.plainCode;
+  familyCodePanel?.classList.remove('hidden');
+  if (familyCodeText) familyCodeText.textContent = res.plainCode;
+  if (familyCodeQr) familyCodeQr.innerHTML = renderFamilyQrSvg(res.plainCode);
+  renderFamilyInvites(res.familyInvites || []);
+
+  if (familyTimerHandle) clearInterval(familyTimerHandle);
+  const tick = () => {
+    if (!familyCodeTimer) return;
+    const rem = Math.max(0, new Date(res.invite.expiresAt).getTime() - Date.now());
+    const mins = Math.floor(rem / 60000);
+    const secs = Math.floor((rem % 60000) / 1000);
+    familyCodeTimer.textContent = rem > 0 ? `Expires in ${mins}m ${secs}s — enter on phone under Devices → Family` : 'Code expired';
+  };
+  tick();
+  familyTimerHandle = setInterval(tick, 1000);
+});
+
+familyCopyBtn?.addEventListener('click', async () => {
+  if (!activeFamilyCode) return;
+  try {
+    await navigator.clipboard.writeText(activeFamilyCode);
+    familyCopyBtn.textContent = 'Copied!';
+    setTimeout(() => { familyCopyBtn.textContent = 'Copy code'; }, 1500);
+  } catch {
+    // ignore
+  }
 });
 
 (async () => {

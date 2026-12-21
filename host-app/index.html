@@ -5,121 +5,184 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Vaultline Laptop</title>
     <style>
-      :root { color-scheme: dark; }
-      body {
-        font-family: system-ui, -apple-system, sans-serif;
-        max-width: 560px;
-        margin: 2rem auto;
-        padding: 0 1.2rem;
-        line-height: 1.55;
-        font-size: 17px;
-        background: #0c0b0a;
-        color: #f6f2eb;
+      :root {
+        color-scheme: dark;
+        --bg-void: #060919;
+        --bg-sky-mid: #0e1638;
+        --bg-sky-deep: #18163f;
+        --bg-surface: rgba(255, 255, 255, 0.055);
+        --bg-elevated: rgba(255, 255, 255, 0.1);
+        --text-primary: #f1f5ff;
+        --text-muted: #9aa7c7;
+        --accent: #e6efff;
+        --accent-ink: #070b1d;
+        --accent-glow: #a8c5ff;
+        --border: rgba(226, 236, 255, 0.12);
+        --border-active: rgba(196, 218, 255, 0.4);
       }
+      * { box-sizing: border-box; }
+      body {
+        font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+        max-width: 580px;
+        margin: 0 auto;
+        padding: 1.5rem 1.2rem 2.5rem;
+        line-height: 1.5;
+        font-size: 15.5px;
+        min-height: 100vh;
+        background: radial-gradient(circle at 50% 14%, var(--bg-sky-deep) 0%, var(--bg-sky-mid) 42%, var(--bg-void) 100%);
+        background-attachment: fixed;
+        color: var(--text-primary);
+      }
+      h1, h2 { margin: 0; letter-spacing: -0.02em; }
       .box {
-        margin-top: 1.2rem;
-        padding: 1.4rem;
-        border: 1px solid rgba(255, 248, 236, 0.12);
-        border-radius: 26px;
-        background: #151311;
-        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+        margin-top: 1rem;
+        padding: 1.25rem;
+        border: 1px solid var(--border);
+        border-radius: 22px;
+        background: var(--bg-surface);
+      }
+      .orb-hero {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        padding: 0.75rem 0 0.25rem;
+        gap: 0.5rem;
       }
       .status-circle {
-        width: 170px;
-        height: 170px;
-        margin: 0 auto 1rem;
-        border-radius: 50%;
-        border: 6px solid #e8ad48;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        text-align: center;
-        padding: 1rem;
-        font-weight: 700;
-        font-size: 1.05rem;
-      }
-      input, button {
-        width: 100%;
-        box-sizing: border-box;
-        margin-top: 0.5rem;
-        padding: 0.85rem 1.2rem;
-        font-size: 1rem;
+        margin-top: 0.35rem;
+        padding: 0.4rem 1rem;
         border-radius: 999px;
+        border: 1px solid var(--border-active);
+        background: rgba(126, 227, 184, 0.14);
+        color: #7ee3b8;
+        font-weight: 600;
+        font-size: 0.88rem;
       }
-      input {
-        border-radius: 16px;
-        background: #0c0b0a;
-        color: #f6f2eb;
-        border: 1px solid rgba(255, 248, 236, 0.16);
+      input, select, button {
+        width: 100%;
+        margin-top: 0.5rem;
+        padding: 0.78rem 1.1rem;
+        font-size: 0.94rem;
+        border-radius: 999px;
+        font-family: inherit;
+      }
+      input, select {
+        border-radius: 15px;
+        background: var(--bg-elevated);
+        color: var(--text-primary);
+        border: 1px solid var(--border);
       }
       button {
         cursor: pointer;
         border: none;
-        font-weight: 700;
-        min-height: 54px;
-        background: #e8ad48;
-        color: #1a140a;
+        font-weight: 600;
+        min-height: 48px;
+        background: var(--accent);
+        color: var(--accent-ink);
       }
       button.secondary {
-        background: #1e1b18;
-        color: #f6f2eb;
-        border: 1px solid rgba(255, 248, 236, 0.14);
+        background: var(--bg-elevated);
+        color: var(--text-primary);
+        border: 1px solid var(--border);
       }
       label.inline-check {
         display: flex;
         align-items: center;
         gap: 10px;
-        margin-top: 0.6rem;
+        margin-top: 0.55rem;
         cursor: pointer;
       }
       label.inline-check input { width: auto; margin: 0; }
-      .meta { font-size: 0.92rem; color: #b8b0a4; }
+      .meta { font-size: 0.88rem; color: var(--text-muted); }
       .item-row {
         display: flex;
         justify-content: space-between;
         padding: 0.45rem 0;
-        border-bottom: 1px solid rgba(255, 248, 236, 0.08);
-        font-size: 0.88rem;
+        border-bottom: 1px solid var(--border);
+        font-size: 0.86rem;
+      }
+      .code-display {
+        font-size: 1.55rem;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        color: var(--text-primary);
+        margin: 0.5rem 0;
       }
       .hidden { display: none; }
     </style>
   </head>
   <body>
-    <h1 style="text-align:center; margin-bottom:0.25rem;">Vaultline Laptop</h1>
-    <p class="meta" style="text-align:center; margin-top:0;">Only you can see your photos.</p>
+    <div class="orb-hero">
+      <svg viewBox="0 0 220 220" width="148" height="148" aria-label="Vaultline Laptop Sphere">
+        <defs>
+          <radialGradient id="lapOrb" cx="35%" cy="32%" r="68%">
+            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.98" />
+            <stop offset="35%" stop-color="#c8dcff" stop-opacity="0.86" />
+            <stop offset="72%" stop-color="#4e69b8" stop-opacity="0.52" />
+            <stop offset="100%" stop-color="#11193d" stop-opacity="0.92" />
+          </radialGradient>
+        </defs>
+        <circle cx="110" cy="110" r="94" fill="none" stroke="rgba(226,236,255,0.13)" stroke-width="1" stroke-dasharray="3 6" />
+        <circle cx="110" cy="110" r="76" fill="none" stroke="rgba(168,197,255,0.45)" stroke-width="2" />
+        <circle cx="110" cy="110" r="54" fill="url(#lapOrb)" />
+        <circle cx="186" cy="110" r="4" fill="#7ee3b8" />
+        <circle cx="52" cy="48" r="3" fill="#a8c5ff" />
+      </svg>
+      <h1>Vaultline Laptop</h1>
+      <p class="meta" style="margin:0;">Personal &amp; family encrypted photo hub</p>
+    </div>
 
-    <!-- Simple Sign-In (Same email and password as phone) -->
+    <!-- Sign-In -->
     <div id="auth-view">
       <div class="box">
-        <h2 style="margin-top:0;">Sign in</h2>
+        <h2>Sign in</h2>
         <p class="meta">Use the same email and password you used on your phone.</p>
-        <label for="email-input">Email</label>
+        <label for="email-input" class="meta">Email</label>
         <input id="email-input" type="email" placeholder="you@example.com" />
-        <label for="password-input" style="display:block; margin-top:0.8rem;">Password</label>
+        <label for="password-input" class="meta" style="display:block; margin-top:0.6rem;">Password</label>
         <input id="password-input" type="password" placeholder="Enter password" />
-        <button id="login-btn" type="button" style="margin-top:1rem;">Sign in</button>
+        <button id="login-btn" type="button" style="margin-top:0.9rem;">Sign in</button>
         <p id="auth-status" class="meta"></p>
       </div>
     </div>
 
-    <!-- Clean Single-Window Dashboard -->
+    <!-- Moonlitt Laptop Dashboard -->
     <div id="dashboard-view" class="hidden">
       <div class="box" style="text-align:center;">
-        <div id="host-status-circle" class="status-circle">All photos are on this laptop</div>
-        <p id="last-checked-label" class="meta" style="margin-top:0;">Last checked just now</p>
-        <p id="account-label" class="meta"></p>
+        <div id="host-status-circle" class="status-circle" style="display:inline-block;">All photos are on this laptop</div>
+        <p id="last-checked-label" class="meta" style="margin:0.5rem 0 0.25rem;">Last checked just now</p>
+        <p id="account-label" class="meta" style="margin:0 0 0.8rem;"></p>
         <button id="sync-now-btn" type="button">Get photos from cloud now</button>
-        <button id="open-folder-btn" class="secondary" type="button">Open my photos folder</button>
-        <button id="free-laptop-space-btn" class="secondary" type="button">Free up laptop space</button>
+        <div style="display:flex; gap:8px;">
+          <button id="open-folder-btn" class="secondary" type="button" style="flex:1;">Open photos folder</button>
+          <button id="free-laptop-space-btn" class="secondary" type="button" style="flex:1;">Free up space</button>
+        </div>
       </div>
 
-      <details class="box">
-        <summary style="cursor:pointer; font-weight:700;">Family storage</summary>
-        <div style="margin-top:0.75rem;">
-          <p class="meta" style="margin-top:0;">You store these photos in locked folders (<code>Family/&lt;name&gt;/</code>) and cannot see them.</p>
-          <p class="meta">Family members join using a code from the web or phone app under <strong>Laptop &rsaquo; Family</strong>.</p>
+      <!-- Family Code Generator (Link All Family Phones) -->
+      <div class="box">
+        <h2>Family code</h2>
+        <p class="meta" style="margin:0.35rem 0 0.7rem;">
+          Link your family's phones to this laptop. Their photos stay locked in <code>Family/&lt;name&gt;/</code> — you store them but cannot see them.
+        </p>
+        <input id="family-member-name" type="text" placeholder="Family member name (e.g. Mom, Dad)" />
+        <select id="family-code-ttl">
+          <option value="900000" selected>Code lasts 15 minutes</option>
+          <option value="86400000">Code lasts 24 hours</option>
+          <option value="604800000">Code lasts 7 days</option>
+        </select>
+        <button id="family-gen-code-btn" type="button">Generate family code</button>
+
+        <div id="family-code-panel" class="hidden" style="margin-top:0.9rem; padding:1rem; border-radius:18px; background:var(--bg-elevated); text-align:center;">
+          <div id="family-code-text" class="code-display"></div>
+          <p id="family-code-timer" class="meta" style="margin:0 0 0.6rem;"></p>
+          <div id="family-code-qr" style="width:128px; height:128px; margin:0 auto 0.6rem; background:#fff; padding:6px; border-radius:12px;"></div>
+          <button id="family-copy-btn" class="secondary" type="button">Copy code</button>
         </div>
-      </details>
+
+        <div id="family-invites-list" style="margin-top:0.75rem;"></div>
+      </div>
 
       <details class="box">
         <summary style="cursor:pointer; font-weight:700;">Settings</summary>
@@ -129,12 +192,12 @@
           <label class="inline-check"><input id="chk-keep-awake" type="checkbox" checked /> Keep my laptop awake while photos are moving</label>
           <label class="inline-check"><input id="chk-plugged" type="checkbox" /> Only transfer when plugged in</label>
           <label class="inline-check"><input id="chk-wifi" type="checkbox" /> Wi-Fi only</label>
-          <div style="margin-top:0.9rem; padding:0.85rem; border-radius:16px; background:#0c0b0a; border:1px solid rgba(255,248,236,0.1);">
-            <strong style="font-size:0.95rem;">Closing your laptop lid</strong>
+          <div style="margin-top:0.9rem; padding:0.85rem; border-radius:16px; background:var(--bg-elevated); border:1px solid var(--border);">
+            <strong style="font-size:0.92rem;">Closing your laptop lid</strong>
             <p class="meta" style="margin:0.35rem 0 0;">
-              Closing the lid usually puts a laptop to sleep and pauses transfers.
+              Closing the lid usually sleeps the laptop and pauses transfers.
               <br /><strong>Windows:</strong> Control Panel &rarr; Power Options &rarr; Choose what closing the lid does &rarr; set &ldquo;Plugged in&rdquo; to &ldquo;Do nothing&rdquo;.
-              <br /><strong>Mac:</strong> System Settings &rarr; Battery &rarr; Options &rarr; turn on &ldquo;Prevent automatic sleeping when the display is off&rdquo; while plugged in.
+              <br /><strong>Mac:</strong> System Settings &rarr; Battery &rarr; Options &rarr; Prevent automatic sleeping when display is off while plugged in.
             </p>
           </div>
           <button id="choose-folder-btn" class="secondary" type="button">Change photos folder</button>

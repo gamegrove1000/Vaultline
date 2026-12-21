@@ -654,3 +654,35 @@ ipcMain.handle('report-network-state', (_event, { online, metered = false }) => 
   }
   return true;
 });
+
+const FAMILY_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+
+ipcMain.handle('generate-family-code', async (_event, { label = 'Family member', ttlMs = 15 * 60 * 1000 } = {}) => {
+  const mod = await import('libsodium-wrappers-sumo');
+  const sodium = mod.default;
+  await sodium.ready;
+
+  const bytes = sodium.randombytes_buf(8);
+  let raw = '';
+  for (let i = 0; i < 8; i += 1) {
+    raw += FAMILY_ALPHABET[bytes[i] % FAMILY_ALPHABET.length];
+  }
+  const plainCode = `VLT-${raw.slice(0, 4)}-${raw.slice(4, 8)}`;
+  const normalized = plainCode.replace(/[^A-Z0-9]/g, '');
+  const hashedCode = sodium.to_hex(sodium.crypto_hash_sha256(new TextEncoder().encode(normalized)));
+  const expiresAt = new Date(Date.now() + Number(ttlMs || 15 * 60 * 1000)).toISOString();
+
+  const config = loadConfig();
+  const invites = Array.isArray(config.familyInvites) ? config.familyInvites : [];
+  const entry = {
+    id: `inv-${Date.now()}`,
+    label: String(label || 'Family member').trim(),
+    hashedCode,
+    expiresAt,
+    createdAt: new Date().toISOString(),
+  };
+  config.familyInvites = [entry, ...invites].slice(0, 20);
+  saveConfig(config);
+
+  return { plainCode, invite: entry, familyInvites: config.familyInvites };
+});

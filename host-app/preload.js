@@ -19,4 +19,5 @@ contextBridge.exposeInMainWorld('vaultHost', {
   onTransferStatus: (cb) => ipcRenderer.on('transfer-status', (_e, data) => cb(data)),
   importFromFolder: () => ipcRenderer.invoke('import-from-folder'),
   onImportProgress: (cb) => ipcRenderer.on('import-progress', (_e, data) => cb(data)),
+  generateFamilyCode: (payload) => ipcRenderer.invoke('generate-family-code', payload),
 });
