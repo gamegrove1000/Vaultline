@@ -4,6 +4,7 @@ const dashboardView = document.getElementById('dashboard-view');
 const emailInput = document.getElementById('email-input');
 const passwordInput = document.getElementById('password-input');
 const loginBtn = document.getElementById('login-btn');
+const signupBtn = document.getElementById('signup-btn');
 const pairCodeInput = document.getElementById('pair-code-input');
 const pairBtn = document.getElementById('pair-btn');
 const authStatus = document.getElementById('auth-status');
@@ -224,21 +225,33 @@ function renderTransferStatus(status) {
   transferHistoryEl.replaceChildren(histFrag);
 }
 
-loginBtn.addEventListener('click', async () => {
+async function submitHostAuth(mode) {
   const email = emailInput.value.trim();
   const password = passwordInput.value;
   if (!email || !password) {
     authStatus.textContent = 'Please enter your email and password.';
     return;
   }
-  const state = await window.vaultHost.login(email, password);
-  if (state?.error) {
-    authStatus.textContent = state.error;
-    return;
+  loginBtn.disabled = true;
+  if (signupBtn) signupBtn.disabled = true;
+  authStatus.textContent = mode === 'signup' ? 'Creating account...' : 'Signing in...';
+  try {
+    const state = await window.vaultHost.login(email, password, mode);
+    if (state?.error) {
+      authStatus.textContent = state.error;
+      return;
+    }
+    passwordInput.value = '';
+    authStatus.textContent = '';
+    renderState(state);
+  } finally {
+    loginBtn.disabled = false;
+    if (signupBtn) signupBtn.disabled = false;
   }
-  passwordInput.value = '';
-  renderState(state);
-});
+}
+
+loginBtn.addEventListener('click', () => submitHostAuth('signin'));
+signupBtn?.addEventListener('click', () => submitHostAuth('signup'));
 
 pairBtn?.addEventListener('click', async () => {
   const code = pairCodeInput.value.trim();

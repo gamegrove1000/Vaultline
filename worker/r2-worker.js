@@ -884,6 +884,128 @@ export default {
     }
 
     const url = new URL(request.url);
+
+    // Public auth helper endpoints (server-side confirmed Sign Up & self-healing Sign In)
+    if (request.method === 'POST' && (url.pathname === '/api/auth/signup' || url.pathname === '/api/auth/signin')) {
+      const body = await request.json().catch(() => ({}));
+      const email = String(body.email || '').trim().toLowerCase();
+      const password = String(body.password || '');
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return jsonResponse({ ok: false, message: 'Enter a valid email address.' }, 400, env, request);
+      }
+      if (password.length < 6) {
+        return jsonResponse({ ok: false, message: 'Choose a password with at least 6 characters.' }, 400, env, request);
+      }
+      if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) {
+        return jsonResponse({ ok: false, message: 'Cloud login is not configured on the server.' }, 500, env, request);
+      }
+
+      const signInDirect = async () => {
+        const tokenRes = await fetch(`${env.SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+          method: 'POST',
+          headers: { apikey: env.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password }),
+        });
+        const tokenData = await tokenRes.json().catch(() => ({}));
+        return { ok: tokenRes.ok && Boolean(tokenData.access_token), status: tokenRes.status, data: tokenData };
+      };
+
+      const confirmExistingByEmail = async () => {
+        if (!env.SUPABASE_SERVICE_ROLE_KEY) return false;
+        const listRes = await fetch(`${env.SUPABASE_URL}/auth/v1/admin/users?page=1&per_page=100`, {
+          headers: {
+            apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+            Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+          },
+        });
+        const listData = await listRes.json().catch(() => ({}));
+        const found = (listData.users || []).find((u) => String(u.email || '').toLowerCase() === email);
+        if (!found) return false;
+        if (!found.email_confirmed_at) {
+          await fetch(`${env.SUPABASE_URL}/auth/v1/admin/users/${found.id}`, {
+            method: 'PUT',
+            headers: {
+              apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+              Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ email_confirm: true }),
+          });
+        }
+        return true;
+      };
+
+      if (url.pathname === '/api/auth/signup') {
+        if (env.SUPABASE_SERVICE_ROLE_KEY) {
+          const createRes = await fetch(`${env.SUPABASE_URL}/auth/v1/admin/users`, {
+            method: 'POST',
+            headers: {
+              apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+              Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ email, password, email_confirm: true }),
+          });
+          if (!createRes.ok) {
+            // Maybe user already created this email earlier — confirm if needed and try signing straight in!
+            await confirmExistingByEmail();
+            const retryLogin = await signInDirect();
+            if (retryLogin.ok) {
+              return jsonResponse({
+                ok: true,
+                session: { access_token: retryLogin.data.access_token, refresh_token: retryLogin.data.refresh_token },
+                user: retryLogin.data.user,
+              }, 200, env, request);
+            }
+            const errJson = await createRes.json().catch(() => ({}));
+            const rawMsg = String(errJson.msg || errJson.message || '');
+            if (/already|registered|exists/i.test(rawMsg)) {
+              return jsonResponse({ ok: false, message: 'An account with this email already exists. Tap Sign in and enter your password.' }, 409, env, request);
+            }
+            return jsonResponse({ ok: false, message: 'Could not create account right now. Check your email and password and try again.' }, 400, env, request);
+          }
+        } else {
+          // Fallback to public signup if service role secret not set
+          const pubRes = await fetch(`${env.SUPABASE_URL}/auth/v1/signup`, {
+            method: 'POST',
+            headers: { apikey: env.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, password }),
+          });
+          if (!pubRes.ok) {
+            return jsonResponse({ ok: false, message: 'Could not create account. Try tapping Sign in if you already registered.' }, 400, env, request);
+          }
+        }
+
+        const loginAfter = await signInDirect();
+        if (loginAfter.ok) {
+          return jsonResponse({
+            ok: true,
+            session: { access_token: loginAfter.data.access_token, refresh_token: loginAfter.data.refresh_token },
+            user: loginAfter.data.user,
+          }, 200, env, request);
+        }
+        return jsonResponse({ ok: false, message: 'Account created. Tap Sign in to continue.' }, 200, env, request);
+      }
+
+      // /api/auth/signin
+      let loginRes = await signInDirect();
+      if (!loginRes.ok) {
+        const rawErr = String(loginRes.data?.error_description || loginRes.data?.msg || '');
+        if (/not confirmed/i.test(rawErr)) {
+          const confirmed = await confirmExistingByEmail();
+          if (confirmed) loginRes = await signInDirect();
+        }
+      }
+      if (!loginRes.ok) {
+        return jsonResponse({ ok: false, message: 'Wrong email or password. Try again, or switch to Create account if you are new.' }, 401, env, request);
+      }
+      return jsonResponse({
+        ok: true,
+        session: { access_token: loginRes.data.access_token, refresh_token: loginRes.data.refresh_token },
+        user: loginRes.data.user,
+      }, 200, env, request);
+    }
+
     const jwtUser = await verifySupabaseJwt(request, env);
     const hasLegacyWorkerToken = isAuthorizedWorkerRequest(request, env);
 

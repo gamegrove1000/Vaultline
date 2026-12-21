@@ -25,13 +25,26 @@ body {
   margin: 0;
   padding: 0;
   min-height: 100dvh;
-  background: radial-gradient(circle at 50% 18%, var(--bg-sky-deep) 0%, var(--bg-sky-mid) 42%, var(--bg-void) 100%);
-  background-attachment: fixed;
+  background-color: var(--bg-void);
   color: var(--text-primary);
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
   padding-top: env(safe-area-inset-top);
   padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Hardware-composited Moonlitt night-sky layer (zero scroll repaint lag on Android WebView) */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  transform: translateZ(0);
+  background:
+    radial-gradient(circle at 50% 14%, rgba(122, 152, 255, 0.16) 0%, transparent 44%),
+    radial-gradient(circle at 82% 24%, rgba(167, 139, 250, 0.1) 0%, transparent 38%),
+    radial-gradient(circle at 50% 18%, var(--bg-sky-deep) 0%, var(--bg-sky-mid) 46%, var(--bg-void) 100%);
 }
 
 /* Solid safe-area top shield so scrolled content never overlaps clock */
@@ -125,6 +138,137 @@ body::before {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  animation: moon-view-glide 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+@keyframes moon-view-glide {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 7px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* Moonlitt Floating Top Bar & Account Pill */
+.moon-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 2px 2px 4px;
+}
+
+.moon-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 600;
+  font-size: 0.98rem;
+  letter-spacing: 0.02em;
+  color: var(--text-primary);
+}
+
+.moon-brand-orb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #ffffff 0%, #c8dcff 42%, #4e69b8 85%, #11193d 100%);
+  box-shadow: 0 0 14px rgba(168, 197, 255, 0.38);
+}
+
+.moon-account-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  max-width: 210px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-active);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms ease, background-color 160ms ease;
+}
+.moon-account-pill:active {
+  transform: scale(0.95);
+}
+.moon-account-pill span.moon-account-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Dedicated Full-Screen Moonlitt Login & Account Stage */
+.moon-login-stage {
+  min-height: calc(100dvh - 64px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 10px 0 24px;
+}
+
+.moon-login-card {
+  width: 100%;
+  max-width: 420px;
+  background: rgba(15, 22, 54, 0.78);
+  border: 1px solid rgba(206, 222, 255, 0.16);
+  border-radius: 28px;
+  padding: 22px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: 0 20px 50px rgba(2, 5, 18, 0.52);
+}
+
+:root[data-theme='light'] .moon-login-card {
+  background: rgba(255, 255, 255, 0.9);
+  border-color: rgba(20, 34, 74, 0.14);
+  box-shadow: 0 18px 40px rgba(15, 26, 58, 0.08);
+}
+
+.moon-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(6, 9, 25, 0.55);
+  border: 1px solid var(--border-hairline);
+}
+
+:root[data-theme='light'] .moon-seg {
+  background: rgba(20, 34, 74, 0.06);
+}
+
+.moon-seg__btn {
+  min-height: 42px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-body);
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1), color 180ms ease, transform 130ms ease;
+}
+.moon-seg__btn:active {
+  transform: scale(0.97);
+}
+.moon-seg__btn--active {
+  background: var(--brass);
+  color: var(--brass-ink);
 }
 
 /* Floating Top Controls Bar (Moonlitt style) */
@@ -414,21 +558,22 @@ body::before {
   background: radial-gradient(circle at 35% 35%, #ffffff, var(--accent-warm));
 }
 
-/* Compact Floating Pill Bottom Dock (Moonlitt style) */
+/* Compact Floating Pill Bottom Dock (Moonlitt 4-tab layout) */
 .v-bottom-nav {
   position: fixed;
   left: 50%;
   bottom: calc(10px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
   width: calc(100% - 24px);
-  max-width: 440px;
+  max-width: 420px;
   padding: 5px;
   border-radius: 999px;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 2px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
   background: var(--bg-nav);
-  border: 1px solid var(--border-hairline);
+  border: 1px solid rgba(210, 226, 255, 0.16);
+  box-shadow: 0 12px 32px rgba(2, 5, 18, 0.55);
   z-index: 40;
 }
 
@@ -439,16 +584,20 @@ body::before {
   justify-content: center;
   gap: 2px;
   min-height: 48px;
-  padding: 5px 2px;
+  padding: 5px 4px;
   border: none;
   border-radius: 999px;
   background: transparent;
   color: var(--text-muted);
   font-family: var(--font-body);
-  font-size: 0.68rem;
+  font-size: 0.71rem;
   font-weight: 600;
   cursor: pointer;
   user-select: none;
+  transition: background-color 190ms cubic-bezier(0.22, 1, 0.36, 1), color 190ms ease, transform 130ms ease;
+}
+.v-bottom-nav button:active {
+  transform: scale(0.94);
 }
 
 .v-bottom-nav button.active {

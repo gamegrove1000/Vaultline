@@ -11,6 +11,92 @@
   <body>
     <main class="spa-shell" id="spa-main">
 
+      <!-- Floating Moonlitt Top Bar (Brand + One-Tap Dedicated Login / Account Section) -->
+      <header id="moon-top-bar" class="moon-top-bar">
+        <div class="moon-brand">
+          <span class="moon-brand-orb" aria-hidden="true"></span>
+          <span>Vaultline</span>
+        </div>
+        <button id="top-account-pill" class="moon-account-pill" type="button">
+          <span id="top-account-dot" class="v-dot v-dot--warn"></span>
+          <span id="top-account-label" class="moon-account-label">Sign in</span>
+        </button>
+      </header>
+
+      <!-- DEDICATED MOONLITT LOGIN & ACCOUNT SECTION (Separate from Settings) -->
+      <section id="view-login" class="spa-view hidden">
+        <div class="moon-login-stage">
+          <div class="moon-hero" style="padding:4px 0 0; gap:8px;">
+            <div class="moon-orb-wrap" style="width:154px; height:154px;" aria-label="Vaultline Lunar Sphere">
+              <svg viewBox="0 0 260 260" width="100%" height="100%">
+                <defs>
+                  <radialGradient id="loginOrbGlow" cx="35%" cy="32%" r="68%">
+                    <stop offset="0%" stop-color="#ffffff" stop-opacity="0.98" />
+                    <stop offset="32%" stop-color="#c8dcff" stop-opacity="0.88" />
+                    <stop offset="68%" stop-color="#4e69b8" stop-opacity="0.55" />
+                    <stop offset="100%" stop-color="#11193d" stop-opacity="0.94" />
+                  </radialGradient>
+                </defs>
+                <g class="moon-orbit-outer">
+                  <circle cx="130" cy="130" r="110" fill="none" stroke="rgba(226,236,255,0.16)" stroke-width="1" stroke-dasharray="3 6" />
+                  <circle cx="58" cy="54" r="4" fill="#a8c5ff" />
+                </g>
+                <g class="moon-orbit-inner">
+                  <circle cx="130" cy="130" r="88" fill="none" stroke="rgba(226,236,255,0.22)" stroke-width="1.4" />
+                  <circle cx="218" cy="130" r="4.5" fill="#7ee3b8" />
+                </g>
+                <circle cx="130" cy="130" r="62" fill="url(#loginOrbGlow)" />
+              </svg>
+            </div>
+            <h1 id="login-hero-title" class="v-display-xl" style="font-size:1.75rem;">Vaultline</h1>
+            <p id="login-hero-sub" class="v-muted" style="margin:0; max-width:300px;">Your private space for personal and family photos</p>
+          </div>
+
+          <!-- Guest Sign In / Create Account Card -->
+          <div id="login-guest-card" class="moon-login-card">
+            <div class="moon-seg" role="tablist" aria-label="Account access mode">
+              <button id="auth-mode-signin" class="moon-seg__btn moon-seg__btn--active" type="button">Sign in</button>
+              <button id="auth-mode-signup" class="moon-seg__btn" type="button">Create account</button>
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:10px;">
+              <input id="auth-email-input" class="v-input" type="email" placeholder="Email address" autocomplete="email" style="min-height:52px; border-radius:17px;" />
+              <input id="auth-password-input" class="v-input" type="password" placeholder="Your password (6+ characters)" autocomplete="current-password" style="min-height:52px; border-radius:17px;" />
+            </div>
+
+            <button id="auth-submit-btn" class="v-btn v-btn--primary" type="button" style="min-height:54px; font-size:1rem; width:100%;">Sign in</button>
+
+            <p id="auth-feedback-box" class="v-muted hidden" style="margin:0; text-align:center; padding:8px 12px; border-radius:14px; background:var(--bg-surface); font-size:0.86rem;"></p>
+
+            <button id="auth-skip-local-btn" class="v-btn v-btn--ghost v-btn--sm" type="button" style="width:100%; color:var(--text-muted);">Continue on this phone only</button>
+          </div>
+
+          <!-- Signed-In Account Profile Card -->
+          <div id="login-signedin-card" class="moon-login-card hidden">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+              <div>
+                <span class="v-label">Signed in</span>
+                <div id="account-active-email" class="v-display-md" style="margin-top:2px; word-break:break-all;"></div>
+              </div>
+              <span class="v-pill v-pill--success"><span class="v-dot v-dot--online"></span>Connected</span>
+            </div>
+
+            <button id="account-goto-family-btn" class="v-btn v-btn--primary" type="button" style="min-height:52px; width:100%;">Open Family &amp; Laptop</button>
+            <button id="account-back-home-btn" class="v-btn" type="button" style="min-height:48px; width:100%;">Back to Home</button>
+
+            <div class="v-row" style="padding-top:6px;">
+              <div>
+                <strong>Two-factor login</strong>
+                <div class="v-muted" style="font-size:0.82rem;">Optional authenticator code</div>
+              </div>
+              <button id="settings-2fa-setup" class="v-btn v-btn--sm" type="button">Set up</button>
+            </div>
+
+            <button id="account-signout-btn" class="v-btn v-btn--danger v-btn--sm" type="button" style="width:100%;">Sign out</button>
+          </div>
+        </div>
+      </section>
+
       <!-- TAB 1: HOME (Calm, Uncluttered, 2 Primary Actions, At Most 1 Banner) -->
       <section id="view-home" class="spa-view">
         <!-- Single-slot top notice (NEVER stacks multiple banners) -->
@@ -357,32 +443,16 @@
       <section id="view-settings" class="spa-view hidden">
         <h1 class="v-display-xl">Settings</h1>
 
-        <!-- 1. Account -->
+        <!-- 1. Account (Opens Dedicated Moonlitt Login & Account Screen) -->
         <div class="v-card" style="display:flex; flex-direction:column; gap:10px;">
           <div style="display:flex; justify-content:space-between; align-items:center;">
-            <h2 class="v-display-md">Account</h2>
+            <div>
+              <h2 class="v-display-md">Account</h2>
+              <span id="settings-signedin-email" class="v-muted" style="font-size:0.86rem;">Not signed in yet</span>
+            </div>
             <span id="settings-account-badge" class="v-pill">Signed out</span>
           </div>
-          <div id="settings-auth-form" style="display:flex; flex-direction:column; gap:8px;">
-            <input id="settings-auth-email" class="v-input" type="email" placeholder="Email address" autocomplete="email" />
-            <input id="settings-auth-pw" class="v-input" type="password" placeholder="Your password" autocomplete="current-password" />
-            <div style="display:flex; gap:8px;">
-              <button id="settings-signin-btn" class="v-btn v-btn--primary" type="button" style="flex:1;">Sign in</button>
-              <button id="settings-signup-btn" class="v-btn" type="button" style="flex:1;">Create account</button>
-            </div>
-          </div>
-          <div id="settings-signedin-bar" class="hidden" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <span id="settings-signedin-email" class="v-muted" style="font-size:0.9rem;"></span>
-            <button id="settings-signout-btn" class="v-btn v-btn--sm" type="button">Sign out</button>
-          </div>
-          <p id="settings-auth-msg" class="v-muted" style="margin:0; font-size:0.86rem;"></p>
-          <div class="v-row">
-            <div>
-              <strong>Two-factor login</strong>
-              <div class="v-muted" style="font-size:0.82rem;">Optional authenticator code for sign-in</div>
-            </div>
-            <button id="settings-2fa-setup" class="v-btn v-btn--sm" type="button">Set up</button>
-          </div>
+          <button id="settings-open-login-btn" class="v-btn v-btn--primary" type="button" style="width:100%;">Open Sign in &amp; Account</button>
         </div>
 
         <!-- 2. My Keys -->

@@ -52,7 +52,13 @@ import {
   getOnboardingTimestamps,
 } from './onboarding.js';
 
-const TAB_ORDER = ['home', 'photos', 'devices', 'settings'];
+const TAB_ORDER = ['login', 'home', 'photos', 'devices', 'settings'];
+const WORKER_BASE_URL =
+  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_WORKER_URL
+    ? String(import.meta.env.VITE_WORKER_URL)
+    : 'https://vaultline-r2-worker.gamegroveparam.workers.dev').replace(/\/$/, '');
+const GUEST_SKIP_KEY = 'vaultline_guest_skip_v1';
+let isSignedInUser = false;
 const DEST_STORAGE_KEY = 'vaultline_storage_dest_v1';
 const DEST_CHOSEN_KEY = 'vaultline_storage_dest_chosen_v1';
 const DEVICE_ID_KEY = 'vaultline_this_device_id_v1';
@@ -912,64 +918,237 @@ function initFreeUpSpaceUI() {
   });
 }
 
-function initSettingsAndAuthUI() {
-  // Real Supabase Auth sign-in / sign-up / sign-out
-  const emailIn = document.getElementById('settings-auth-email');
-  const pwIn = document.getElementById('settings-auth-pw');
-  const authForm = document.getElementById('settings-auth-form');
-  const signedBar = document.getElementById('settings-signedin-bar');
-  const signedEmail = document.getElementById('settings-signedin-email');
-  const badge = document.getElementById('settings-account-badge');
-  const authMsg = document.getElementById('settings-auth-msg');
+function initSettingsAndAuthUI(router) {
+  // Dedicated Moonlitt Login / Create Account section (completely separate from Settings)
+  const modeSigninBtn = document.getElementById('auth-mode-signin');
+  const modeSignupBtn = document.getElementById('auth-mode-signup');
+  const emailIn = document.getElementById('auth-email-input');
+  const pwIn = document.getElementById('auth-password-input');
+  const submitBtn = document.getElementById('auth-submit-btn');
+  const skipLocalBtn = document.getElementById('auth-skip-local-btn');
+  const feedbackBox = document.getElementById('auth-feedback-box');
+  const guestCard = document.getElementById('login-guest-card');
+  const signedCard = document.getElementById('login-signedin-card');
+  const activeEmailEl = document.getElementById('account-active-email');
 
-  async function syncAuthUi() {
-    if (!supabase?.auth) return;
-    const { data } = await supabase.auth.getSession();
-    const user = data?.session?.user || null;
+  const topAccountPill = document.getElementById('top-account-pill');
+  const topAccountDot = document.getElementById('top-account-dot');
+  const topAccountLabel = document.getElementById('top-account-label');
+
+  const settingsEmail = document.getElementById('settings-signedin-email');
+  const settingsBadge = document.getElementById('settings-account-badge');
+  const settingsOpenLoginBtn = document.getElementById('settings-open-login-btn');
+
+  let authMode = 'signin';
+  let authBusy = false;
+
+  function showAuthFeedback(msg, isError = false) {
+    if (!feedbackBox) return;
+    if (!msg) {
+      feedbackBox.classList.add('hidden');
+      feedbackBox.textContent = '';
+      return;
+    }
+    feedbackBox.textContent = msg;
+    feedbackBox.style.color = isError ? 'var(--danger)' : 'var(--success)';
+    feedbackBox.style.background = isError ? 'var(--danger-dim)' : 'var(--success-dim)';
+    feedbackBox.classList.remove('hidden');
+  }
+
+  function setAuthMode(nextMode) {
+    authMode = nextMode === 'signup' ? 'signup' : 'signin';
+    modeSigninBtn?.classList.toggle('moon-seg__btn--active', authMode === 'signin');
+    modeSignupBtn?.classList.toggle('moon-seg__btn--active', authMode === 'signup');
+    if (submitBtn && !authBusy) {
+      submitBtn.textContent = authMode === 'signup' ? 'Create account' : 'Sign in';
+    }
+    if (pwIn) {
+      pwIn.autocomplete = authMode === 'signup' ? 'new-password' : 'current-password';
+    }
+    showAuthFeedback('');
+    hapticLight();
+  }
+
+  modeSigninBtn?.addEventListener('click', () => setAuthMode('signin'));
+  modeSignupBtn?.addEventListener('click', () => setAuthMode('signup'));
+
+  function updateChromeForAuthRoute() {
+    const onLoginRoute = appState.activeTab === 'login';
+    // Full-screen distraction-free Moonlitt login portal when on login screen
+    document.getElementById('moon-top-bar')?.classList.toggle('hidden', onLoginRoute);
+    document.getElementById('spa-bottom-nav')?.classList.toggle('hidden', onLoginRoute && !isSignedInUser);
+  }
+
+  async function syncAuthUi({ autoRouteIfGuest = false } = {}) {
+    let user = null;
+    if (supabase?.auth) {
+      const { data } = await supabase.auth.getSession().catch(() => ({ data: null }));
+      user = data?.session?.user || null;
+    }
+    isSignedInUser = Boolean(user);
+
     if (user) {
-      authForm?.classList.add('hidden');
-      signedBar?.classList.remove('hidden');
-      if (signedEmail) signedEmail.textContent = user.email || 'Signed in';
-      if (badge) { badge.textContent = 'Signed in'; badge.className = 'v-pill v-pill--success'; }
+      guestCard?.classList.add('hidden');
+      signedCard?.classList.remove('hidden');
+      const emailStr = user.email || 'Connected';
+      const shortName = emailStr.includes('@') ? emailStr.split('@')[0] : emailStr;
+      if (activeEmailEl) activeEmailEl.textContent = emailStr;
+      if (topAccountDot) topAccountDot.className = 'v-dot v-dot--online';
+      if (topAccountLabel) topAccountLabel.textContent = shortName;
+      if (settingsEmail) settingsEmail.textContent = emailStr;
+      if (settingsBadge) { settingsBadge.textContent = 'Signed in'; settingsBadge.className = 'v-pill v-pill--success'; }
+      if (settingsOpenLoginBtn) settingsOpenLoginBtn.textContent = 'Manage account';
       await familyClient.registerDevice({ id: getOrCreateThisDeviceId(), name: 'My Phone', type: 'phone' }).catch(() => {});
     } else {
-      authForm?.classList.remove('hidden');
-      signedBar?.classList.add('hidden');
-      if (badge) { badge.textContent = 'Signed out'; badge.className = 'v-pill'; }
+      guestCard?.classList.remove('hidden');
+      signedCard?.classList.add('hidden');
+      if (topAccountDot) topAccountDot.className = 'v-dot v-dot--warn';
+      if (topAccountLabel) topAccountLabel.textContent = 'Sign in';
+      if (settingsEmail) settingsEmail.textContent = 'Not signed in yet';
+      if (settingsBadge) { settingsBadge.textContent = 'Signed out'; settingsBadge.className = 'v-pill'; }
+      if (settingsOpenLoginBtn) settingsOpenLoginBtn.textContent = 'Sign in or Create account';
+
+      const skipped = (() => {
+        try { return sessionStorage.getItem(GUEST_SKIP_KEY) === '1'; } catch { return false; }
+      })();
+      if (autoRouteIfGuest && !skipped && router && appState.activeTab !== 'login') {
+        router.navigate('login');
+      }
+    }
+    updateChromeForAuthRoute();
+  }
+
+  async function handleAuthSubmit() {
+    if (authBusy) return;
+    const email = (emailIn?.value || '').trim().toLowerCase();
+    const password = pwIn?.value || '';
+    if (!email || !email.includes('@')) {
+      hapticWarning();
+      showAuthFeedback('Enter a valid email address.', true);
+      return;
+    }
+    if (password.length < 6) {
+      hapticWarning();
+      showAuthFeedback('Choose a password with at least 6 characters.', true);
+      return;
+    }
+
+    authBusy = true;
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = authMode === 'signup' ? 'Creating your space...' : 'Signing in...';
+    }
+    showAuthFeedback('');
+
+    try {
+      const endpoint = authMode === 'signup' ? '/api/auth/signup' : '/api/auth/signin';
+      let sessionTokens = null;
+      let errMessage = '';
+
+      try {
+        const res = await fetch(`${WORKER_BASE_URL}${endpoint}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password }),
+        });
+        const payload = await res.json().catch(() => null);
+        if (payload?.ok && payload?.session?.access_token) {
+          sessionTokens = payload.session;
+        } else if (payload?.message) {
+          errMessage = payload.message;
+        }
+      } catch {
+        // Fallback to direct Supabase client if Worker unreachable
+        if (supabase?.auth) {
+          if (authMode === 'signup') {
+            const { data, error } = await supabase.auth.signUp({ email, password });
+            if (error) errMessage = error.message;
+            else if (data?.session) sessionTokens = data.session;
+          } else {
+            const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+            if (error) errMessage = error.message;
+            else if (data?.session) sessionTokens = data.session;
+          }
+        } else {
+          errMessage = 'No internet. Try again when you are online.';
+        }
+      }
+
+      if (!sessionTokens) {
+        hapticWarning();
+        showAuthFeedback(errMessage || 'Could not sign in. Check your email and password and try again.', true);
+        return;
+      }
+
+      if (supabase?.auth) {
+        await supabase.auth.setSession({
+          access_token: sessionTokens.access_token,
+          refresh_token: sessionTokens.refresh_token,
+        });
+      }
+
+      if (pwIn) pwIn.value = '';
+      unlockPhotosSession(password).catch(() => {});
+      hapticSuccess();
+      showAuthFeedback(authMode === 'signup' ? 'Welcome to Vaultline!' : 'Signed in.', false);
+      await syncAuthUi();
+      await refreshHomeAndDevices();
+      familyController?.refreshState?.().catch?.(() => {});
+      setTimeout(() => {
+        router?.navigate('home');
+      }, 260);
+    } finally {
+      authBusy = false;
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = authMode === 'signup' ? 'Create account' : 'Sign in';
+      }
     }
   }
 
-  document.getElementById('settings-signin-btn')?.addEventListener('click', async () => {
-    if (!supabase?.auth) return;
-    const email = emailIn?.value?.trim() || '';
-    const password = pwIn?.value || '';
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) {
-      if (authMsg) authMsg.textContent = error.message;
-      return;
-    }
-    if (authMsg) authMsg.textContent = 'Signed in.';
-    if (password && !appState.accountKey) unlockPhotosSession(password).catch(() => {});
-    await syncAuthUi();
-    await refreshHomeAndDevices();
+  submitBtn?.addEventListener('click', handleAuthSubmit);
+  pwIn?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') handleAuthSubmit();
   });
 
-  document.getElementById('settings-signup-btn')?.addEventListener('click', async () => {
-    if (!supabase?.auth) return;
-    const email = emailIn?.value?.trim() || '';
-    const password = pwIn?.value || '';
-    const { error } = await supabase.auth.signUp({ email, password });
-    if (authMsg) authMsg.textContent = error ? error.message : 'Account created. Check your email if confirmation is required, or sign in.';
-    await syncAuthUi();
+  skipLocalBtn?.addEventListener('click', () => {
+    try { sessionStorage.setItem(GUEST_SKIP_KEY, '1'); } catch {}
+    setStorageDestination('phone');
+    hapticLight();
+    router?.navigate('home');
+    updateChromeForAuthRoute();
   });
 
-  document.getElementById('settings-signout-btn')?.addEventListener('click', async () => {
+  topAccountPill?.addEventListener('click', () => {
+    hapticLight();
+    router?.navigate('login');
+  });
+
+  settingsOpenLoginBtn?.addEventListener('click', () => {
+    hapticLight();
+    router?.navigate('login');
+  });
+
+  document.getElementById('account-goto-family-btn')?.addEventListener('click', () => {
+    hapticLight();
+    router?.navigate('devices', 'family');
+  });
+
+  document.getElementById('account-back-home-btn')?.addEventListener('click', () => {
+    hapticLight();
+    router?.navigate('home');
+  });
+
+  document.getElementById('account-signout-btn')?.addEventListener('click', async () => {
     await supabase?.auth?.signOut().catch(() => {});
+    if (emailIn) emailIn.value = '';
+    if (pwIn) pwIn.value = '';
     await syncAuthUi();
     showToast('Signed out');
   });
 
-  syncAuthUi().catch(() => {});
+  syncAuthUi({ autoRouteIfGuest: true }).catch(() => {});
+  return { syncAuthUi, updateChromeForAuthRoute };
 
   // Connection check under Settings > Advanced (Part 6)
   document.getElementById('settings-conn-check-btn')?.addEventListener('click', async () => {
@@ -1176,6 +1355,7 @@ async function bootApp() {
   try { applyTheme(getSavedTheme()); } catch (e) { recordSafeError(e); }
   try { initNativeChrome(); } catch (e) { recordSafeError(e); }
 
+  let authController = null;
   const router = new SpaRouter({
     onCloseOverlay: () => {
       for (const id of ['spa-upload-modal', 'spa-perm-modal', 'spa-battery-modal', 'spa-free-space-modal', 'spa-onboarding-modal', 'spa-big-import-modal', 'spa-error-fallback']) {
@@ -1198,6 +1378,7 @@ async function bootApp() {
       for (const name of TAB_ORDER) {
         document.getElementById(`view-${name}`)?.classList.toggle('hidden', name !== route);
       }
+      authController?.updateChromeForAuthRoute?.();
 
       if (route === 'home') refreshHomeAndDevices();
       if (route === 'photos') rebuildGalleryRows();
@@ -1231,7 +1412,7 @@ async function bootApp() {
   try { initUploadModal(); } catch (e) { recordSafeError(e); }
   try { initMediaAndAutoBackupUI(); } catch (e) { recordSafeError(e); }
   try { initFreeUpSpaceUI(); } catch (e) { recordSafeError(e); }
-  try { initSettingsAndAuthUI(); } catch (e) { recordSafeError(e); }
+  try { authController = initSettingsAndAuthUI(router); } catch (e) { recordSafeError(e); }
   try {
     familyController = initFamilyUi({
       familyClient,

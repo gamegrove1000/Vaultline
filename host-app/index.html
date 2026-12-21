@@ -30,7 +30,6 @@
         font-size: 15.5px;
         min-height: 100vh;
         background: radial-gradient(circle at 50% 14%, var(--bg-sky-deep) 0%, var(--bg-sky-mid) 42%, var(--bg-void) 100%);
-        background-attachment: fixed;
         color: var(--text-primary);
       }
       h1, h2 { margin: 0; letter-spacing: -0.02em; }
@@ -141,19 +140,22 @@
         <circle cx="110" cy="110" r="54" fill="url(#lapOrb)" />
       </svg>
       <h1>Vaultline Laptop</h1>
-      <p class="meta" style="margin:0;">Personal &amp; family encrypted photo hub</p>
+      <p class="meta" style="margin:0;">Personal &amp; family private photo cloud</p>
     </div>
 
-    <!-- Sign-In -->
+    <!-- Sign-In & Create Account -->
     <div id="auth-view">
       <div class="box">
-        <h2>Sign in</h2>
-        <p class="meta">Use the same email and password you used on your phone.</p>
+        <h2>Sign in or Create account</h2>
+        <p class="meta">Use the same email and password as your phone, or create a new account right here.</p>
         <label for="email-input" class="meta">Email</label>
         <input id="email-input" type="email" placeholder="you@example.com" />
-        <label for="password-input" class="meta" style="display:block; margin-top:0.6rem;">Password</label>
+        <label for="password-input" class="meta" style="display:block; margin-top:0.6rem;">Password (6+ characters)</label>
         <input id="password-input" type="password" placeholder="Enter password" />
-        <button id="login-btn" type="button" style="margin-top:0.9rem;">Sign in</button>
+        <div style="display:flex; gap:8px; margin-top:0.9rem;">
+          <button id="login-btn" type="button" style="flex:1; margin-top:0;">Sign in</button>
+          <button id="signup-btn" class="secondary" type="button" style="flex:1; margin-top:0;">Create account</button>
+        </div>
         <p id="auth-status" class="meta"></p>
       </div>
     </div>

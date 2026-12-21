@@ -1,15 +1,19 @@
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 
-const PRIMARY_ROUTES = new Set(['home', 'photos', 'devices', 'settings']);
+const PRIMARY_ROUTES = new Set(['login', 'home', 'photos', 'devices', 'settings']);
 
 export function parseHashRoute(hash = typeof window !== 'undefined' ? window.location.hash : '#/home') {
   const raw = String(hash || '#/home').replace(/^#\/?/, '').trim();
   const [rawRoute, subRoute = ''] = raw.split('/');
 
-  // Primary 4 destinations (Home, Photos, Devices, Settings)
+  // Primary destinations (Login, Home, Photos, Devices, Settings)
   if (PRIMARY_ROUTES.has(rawRoute)) {
     return { route: rawRoute, subRoute };
+  }
+
+  if (rawRoute === 'account') {
+    return { route: 'login', subRoute };
   }
 
   // Repaired family & legacy route aliases

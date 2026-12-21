@@ -470,26 +470,43 @@ ipcMain.handle('get-host-state', () => {
   return { ...config, items };
 });
 
-ipcMain.handle('login-host', async (_event, { email, password }) => {
-  const cleanEmail = String(email || '').trim();
+ipcMain.handle('login-host', async (_event, { email, password, mode = 'signin' }) => {
+  const cleanEmail = String(email || '').trim().toLowerCase();
   try {
-    const authRes = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+    const endpoint = mode === 'signup' ? '/api/auth/signup' : '/api/auth/signin';
+    const workerAuthRes = await fetch(`${WORKER_URL}${endpoint}`, {
       method: 'POST',
-      headers: {
-        apikey: SUPABASE_ANON_KEY,
-        'Content-Type': 'application/json',
-      },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: cleanEmail, password: String(password || '') }),
     });
-    const authData = await authRes.json();
-    if (!authRes.ok || !authData.access_token) {
-      return { error: authData.error_description || authData.msg || 'Wrong email or password.' };
+    const workerData = await workerAuthRes.json().catch(() => null);
+    if (workerData?.ok && workerData?.session?.access_token) {
+      saveEncryptedSession({
+        accessToken: workerData.session.access_token,
+        refreshToken: workerData.session.refresh_token,
+        userId: workerData.user?.id,
+      });
+    } else if (workerData?.message) {
+      return { error: workerData.message };
+    } else {
+      const authRes = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+        method: 'POST',
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ email: cleanEmail, password: String(password || '') }),
+      });
+      const authData = await authRes.json();
+      if (!authRes.ok || !authData.access_token) {
+        return { error: authData.error_description || authData.msg || 'Wrong email or password.' };
+      }
+      saveEncryptedSession({
+        accessToken: authData.access_token,
+        refreshToken: authData.refresh_token,
+        userId: authData.user?.id,
+      });
     }
-    saveEncryptedSession({
-      accessToken: authData.access_token,
-      refreshToken: authData.refresh_token,
-      userId: authData.user?.id,
-    });
   } catch {
     return { error: 'Could not reach cloud. Check your internet connection.' };
   }
