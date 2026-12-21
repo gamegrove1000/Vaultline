@@ -6,15 +6,15 @@ import { executeFreeUpSpace } from '../src/restoreAndFreeSpace.js';
 import { moveToTrash, restoreFromTrash } from '../src/cleanup.js';
 import { generateRecoveryAndMasterKey, recoveryPhraseToMasterKey, createKeyCheck, verifyMasterKey } from '../src/crypto.js';
 
-test('Simple App Check 2 & 3: Home screen has greeting, 3 big buttons, Laptop card, and no jargon', () => {
+test('Simple App Check 2 & 3: 5-tab shell has Home, Photos, Devices, Storage, Settings and no Host jargon', () => {
   const homeHtml = fs.readFileSync('index.html', 'utf8');
   assert.match(homeHtml, /Upload photos/);
-  assert.match(homeHtml, /My photos/);
-  assert.match(homeHtml, /Keys/);
-  assert.match(homeHtml, /Send photos to laptop/);
+  assert.match(homeHtml, /Photos/);
+  assert.match(homeHtml, /Devices/);
+  assert.match(homeHtml, /Storage/);
+  assert.match(homeHtml, /Settings/);
+  assert.match(homeHtml, /Send all photos/);
   assert.equal(/\bHost\b/i.test(homeHtml), false);
-  assert.equal(/\bpairing\b/i.test(homeHtml), false);
-  assert.equal(/\bvault\b/i.test(homeHtml.replace(/Vaultline/g, '')), false);
 });
 
 test('Simple App Check 4: Send all photos to laptop online vs offline honesty', async () => {

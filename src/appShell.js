@@ -1,34 +1,22 @@
+import './styles/base.css';
+import { applyTheme, getSavedTheme } from './theme.js';
 import { initSharedRuntime, appState } from './appState.js';
 import { SpaRouter } from './spaRouter.js';
-import { initNativeChrome, hideSplashWhenReady, hapticSuccess, hapticWarning } from './nativeBridge.js';
-import {
-  initFriendlyInteractions,
-  animateTabTransition,
-  animateCardsFirstTime,
-  animateCountNumber,
-  animateSuccessCheck,
-  animateCloudPulse,
-  animatePhotoOpen,
-  animatePhotoClose,
-} from './smoothMotion.js';
+import { initNativeChrome, hideSplashWhenReady, hapticLight, hapticSuccess, hapticWarning } from './nativeBridge.js';
+import { animateTabTransition, animatePhotoOpen, animatePhotoClose } from './smoothMotion.js';
 import { ITEM_STATUSES } from './itemStatus.js';
 import { isDeviceOnline } from './deviceCrypto.js';
-import { requestTransferToLaptop, loadLaptopTransferStatus } from './transferCommands.js';
+import { requestTransferToLaptop, loadLaptopTransferStatus, formatLastSeenPlain } from './transferCommands.js';
 import { showToast } from './uiFeedback.js';
-import {
-  getBiometricStatus,
-  saveBiometricPassword,
-  unlockWithBiometricPrompt,
-} from './biometricUnlock.js';
+import { getBiometricStatus, saveBiometricPassword, unlockWithBiometricPrompt } from './biometricUnlock.js';
 import { EncryptedThumbCache } from './thumbCache.js';
 import { VirtualGalleryController, decryptBlobOffThread } from './spaGallery.js';
 import { buildJustifiedVirtualRows, filterPhotos, groupPhotosByMonthYear } from './galleryLogic.js';
-import { deriveKeyWithSalt, encryptMetadata, createKeyCheck, generateRecoveryAndMasterKey, wrapMasterKey, recoveryPhraseToMasterKey, verifyMasterKey } from './crypto.js';
+import { deriveKeyWithSalt, encryptMetadata } from './crypto.js';
 import { extractPhotoMetadata, createPhotoThumbnail } from './metadata.js';
 import { uploadEncryptedStreamToR2 } from './r2Upload.js';
 import { moveToTrash, restoreFromTrash } from './cleanup.js';
 import { getFreeUpSpaceCandidates, executeFreeUpSpace } from './restoreAndFreeSpace.js';
-import { RateLimiter } from './rateLimit.js';
 import {
   getMediaPermissionStatus,
   requestMediaPermissions,
@@ -38,7 +26,6 @@ import {
   requestNativeDeletePhotos,
   scheduleNativeAutoBackup,
   triggerNativeBackupNow,
-  getPhoneBackupBadge,
 } from './photoLibrary.js';
 import {
   BRAND_BATTERY_GUIDES,
@@ -49,17 +36,19 @@ import {
 } from './autoBackup.js';
 import { initFamilyUi } from './familyUi.js';
 
-const TAB_ORDER = ['home', 'photos', 'laptop', 'keys', 'family', 'more'];
-const authLimiter = new RateLimiter({ maxAttempts: 5, windowMs: 15 * 60 * 1000, lockoutMs: 15 * 60 * 1000 });
+const TAB_ORDER = ['home', 'photos', 'devices', 'storage', 'settings'];
+const DEST_STORAGE_KEY = 'vaultline_storage_dest_v1';
 const thumbCache = new EncryptedThumbCache();
 
 let galleryController = null;
 let galleryRows = [];
 let favMode = false;
+let albumsMode = false;
 let searchTerm = '';
 let selectedIds = new Set();
 let viewerPhotoIndex = -1;
 let viewerThumbRect = null;
+let runtimeReady = false;
 
 function getGreeting() {
   const hr = new Date().getHours();
@@ -68,57 +57,130 @@ function getGreeting() {
   return 'Good evening';
 }
 
+function formatBytes(bytes) {
+  if (!bytes || bytes <= 0) return '0 MB';
+  if (bytes >= 1024 ** 3) return `${(bytes / (1024 ** 3)).toFixed(1)} GB`;
+  return `${Math.max(1, Math.round(bytes / (1024 ** 2)))} MB`;
+}
+
 function updateBottomNav(activeRoute) {
   for (const btn of document.querySelectorAll('#spa-bottom-nav [data-route]')) {
     btn.classList.toggle('active', btn.dataset.route === activeRoute);
   }
 }
 
-async function refreshHomeView() {
-  const greetingEl = document.getElementById('home-greeting-text');
+function getStorageDestination() {
+  try {
+    const v = localStorage.getItem(DEST_STORAGE_KEY);
+    return v === 'family' || v === 'phone' ? v : 'personal';
+  } catch {
+    return 'personal';
+  }
+}
+
+function setStorageDestination(dest) {
+  try {
+    localStorage.setItem(DEST_STORAGE_KEY, dest);
+  } catch {
+    // ignore
+  }
+  const badge = document.getElementById('home-dest-badge');
+  const explain = document.getElementById('home-dest-explain');
+  const labels = {
+    personal: ['Personal laptop', 'Originals move to your own computer when it is online.'],
+    family: ['Family laptop', 'Your encrypted originals are stored on an approved family laptop.'],
+    phone: ['Phone-only vault', 'Encrypted files stay on this phone only. Add a laptop for a second copy.'],
+  };
+  const [title, desc] = labels[dest] || labels.personal;
+  if (badge) badge.textContent = title;
+  if (explain) explain.textContent = desc;
+
+  for (const btn of document.querySelectorAll('#home-storage-choice [data-dest]')) {
+    btn.classList.toggle('v-card--selected', btn.dataset.dest === dest);
+  }
+}
+
+async function refreshHomeAndStorage() {
+  const greetingEl = document.getElementById('home-greeting');
   if (greetingEl) greetingEl.textContent = getGreeting();
 
-  const items = await appState.queueStorage.getAllVaultItems();
-  const countEl = document.getElementById('home-photo-count');
-  if (countEl) {
-    countEl.textContent = items.length === 0
-      ? 'No photos yet — tap Upload photos to start'
-      : `${items.length} ${items.length === 1 ? 'photo' : 'photos'} backed up`;
+  let items = [];
+  try {
+    items = await appState.queueStorage.getAllVaultItems();
+  } catch {
+    items = [];
   }
 
+  const videos = items.filter((i) => i.mediaType === 'video' || /\.(mp4|mov|webm)$/i.test(i.filename || '')).length;
+  const photos = Math.max(0, items.length - videos);
+  const totalBytes = items.reduce((s, i) => s + Number(i.localSizeBytes || 0), 0);
   const waiting = items.filter((i) => !i.storageStatus || i.storageStatus === ITEM_STATUSES.VAULT_ONLY).length;
   const safeBoth = items.filter((i) => i.storageStatus === ITEM_STATUSES.VAULT_AND_HOST).length;
+
+  const setText = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = String(val);
+  };
+  setText('home-stat-photos', photos);
+  setText('home-stat-videos', videos);
+  setText('home-stat-used', formatBytes(totalBytes));
+  setText('home-stat-waiting', waiting);
+
+  const pct = items.length > 0 ? Math.round((safeBoth / items.length) * 100) : 100;
+  const prog = document.getElementById('home-backup-progress');
+  if (prog) prog.style.width = `${pct}%`;
+
+  const settings = loadAutoBackupSettings();
+  setText('home-last-backup', settings.lastBackupAt ? `Last backup: ${new Date(settings.lastBackupAt).toLocaleDateString()}` : 'Last backup: Not yet');
 
   const devicesState = JSON.parse(localStorage.getItem('vaultline_devices_server_v1') || 'null');
   const hostDev = devicesState?.devices?.find((d) => d.type === 'host' && !d.revoked);
   const laptopOnline = hostDev ? isDeviceOnline(hostDev.lastSeen) : false;
 
-  const dotEl = document.getElementById('home-laptop-dot');
-  if (dotEl) dotEl.classList.toggle('v-status-dot--online', laptopOnline);
-
-  const lineEl = document.getElementById('home-laptop-line');
-  if (lineEl) {
-    if (!laptopOnline) {
-      lineEl.textContent = 'Your laptop is off. Photos will move over when it turns on.';
-    } else if (waiting > 0) {
-      lineEl.textContent = `${waiting} ${waiting === 1 ? 'photo' : 'photos'} waiting for your laptop`;
-    } else {
-      lineEl.textContent = 'Your laptop is up to date';
-    }
-  }
+  setText(
+    'home-laptop-line',
+    laptopOnline ? 'Laptop: Online' : 'Laptop: Offline'
+  );
+  setText('storage-phone-used', formatBytes(totalBytes));
+  setText('storage-laptop-status', laptopOnline ? 'Connected' : 'Offline');
+  setText('storage-cloud-used', formatBytes(waiting > 0 ? totalBytes : 0));
 
   const spaceCard = document.getElementById('home-space-card');
   if (spaceCard) spaceCard.classList.toggle('hidden', safeBoth === 0);
+
+  // Recent photos strip
+  const strip = document.getElementById('home-recent-strip');
+  if (strip) {
+    strip.replaceChildren();
+    if (items.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'v-muted';
+      empty.style.gridColumn = '1 / -1';
+      empty.textContent = 'No photos yet. Tap Upload to encrypt your first photo.';
+      strip.appendChild(empty);
+    } else {
+      for (const item of items.slice(0, 4)) {
+        const box = document.createElement('button');
+        box.type = 'button';
+        box.className = 'v-stat-box';
+        box.style.cssText = 'aspect-ratio:1; border:none; padding:6px; justify-content:flex-end; text-align:left; cursor:pointer;';
+        box.innerHTML = `<span style="font-size:0.7rem; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; width:100%;">${item.filename || 'Encrypted'}</span>`;
+        box.addEventListener('click', () => { window.location.hash = '#/photos'; });
+        strip.appendChild(box);
+      }
+    }
+  }
 }
 
 function rebuildGalleryRows() {
   const filtered = filterPhotos(appState.decryptedPhotos, {
     search: searchTerm,
     favouritesOnly: favMode,
-  });
+  }).filter((p) => (!albumsMode ? true : Boolean(p.albumIds?.length)));
+
   const groups = groupPhotosByMonthYear(filtered);
   const width = document.getElementById('spa-gallery-viewport')?.clientWidth || window.innerWidth || 360;
-  const built = buildJustifiedVirtualRows(groups, width, 130, 4);
+  const built = buildJustifiedVirtualRows(groups, width, 120, 4);
   galleryRows = built.rows || [];
 
   const emptyEl = document.getElementById('spa-gallery-empty');
@@ -130,9 +192,17 @@ function rebuildGalleryRows() {
   galleryController?.render();
 }
 
+function updateSelectionBar() {
+  const bar = document.getElementById('spa-selection-bar');
+  const lbl = document.getElementById('spa-selection-count');
+  if (bar) bar.classList.toggle('hidden', selectedIds.size === 0);
+  if (lbl) lbl.textContent = `${selectedIds.size} selected`;
+}
+
 async function unlockPhotosSession(password) {
+  if (!runtimeReady) throw new Error('Encryption engine is still starting. Please wait a moment.');
   if (!password) throw new Error('Enter your password.');
-  const { sodium } = appState;
+  await deriveKeyWithSalt(password);
   const keyInfo = await deriveKeyWithSalt(password);
   appState.unlockedPassword = password;
   appState.sessionCacheKey = keyInfo.key;
@@ -162,6 +232,40 @@ async function unlockPhotosSession(password) {
   hapticSuccess();
 }
 
+async function openPhotoViewer(photo, thumbRect) {
+  const modal = document.getElementById('spa-viewer');
+  const img = document.getElementById('spa-viewer-img');
+  const title = document.getElementById('spa-viewer-title');
+  if (!modal || !img) return;
+
+  viewerPhotoIndex = appState.decryptedPhotos.findIndex((p) => p.id === photo.id);
+  viewerThumbRect = thumbRect;
+  if (title) title.textContent = photo.filename || 'Photo';
+
+  const cachedUrl = galleryController?.activeUrls.get(photo.id);
+  if (cachedUrl) img.src = cachedUrl;
+  modal.classList.remove('hidden');
+  animatePhotoOpen(img, thumbRect);
+
+  if (photo.encryptedPhotoBlob && appState.unlockedPassword) {
+    try {
+      const fullBlob = await decryptBlobOffThread(photo.encryptedPhotoBlob, appState.unlockedPassword);
+      img.src = URL.createObjectURL(fullBlob);
+    } catch {
+      // keep thumbnail
+    }
+  }
+}
+
+async function closePhotoViewer() {
+  const modal = document.getElementById('spa-viewer');
+  const img = document.getElementById('spa-viewer-img');
+  if (!modal || modal.classList.contains('hidden')) return false;
+  await animatePhotoClose(img, viewerThumbRect);
+  modal.classList.add('hidden');
+  return true;
+}
+
 function initPhotosView() {
   const viewportEl = document.getElementById('spa-gallery-viewport');
   const spacerEl = document.getElementById('spa-gallery-spacer');
@@ -174,31 +278,21 @@ function initPhotosView() {
     createTileEl: (photo, w, h) => {
       const tile = document.createElement('div');
       tile.className = 'm-tile v-skeleton';
-      tile.style.width = `${w}px`;
-      tile.style.height = `${h}px`;
-      tile.style.position = 'relative';
-      tile.style.borderRadius = '12px';
-      tile.style.overflow = 'hidden';
-      tile.style.flexShrink = '0';
-
-      const badge = document.createElement('span');
-      badge.textContent = photo.backupBadge || (photo.storageStatus ? 'Backed up' : 'Not backed up');
-      badge.style.cssText = 'position:absolute; top:6px; left:6px; z-index:3; padding:2px 8px; border-radius:999px; font-size:0.68rem; font-weight:700; background:rgba(14,13,12,0.78); color:#f5efe6;';
-      tile.appendChild(badge);
+      tile.style.cssText = `width:${w}px; height:${h}px; position:relative; border-radius:12px; overflow:hidden; flex-shrink:0;`;
 
       const img = document.createElement('img');
       img.alt = photo.filename || 'Photo';
-      img.style.width = '100%';
-      img.style.height = '100%';
-      img.style.objectFit = 'cover';
-      img.style.opacity = '0';
-      img.style.transition = 'opacity 180ms ease';
+      img.style.cssText = 'width:100%; height:100%; object-fit:cover; opacity:0; transition:opacity 180ms ease;';
       img.onload = () => {
         img.style.opacity = '1';
         tile.classList.remove('v-skeleton');
       };
 
-      tile.appendChild(img);
+      const badge = document.createElement('span');
+      badge.textContent = photo.storageStatus === ITEM_STATUSES.VAULT_AND_HOST ? 'Safe' : 'Waiting';
+      badge.style.cssText = 'position:absolute; top:6px; left:6px; z-index:3; padding:2px 8px; border-radius:999px; font-size:0.68rem; font-weight:700; background:rgba(12,11,10,0.75); color:#f5efe6;';
+
+      tile.append(img, badge);
       tile.addEventListener('click', () => {
         if (selectedIds.size > 0) {
           if (selectedIds.has(photo.id)) selectedIds.delete(photo.id);
@@ -207,6 +301,11 @@ function initPhotosView() {
           return;
         }
         openPhotoViewer(photo, tile.getBoundingClientRect());
+      });
+      tile.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        selectedIds.add(photo.id);
+        updateSelectionBar();
       });
       return tile;
     },
@@ -235,34 +334,24 @@ function initPhotosView() {
   });
   galleryController.attach();
 
-  // Pull-to-refresh gentle bounce
-  let pullStartY = 0;
-  viewportEl.addEventListener('touchstart', (e) => {
-    if (viewportEl.scrollTop <= 0) pullStartY = e.touches[0].clientY;
-  }, { passive: true });
-  viewportEl.addEventListener('touchend', (e) => {
-    if (pullStartY && e.changedTouches[0].clientY - pullStartY > 70 && viewportEl.scrollTop <= 0) {
-      rebuildGalleryRows();
-      showToast('Photos refreshed');
-    }
-    pullStartY = 0;
-  }, { passive: true });
-
   document.getElementById('spa-unlock-btn')?.addEventListener('click', async () => {
     const pw = document.getElementById('spa-unlock-pw')?.value || '';
+    const msgEl = document.getElementById('spa-unlock-msg');
     try {
       await unlockPhotosSession(pw);
+      if (msgEl) msgEl.textContent = '';
     } catch (err) {
       hapticWarning();
+      if (msgEl) msgEl.textContent = err.message;
       showToast(err.message);
     }
   });
 
-  const bioBtn = document.getElementById('spa-bio-btn');
+  const bioBtn = document.getElementById('spa-biometric-btn');
   if (bioBtn) {
     getBiometricStatus().then((st) => {
       if (st.available && st.hasSaved) bioBtn.classList.remove('hidden');
-    });
+    }).catch(() => {});
     bioBtn.addEventListener('click', async () => {
       try {
         const pw = await unlockWithBiometricPrompt();
@@ -274,92 +363,108 @@ function initPhotosView() {
     });
   }
 
-  document.getElementById('spa-search-input')?.addEventListener('input', (e) => {
+  document.getElementById('spa-gallery-search')?.addEventListener('input', (e) => {
     searchTerm = e.target.value || '';
     rebuildGalleryRows();
   });
 
-  document.getElementById('spa-chip-all')?.addEventListener('click', () => {
-    favMode = false;
-    document.getElementById('spa-chip-all')?.classList.add('v-tag--brass');
-    document.getElementById('spa-chip-fav')?.classList.remove('v-tag--brass');
-    rebuildGalleryRows();
+  const setFilterButtons = (active) => {
+    document.getElementById('spa-filter-all')?.classList.toggle('v-btn--primary', active === 'all');
+    document.getElementById('spa-filter-favs')?.classList.toggle('v-btn--primary', active === 'favs');
+    document.getElementById('spa-filter-albums')?.classList.toggle('v-btn--primary', active === 'albums');
+  };
+  document.getElementById('spa-filter-all')?.addEventListener('click', () => {
+    favMode = false; albumsMode = false; setFilterButtons('all'); rebuildGalleryRows();
+  });
+  document.getElementById('spa-filter-favs')?.addEventListener('click', () => {
+    favMode = true; albumsMode = false; setFilterButtons('favs'); rebuildGalleryRows();
+  });
+  document.getElementById('spa-filter-albums')?.addEventListener('click', () => {
+    favMode = false; albumsMode = true; setFilterButtons('albums'); rebuildGalleryRows();
   });
 
-  document.getElementById('spa-chip-fav')?.addEventListener('click', () => {
-    favMode = true;
-    document.getElementById('spa-chip-fav')?.classList.add('v-tag--brass');
-    document.getElementById('spa-chip-all')?.classList.remove('v-tag--brass');
+  document.getElementById('spa-gallery-retry')?.addEventListener('click', () => rebuildGalleryRows());
+  document.getElementById('spa-sel-clear')?.addEventListener('click', () => {
+    selectedIds.clear();
+    updateSelectionBar();
+  });
+  document.getElementById('spa-sel-delete')?.addEventListener('click', () => {
+    const count = selectedIds.size;
+    moveToTrash([...selectedIds]);
+    selectedIds.clear();
+    updateSelectionBar();
     rebuildGalleryRows();
+    showToast(`Moved ${count} to Trash`);
+  });
+  document.getElementById('spa-sel-restore')?.addEventListener('click', () => {
+    restoreFromTrash([...selectedIds]);
+    selectedIds.clear();
+    updateSelectionBar();
+    showToast('Restored');
+  });
+  document.getElementById('spa-sel-share')?.addEventListener('click', () => {
+    window.location.href = '/share.html';
   });
 
-  if (appState.unlockedPassword) {
-    unlockPhotosSession(appState.unlockedPassword).catch(() => {});
-  }
-}
-
-function updateSelectionBar() {
-  const bar = document.getElementById('spa-selection-bar');
-  const lbl = document.getElementById('spa-sel-count');
-  if (bar) bar.classList.toggle('hidden', selectedIds.size === 0);
-  if (lbl) lbl.textContent = `${selectedIds.size} selected`;
-}
-
-async function openPhotoViewer(photo, thumbRect) {
-  const modal = document.getElementById('spa-viewer');
-  const img = document.getElementById('spa-viewer-img');
-  if (!modal || !img) return;
-
-  viewerPhotoIndex = appState.decryptedPhotos.findIndex((p) => p.id === photo.id);
-  viewerThumbRect = thumbRect;
-
-  const cachedUrl = galleryController?.activeUrls.get(photo.id);
-  if (cachedUrl) img.src = cachedUrl;
-  modal.classList.remove('hidden');
-  animatePhotoOpen(img, thumbRect);
-
-  // Upgrade to full quality in background
-  if (photo.encryptedPhotoBlob && appState.unlockedPassword) {
-    try {
-      const fullBlob = await decryptBlobOffThread(photo.encryptedPhotoBlob, appState.unlockedPassword);
-      img.src = URL.createObjectURL(fullBlob);
-    } catch {
-      // keep thumbnail
+  // Viewer navigation
+  document.getElementById('spa-viewer-close')?.addEventListener('click', () => closePhotoViewer());
+  document.getElementById('spa-viewer-prev')?.addEventListener('click', () => {
+    if (viewerPhotoIndex > 0) openPhotoViewer(appState.decryptedPhotos[viewerPhotoIndex - 1], null);
+  });
+  document.getElementById('spa-viewer-next')?.addEventListener('click', () => {
+    if (viewerPhotoIndex >= 0 && viewerPhotoIndex < appState.decryptedPhotos.length - 1) {
+      openPhotoViewer(appState.decryptedPhotos[viewerPhotoIndex + 1], null);
     }
-  }
+  });
+  document.getElementById('spa-viewer-fav')?.addEventListener('click', () => {
+    const cur = appState.decryptedPhotos[viewerPhotoIndex];
+    if (cur) {
+      cur.favourite = !cur.favourite;
+      showToast(cur.favourite ? 'Added to favourites' : 'Removed from favourites');
+    }
+  });
+  document.getElementById('spa-viewer-download')?.addEventListener('click', () => {
+    const img = document.getElementById('spa-viewer-img');
+    if (img?.src) {
+      const a = document.createElement('a');
+      a.href = img.src;
+      a.download = appState.decryptedPhotos[viewerPhotoIndex]?.filename || 'vaultline-photo.jpg';
+      a.click();
+    }
+  });
 }
 
-async function closePhotoViewer() {
-  const modal = document.getElementById('spa-viewer');
-  const img = document.getElementById('spa-viewer-img');
-  if (!modal || modal.classList.contains('hidden')) return false;
-  await animatePhotoClose(img, viewerThumbRect);
-  modal.classList.add('hidden');
-  return true;
-}
-
-function initLaptopView() {
+function initDevicesView() {
   const sendBtn = document.getElementById('spa-send-laptop-btn');
   const pauseBtn = document.getElementById('spa-pause-laptop-btn');
   const getBtn = document.getElementById('spa-get-laptop-btn');
 
-  function renderLaptop() {
+  function renderDevices() {
     const devicesState = JSON.parse(localStorage.getItem('vaultline_devices_server_v1') || 'null');
     const hostDev = devicesState?.devices?.find((d) => d.type === 'host' && !d.revoked);
     const online = hostDev ? isDeviceOnline(hostDev.lastSeen) : false;
     const status = loadLaptopTransferStatus();
 
     const lbl = document.getElementById('spa-laptop-status');
-    if (lbl) lbl.textContent = online ? 'Your laptop is on and ready' : 'Your laptop is off. Photos will move over when it turns on.';
+    if (lbl) lbl.textContent = online ? 'Your laptop is online and ready.' : 'Your laptop is offline. Photos will move over when it turns on.';
+
+    const lastSeenEl = document.getElementById('devices-laptop-lastseen');
+    if (lastSeenEl) lastSeenEl.textContent = hostDev ? formatLastSeenPlain(hostDev.lastSeen, online) : 'Not paired yet';
 
     const sentEl = document.getElementById('spa-laptop-sent-num');
-    if (sentEl) animateCountNumber(sentEl, status.doneTodayCount || 0, ' photos sent');
+    if (sentEl) sentEl.textContent = `${status.doneTodayCount || 0} sent`;
 
     const arc = document.getElementById('spa-laptop-arc');
     if (arc) {
       const total = (status.waitingCount || 0) + (status.doneTodayCount || 0);
       const pct = total > 0 ? Math.round(((status.doneTodayCount || 0) / total) * 100) : 100;
       arc.style.strokeDashoffset = String(289 - (289 * pct) / 100);
+    }
+
+    const pairedListEl = document.getElementById('devices-paired-list');
+    const otherDevices = (devicesState?.devices || []).filter((d) => !d.revoked);
+    if (pairedListEl && otherDevices.length > 0) {
+      pairedListEl.textContent = `${otherDevices.length} paired device(s) active`;
     }
   }
 
@@ -370,60 +475,59 @@ function initLaptopView() {
     const res = await requestTransferToLaptop({ itemIds: [], hostOnline: online });
     hapticSuccess();
     showToast(res.message);
-    renderLaptop();
+    renderDevices();
   });
 
   getBtn?.addEventListener('click', () => {
-    showToast('Your laptop is off. Turn on Vaultline Laptop to fetch older originals.');
+    showToast('Your laptop will upload requested originals when online.');
   });
 
-  pauseBtn?.addEventListener('click', () => {
-    showToast('Paused');
-  });
-
-  document.getElementById('spa-clear-cache-btn')?.addEventListener('click', async () => {
-    await thumbCache.clear();
-    hapticSuccess();
-    showToast('Preview cache cleared');
-  });
-
-  renderLaptop();
+  pauseBtn?.addEventListener('click', () => showToast('Transfers paused'));
+  renderDevices();
 }
 
 function initUploadModal() {
   const modal = document.getElementById('spa-upload-modal');
-  const startBtn = document.getElementById('spa-upload-start-btn');
-  const fileInput = document.getElementById('spa-upload-input');
+  const startBtn = document.getElementById('spa-upload-start');
+  const fileInput = document.getElementById('spa-upload-files');
   const statusEl = document.getElementById('spa-upload-status');
-  const cloudIcon = document.getElementById('spa-upload-cloud');
-  const checkPath = document.getElementById('spa-upload-check');
 
-  document.getElementById('spa-close-upload')?.addEventListener('click', () => modal?.classList.add('hidden'));
+  const openUpload = () => {
+    document.getElementById('upload-pw-wrap')?.classList.toggle('hidden', Boolean(appState.unlockedPassword));
+    modal?.classList.remove('hidden');
+  };
+
+  document.getElementById('home-open-upload')?.addEventListener('click', openUpload);
+  document.getElementById('photos-upload-btn')?.addEventListener('click', openUpload);
+  document.getElementById('spa-upload-close')?.addEventListener('click', () => modal?.classList.add('hidden'));
 
   startBtn?.addEventListener('click', async () => {
+    if (!runtimeReady) {
+      if (statusEl) statusEl.textContent = 'Encryption engine is still starting. Please wait.';
+      return;
+    }
     const files = Array.from(fileInput?.files || []);
     if (!files.length) {
       hapticWarning();
       if (statusEl) statusEl.textContent = 'Pick at least one photo or video.';
       return;
     }
-    const pw = appState.unlockedPassword || document.getElementById('spa-upload-pw')?.value || '';
+    const pw = appState.unlockedPassword || document.getElementById('upload-pw-input')?.value || '';
     if (!pw) {
       hapticWarning();
-      if (statusEl) statusEl.textContent = 'Enter your password once to upload.';
+      if (statusEl) statusEl.textContent = 'Enter your vault password once to encrypt.';
       return;
     }
 
     startBtn.disabled = true;
-    animateCloudPulse(cloudIcon);
-    if (statusEl) statusEl.textContent = `Moving ${files.length} ${files.length === 1 ? 'photo' : 'photos'} to the cloud`;
+    if (statusEl) statusEl.textContent = `Encrypting ${files.length} ${files.length === 1 ? 'file' : 'files'}...`;
 
     try {
       const keyInfo = await deriveKeyWithSalt(pw);
       const workerUrl = import.meta.env.VITE_WORKER_URL;
       for (const f of files) {
         const meta = await extractPhotoMetadata(f);
-        const thumb = await createPhotoThumbnail(f);
+        await createPhotoThumbnail(f);
         const encMeta = await encryptMetadata(meta, null, keyInfo);
         const id = `ph-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
         let r2Key = null;
@@ -435,6 +539,8 @@ function initUploadModal() {
           id,
           sha256: id,
           localSizeBytes: f.size,
+          mediaType: f.type?.startsWith('video/') ? 'video' : 'image',
+          filename: f.name,
           storageStatus: ITEM_STATUSES.VAULT_ONLY,
           r2Key,
           encryptedMetadataBlob: encMeta,
@@ -443,105 +549,17 @@ function initUploadModal() {
         });
       }
       if (!appState.unlockedPassword) await unlockPhotosSession(pw);
-      animateSuccessCheck(checkPath);
       hapticSuccess();
-      if (statusEl) statusEl.textContent = 'Your photos are safe';
-      fileInput.value = '';
-      await refreshHomeView();
-    } catch (err) {
+      if (statusEl) statusEl.textContent = 'Upload completed safely.';
+      if (fileInput) fileInput.value = '';
+      await refreshHomeAndStorage();
+    } catch {
       hapticWarning();
-      if (statusEl) statusEl.textContent = "Some photos didn't go through. Tap to try again";
+      if (statusEl) statusEl.textContent = 'Upload failed. Check your connection and tap to retry.';
     } finally {
       startBtn.disabled = false;
     }
   });
-}
-
-async function loadLazyMoreScreen(subRoute) {
-  const container = document.getElementById('spa-more-body');
-  if (!container) return;
-  container.textContent = 'Loading...';
-  if (subRoute === 'cleanup') {
-    const mod = await import('./cleanup.js');
-    container.textContent = `Trash & duplicates ready (${typeof mod.moveToTrash === 'function' ? 'Active' : ''}).`;
-  } else if (subRoute === 'files') {
-    await import('./filesVault.js');
-    container.textContent = 'Files vault ready.';
-  } else if (subRoute === 'memories') {
-    await import('./memories.js');
-    container.textContent = 'Memories ready.';
-  } else {
-    container.textContent = 'More tools ready.';
-  }
-}
-
-async function bootApp() {
-  setTimeout(() => { hideSplashWhenReady(); }, 1000);
-  try {
-    await initNativeChrome();
-    await initSharedRuntime();
-    initFamilyUi();
-    initFriendlyInteractions();
-  } catch (err) {
-    console.error('Boot error:', err);
-  } finally {
-    await hideSplashWhenReady();
-  }
-
-  const router = new SpaRouter({
-    onCloseOverlay: () => {
-      const uploadModal = document.getElementById('spa-upload-modal');
-      if (uploadModal && !uploadModal.classList.contains('hidden')) {
-        uploadModal.classList.add('hidden');
-        return true;
-      }
-      const viewer = document.getElementById('spa-viewer');
-      if (viewer && !viewer.classList.contains('hidden')) {
-        closePhotoViewer();
-        return true;
-      }
-      return false;
-    },
-    onRouteChange: ({ route, subRoute }, prev) => {
-      updateBottomNav(route);
-      const prevIdx = TAB_ORDER.indexOf(prev?.route || 'home');
-      const nextIdx = TAB_ORDER.indexOf(route);
-      const dir = nextIdx >= prevIdx ? 1 : -1;
-
-      for (const name of TAB_ORDER) {
-        const el = document.getElementById(`view-${name}`);
-        if (el) el.classList.toggle('hidden', name !== route);
-      }
-
-      const activeView = document.getElementById(`view-${route}`);
-      animateTabTransition(activeView, dir);
-      animateCardsFirstTime(activeView);
-
-      if (route === 'home') refreshHomeView();
-      if (route === 'photos') rebuildGalleryRows();
-      if (route === 'more') loadLazyMoreScreen(subRoute);
-    },
-  });
-
-  for (const btn of document.querySelectorAll('#spa-bottom-nav [data-route]')) {
-    btn.addEventListener('click', () => router.navigate(btn.dataset.route));
-  }
-
-  document.getElementById('home-open-upload')?.addEventListener('click', () => {
-    document.getElementById('upload-pw-wrap')?.classList.toggle('hidden', Boolean(appState.unlockedPassword));
-    document.getElementById('spa-upload-modal')?.classList.remove('hidden');
-  });
-  document.getElementById('spa-viewer-close')?.addEventListener('click', () => closePhotoViewer());
-
-  initPhotosView();
-  initLaptopView();
-  initUploadModal();
-  initMediaAndAutoBackupUI();
-  initFreeUpSpaceUI();
-  await refreshHomeView();
-
-  router.init();
-  await hideSplashWhenReady();
 }
 
 function initMediaAndAutoBackupUI() {
@@ -573,11 +591,9 @@ function initMediaAndAutoBackupUI() {
   chkWifi?.addEventListener('change', syncSchedule);
   chkCharge?.addEventListener('change', syncSchedule);
 
-  // Check MediaStore permission status cleanly
   getMediaPermissionStatus().then((perm) => {
-    const partialBanner = document.getElementById('spa-partial-banner');
-    if (partialBanner) partialBanner.classList.toggle('hidden', perm !== 'partial');
-  });
+    document.getElementById('spa-partial-banner')?.classList.toggle('hidden', perm !== 'partial');
+  }).catch(() => {});
 
   document.getElementById('btn-allow-all-photos')?.addEventListener('click', () => {
     document.getElementById('spa-perm-modal')?.classList.remove('hidden');
@@ -586,9 +602,10 @@ function initMediaAndAutoBackupUI() {
   document.getElementById('btn-grant-media-perm')?.addEventListener('click', async () => {
     const res = await requestMediaPermissions();
     if (res === 'denied') {
-      document.getElementById('perm-modal-title').textContent = 'Photo access is off';
-      document.getElementById('perm-modal-body').textContent =
-        'To back up your photos, please turn on photo access in Android settings.';
+      const t = document.getElementById('perm-modal-title');
+      const b = document.getElementById('perm-modal-body');
+      if (t) t.textContent = 'Photo access is off';
+      if (b) b.textContent = 'To back up your photos, please turn on photo access in Android settings.';
       document.getElementById('btn-open-android-settings')?.classList.remove('hidden');
     } else {
       document.getElementById('spa-perm-modal')?.classList.add('hidden');
@@ -625,9 +642,9 @@ function initMediaAndAutoBackupUI() {
     brandList.replaceChildren();
     for (const g of BRAND_BATTERY_GUIDES) {
       const row = document.createElement('div');
-      row.className = 'v-card v-card--elevated';
+      row.className = 'v-card';
       row.style.padding = '12px';
-      row.innerHTML = `<strong>${g.brand}</strong><div style="color:var(--text-muted); font-size:0.88rem; margin-top:4px;">${g.steps}</div>`;
+      row.innerHTML = `<strong>${g.brand}</strong><div class="v-muted" style="font-size:0.84rem; margin-top:4px;">${g.steps}</div>`;
       brandList.appendChild(row);
     }
   }
@@ -649,7 +666,6 @@ function initFreeUpSpaceUI() {
   const exclFavs = document.getElementById('chk-exclude-favs');
   const exclAlbums = document.getElementById('chk-exclude-albums');
   const confirmBtn = document.getElementById('btn-confirm-free-space');
-
   let currentCandidates = [];
 
   function refreshCandidates() {
@@ -659,31 +675,30 @@ function initFreeUpSpaceUI() {
     currentCandidates = list;
 
     const totalBytes = list.reduce((s, p) => s + Number(p.localSizeBytes || 0), 0);
-    const gb = (totalBytes / (1024 * 1024 * 1024)).toFixed(2);
-    const mb = (totalBytes / (1024 * 1024)).toFixed(1);
-    const sizeLabel = totalBytes >= 1024 * 1024 * 1024 ? `${gb} GB` : `${mb} MB`;
-
     if (summaryEl) {
       summaryEl.textContent = list.length
-        ? `Free up ${sizeLabel} by removing ${list.length} photos that are safely stored.`
+        ? `Free up ${formatBytes(totalBytes)} by removing ${list.length} photos that are safely stored.`
         : 'No verified photos to remove right now.';
     }
     if (reviewEl) {
       reviewEl.replaceChildren();
       for (const item of list.slice(0, 50)) {
         const div = document.createElement('div');
-        div.textContent = `${item.filename} (${((item.localSizeBytes || 0) / (1024 * 1024)).toFixed(1)} MB)`;
+        div.textContent = `${item.filename} (${formatBytes(item.localSizeBytes || 0)})`;
         reviewEl.appendChild(div);
       }
     }
     if (confirmBtn) confirmBtn.disabled = list.length === 0;
   }
 
-  document.getElementById('btn-open-free-space')?.addEventListener('click', () => {
+  const openFreeSpace = () => {
     refreshCandidates();
     if (resultEl) resultEl.textContent = '';
     modal?.classList.remove('hidden');
-  });
+  };
+
+  document.getElementById('btn-open-free-space')?.addEventListener('click', openFreeSpace);
+  document.getElementById('storage-open-free-space')?.addEventListener('click', openFreeSpace);
   document.getElementById('btn-close-free-space')?.addEventListener('click', () => modal?.classList.add('hidden'));
   exclFavs?.addEventListener('change', refreshCandidates);
   exclAlbums?.addEventListener('change', refreshCandidates);
@@ -715,10 +730,137 @@ function initFreeUpSpaceUI() {
       if (resultEl) resultEl.textContent = 'Offline. Nothing was deleted.';
     } else {
       hapticSuccess();
-      if (resultEl) resultEl.textContent = `Removed ${res.deletedIds.length} phone copies. They stay in My photos.`;
+      if (resultEl) resultEl.textContent = `Removed ${res.deletedIds.length} phone copies. They stay in Photos.`;
     }
     confirmBtn.disabled = false;
   });
+}
+
+function initStorageAndSettingsUI() {
+  document.getElementById('storage-clear-cache-btn')?.addEventListener('click', async () => {
+    await thumbCache.clear();
+    hapticSuccess();
+    showToast('Thumbnail cache cleared');
+  });
+
+  const themeBtn = document.getElementById('settings-theme-toggle');
+  const syncThemeBtnLabel = (theme) => {
+    if (themeBtn) themeBtn.textContent = theme === 'light' ? 'Light mode' : 'Dark mode';
+  };
+  syncThemeBtnLabel(getSavedTheme());
+  themeBtn?.addEventListener('click', async () => {
+    const next = getSavedTheme() === 'light' ? 'dark' : 'light';
+    await applyTheme(next);
+    syncThemeBtnLabel(next);
+    hapticLight();
+  });
+
+  for (const btn of document.querySelectorAll('#home-storage-choice [data-dest]')) {
+    btn.addEventListener('click', () => {
+      const dest = btn.dataset.dest;
+      setStorageDestination(dest);
+      hapticLight();
+      if (dest === 'family') {
+        showToast('Destination set to Family laptop. Join or manage in Devices.');
+      } else if (dest === 'phone') {
+        showToast('Destination set to Phone-only encrypted vault.');
+      } else {
+        showToast('Destination set to Personal laptop.');
+      }
+    });
+  }
+  setStorageDestination(getStorageDestination());
+}
+
+async function bootApp() {
+  // 1. Apply theme & render shell immediately (non-blocking)
+  applyTheme(getSavedTheme());
+  initNativeChrome();
+
+  const router = new SpaRouter({
+    onCloseOverlay: () => {
+      for (const id of ['spa-upload-modal', 'spa-perm-modal', 'spa-battery-modal', 'spa-free-space-modal']) {
+        const el = document.getElementById(id);
+        if (el && !el.classList.contains('hidden')) {
+          el.classList.add('hidden');
+          return true;
+        }
+      }
+      const viewer = document.getElementById('spa-viewer');
+      if (viewer && !viewer.classList.contains('hidden')) {
+        closePhotoViewer();
+        return true;
+      }
+      return false;
+    },
+    onRouteChange: ({ route, subRoute }, prev) => {
+      updateBottomNav(route);
+      const prevIdx = TAB_ORDER.indexOf(prev?.route || 'home');
+      const nextIdx = TAB_ORDER.indexOf(route);
+      const dir = nextIdx >= prevIdx ? 1 : -1;
+
+      for (const name of TAB_ORDER) {
+        document.getElementById(`view-${name}`)?.classList.toggle('hidden', name !== route);
+      }
+
+      const activeView = document.getElementById(`view-${route}`);
+      animateTabTransition(activeView, dir);
+
+      if (route === 'home' || route === 'storage') refreshHomeAndStorage();
+      if (route === 'photos') rebuildGalleryRows();
+      if (route === 'devices' && subRoute === 'family') {
+        document.getElementById('devices-family-panel')?.scrollIntoView({ behavior: 'smooth' });
+      }
+      if (route === 'devices' && subRoute === 'family-join') {
+        document.getElementById('family-member-join-card')?.scrollIntoView({ behavior: 'smooth' });
+      }
+    },
+  });
+
+  // 2. Attach all UI listeners synchronously before async runtime completes
+  for (const btn of document.querySelectorAll('#spa-bottom-nav [data-route]')) {
+    btn.addEventListener('click', () => {
+      hapticLight();
+      router.navigate(btn.dataset.route);
+    });
+  }
+
+  initPhotosView();
+  initDevicesView();
+  initUploadModal();
+  initMediaAndAutoBackupUI();
+  initFreeUpSpaceUI();
+  initStorageAndSettingsUI();
+  initFamilyUi();
+  router.init();
+
+  // 3. Dismiss splash screen reliably
+  setTimeout(() => { hideSplashWhenReady(); }, 800);
+
+  // 4. Initialize cryptography & IndexedDB without blocking navigation
+  const cryptoPill = document.getElementById('home-crypto-pill');
+  const cryptoPillText = document.getElementById('home-crypto-pill-text');
+  try {
+    await initSharedRuntime();
+    runtimeReady = true;
+    if (cryptoPill && cryptoPillText) {
+      cryptoPill.className = 'v-pill v-pill--success';
+      cryptoPill.querySelector('.v-dot').className = 'v-dot v-dot--online';
+      cryptoPillText.textContent = 'Encrypted';
+    }
+    if (appState.unlockedPassword) {
+      unlockPhotosSession(appState.unlockedPassword).catch(() => {});
+    }
+    await refreshHomeAndStorage();
+  } catch {
+    if (cryptoPill && cryptoPillText) {
+      cryptoPill.className = 'v-pill v-pill--danger';
+      cryptoPill.querySelector('.v-dot').className = 'v-dot v-dot--danger';
+      cryptoPillText.textContent = 'Crypto error';
+    }
+  } finally {
+    await hideSplashWhenReady();
+  }
 }
 
 bootApp();

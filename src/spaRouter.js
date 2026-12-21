@@ -1,14 +1,34 @@
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 
-const VALID_ROUTES = new Set(['home', 'photos', 'laptop', 'keys', 'more']);
+const PRIMARY_ROUTES = new Set(['home', 'photos', 'devices', 'storage', 'settings']);
 
 export function parseHashRoute(hash = typeof window !== 'undefined' ? window.location.hash : '#/home') {
   const raw = String(hash || '#/home').replace(/^#\/?/, '').trim();
-  const [route, subRoute] = raw.split('/');
-  if (VALID_ROUTES.has(route)) {
-    return { route, subRoute: subRoute || '' };
+  const [rawRoute, subRoute = ''] = raw.split('/');
+
+  // Primary 5 destinations
+  if (PRIMARY_ROUTES.has(rawRoute)) {
+    return { route: rawRoute, subRoute };
   }
+
+  // Repaired family & legacy route aliases
+  if (rawRoute === 'family') {
+    return {
+      route: 'devices',
+      subRoute: subRoute === 'join' ? 'family-join' : 'family',
+    };
+  }
+  if (rawRoute === 'laptop') {
+    return { route: 'devices', subRoute: 'laptop' };
+  }
+  if (rawRoute === 'keys') {
+    return { route: 'settings', subRoute: 'keys' };
+  }
+  if (rawRoute === 'more') {
+    return { route: 'settings', subRoute: subRoute || 'more' };
+  }
+
   return { route: 'home', subRoute: '' };
 }
 
@@ -18,10 +38,13 @@ export class SpaRouter {
     this.onCloseOverlay = onCloseOverlay;
     this.current = parseHashRoute();
     this.scrollMap = new Map();
+    this._initialized = false;
   }
 
   init() {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || this._initialized) return;
+    this._initialized = true;
+
     if (!window.location.hash) {
       window.location.replace('#/home');
     }
@@ -30,6 +53,10 @@ export class SpaRouter {
     if (Capacitor.isNativePlatform()) {
       CapApp.addListener('backButton', () => {
         if (this.onCloseOverlay && this.onCloseOverlay()) {
+          return;
+        }
+        if (this.current.subRoute) {
+          this.navigate(this.current.route);
           return;
         }
         if (this.current.route !== 'home') {
@@ -53,7 +80,6 @@ export class SpaRouter {
   }
 
   handleHashChange() {
-    // Save scroll position of outgoing route
     if (this.current?.route) {
       this.scrollMap.set(this.current.route, window.scrollY || 0);
     }
@@ -62,7 +88,6 @@ export class SpaRouter {
     this.current = next;
     this.onRouteChange(next, prev);
 
-    // Restore scroll position of incoming route
     const savedY = this.scrollMap.get(next.route) || 0;
     requestAnimationFrame(() => window.scrollTo(0, savedY));
   }

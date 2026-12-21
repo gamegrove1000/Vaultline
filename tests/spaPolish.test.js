@@ -10,11 +10,12 @@ test('SPA Check 1 & 2: Single-page shell has permanent bottom nav and hash route
   assert.match(html, /id="spa-bottom-nav"/);
   assert.match(html, /id="view-home"/);
   assert.match(html, /id="view-photos"/);
-  assert.match(html, /id="view-laptop"/);
-  assert.match(html, /id="view-keys"/);
+  assert.match(html, /id="view-devices"/);
+  assert.match(html, /id="view-storage"/);
+  assert.match(html, /id="view-settings"/);
 
   assert.deepEqual(parseHashRoute('#/photos'), { route: 'photos', subRoute: '' });
-  assert.deepEqual(parseHashRoute('#/more/cleanup'), { route: 'more', subRoute: 'cleanup' });
+  assert.deepEqual(parseHashRoute('#/more/cleanup'), { route: 'settings', subRoute: 'cleanup' });
   assert.deepEqual(parseHashRoute('#/unknown'), { route: 'home', subRoute: '' });
 });
 

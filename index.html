@@ -1,445 +1,486 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
     <title>Vaultline</title>
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="stylesheet" href="/src/styles/base.css" />
-    <style>
-      .spa-shell {
-        width: 100%;
-        max-width: 500px;
-        min-height: 100dvh;
-        margin: 0 auto;
-        padding: 16px 16px calc(98px + env(safe-area-inset-bottom));
-      }
-      .spa-view {
-        display: flex;
-        flex-direction: column;
-        gap: 16px;
-      }
-      .home-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-      }
-      .action-grid {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 12px;
-      }
-      .tile-btn {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        justify-content: space-between;
-        min-height: 112px;
-        padding: 18px;
-        border-radius: var(--radius-card);
-        border: 1px solid var(--border-hairline);
-        background: var(--bg-surface);
-        color: var(--text-primary);
-        font-weight: 700;
-        font-size: 1rem;
-        cursor: pointer;
-        user-select: none;
-        -webkit-user-select: none;
-        box-shadow: var(--shadow-soft);
-        transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
-      }
-      .tile-btn:active { transform: scale(0.96); }
-      .tile-btn--primary {
-        background: var(--brass);
-        color: #1a140a;
-        border-color: var(--brass);
-      }
-      .gallery-viewport {
-        position: relative;
-        height: calc(100dvh - 230px);
-        overflow-y: auto;
-        -webkit-overflow-scrolling: touch;
-      }
-      .viewer-overlay {
-        position: fixed;
-        inset: 0;
-        z-index: 90;
-        background: #000;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        touch-action: pinch-zoom;
-      }
-      .viewer-overlay img {
-        max-width: 100vw;
-        max-height: 100dvh;
-        object-fit: contain;
-      }
-    </style>
+    <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+    <script type="module" src="/src/appShell.js"></script>
   </head>
   <body>
-    <main class="spa-shell">
+    <main class="spa-shell" id="spa-main">
+
       <!-- TAB 1: HOME -->
       <section id="view-home" class="spa-view">
-        <header class="home-header v-stagger">
+        <header style="display:flex; align-items:center; justify-content:space-between; gap:12px;">
           <div>
-            <h1 id="home-greeting-text" class="v-display-xl">Good afternoon</h1>
-            <p style="margin:2px 0 0; color:var(--text-muted); font-size:0.92rem;">Only you can see your photos</p>
+            <h1 id="home-greeting" class="v-display-xl">Welcome</h1>
+            <p id="home-account-status" class="v-muted" style="margin:2px 0 0;">Only you can open your photos</p>
           </div>
-          <span class="v-tag v-tag--success">
-            <span class="v-status-dot v-status-dot--online"></span>
-            Private
+          <span id="home-crypto-pill" class="v-pill v-pill--warn">
+            <span class="v-dot v-dot--warn"></span>
+            <span id="home-crypto-pill-text">Starting</span>
           </span>
         </header>
 
-        <section id="home-storage-choice" class="v-card v-stagger" style="display:flex; flex-direction:column; gap:10px;">
-          <h2 class="v-display-md" style="margin:0;">Where should photos be kept?</h2>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button class="v-btn v-btn--primary" type="button" style="flex:1;" onclick="location.hash='#/laptop'">Store my photos on my own laptop</button>
-            <button class="v-btn" type="button" style="flex:1;" onclick="location.hash='#/family/join'">Store on a family laptop</button>
+        <!-- Key Metrics -->
+        <section class="v-card">
+          <div class="v-stat-grid">
+            <div class="v-stat-box">
+              <span class="v-label">Photos</span>
+              <span id="home-stat-photos" class="v-stat-val">0</span>
+            </div>
+            <div class="v-stat-box">
+              <span class="v-label">Videos</span>
+              <span id="home-stat-videos" class="v-stat-val">0</span>
+            </div>
+            <div class="v-stat-box">
+              <span class="v-label">Vault used</span>
+              <span id="home-stat-used" class="v-stat-val">0 MB</span>
+            </div>
+            <div class="v-stat-box">
+              <span class="v-label">Waiting</span>
+              <span id="home-stat-waiting" class="v-stat-val">0</span>
+            </div>
           </div>
         </section>
 
-        <section id="spa-partial-banner" class="v-card hidden v-stagger" style="border-color: var(--border-active); display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
-          <span style="font-size:0.92rem;">Backup only covers the photos you allowed. Allow all for full backup.</span>
-          <button id="btn-allow-all-photos" class="v-btn v-btn--primary" type="button" style="min-height:44px; padding:8px 16px;">Allow all</button>
+        <!-- Partial Permission Banner (unique ID) -->
+        <section id="spa-partial-banner" class="v-card hidden" style="border-color: var(--border-active); display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+          <span style="font-size:0.9rem;">Backup only covers the photos you allowed. Allow all for full backup.</span>
+          <button id="btn-allow-all-photos" class="v-btn v-btn--primary v-btn--sm" type="button">Allow all</button>
         </section>
 
-        <section id="home-autobackup-card" class="v-card v-stagger" style="display:flex; flex-direction:column; gap:12px;">
+        <!-- Storage Destination Experience (3 clear choices) -->
+        <section id="home-storage-choice" class="v-card" style="display:flex; flex-direction:column; gap:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <h2 class="v-display-md">Storage destination</h2>
+            <span id="home-dest-badge" class="v-pill">Personal laptop</span>
+          </div>
+          <p id="home-dest-explain" class="v-muted" style="margin:0;">Originals move to your own computer when it is online.</p>
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <button type="button" class="v-card v-card--interactive v-card--selected" data-dest="personal" style="padding:12px 14px; text-align:left; display:flex; flex-direction:column; gap:2px;">
+              <strong>Personal laptop</strong>
+              <span class="v-muted" style="font-size:0.84rem;">Your own computer holds full-quality originals.</span>
+            </button>
+            <button type="button" class="v-card v-card--interactive" data-dest="family" style="padding:12px 14px; text-align:left; display:flex; flex-direction:column; gap:2px;">
+              <strong>Family laptop</strong>
+              <span class="v-muted" style="font-size:0.84rem;">An approved family computer stores your locked originals.</span>
+            </button>
+            <button type="button" class="v-card v-card--interactive" data-dest="phone" style="padding:12px 14px; text-align:left; display:flex; flex-direction:column; gap:2px;">
+              <strong>Phone-only encrypted vault</strong>
+              <span class="v-muted" style="font-size:0.84rem;">Keep encrypted files in this phone's local vault only.</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Backup & Laptop Status -->
+        <section id="home-autobackup-card" class="v-card" style="display:flex; flex-direction:column; gap:12px;">
           <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
             <div>
-              <h2 class="v-display-md">Back up automatically</h2>
-              <p id="home-autobackup-status" style="margin:2px 0 0; color:var(--text-muted); font-size:0.92rem;">Ready to back up automatically</p>
+              <h2 class="v-display-md">Backup status</h2>
+              <p id="home-autobackup-status" class="v-muted" style="margin:2px 0 0;">Ready to back up automatically</p>
             </div>
-            <input id="chk-auto-backup" type="checkbox" checked style="width:24px; height:24px; accent-color: var(--brass);" />
+            <input id="chk-auto-backup" type="checkbox" checked aria-label="Back up automatically" style="width:24px; height:24px; accent-color: var(--brass);" />
           </div>
-          <div style="display:flex; gap:14px; flex-wrap:wrap; font-size:0.9rem; color:var(--text-muted);">
-            <label style="display:flex; align-items:center; gap:6px;"><input id="chk-auto-wifi" type="checkbox" checked /> Wi-Fi only</label>
-            <label style="display:flex; align-items:center; gap:6px;"><input id="chk-auto-charge" type="checkbox" checked /> Only while charging</label>
+          <div class="v-progress"><div id="home-backup-progress" class="v-progress__fill"></div></div>
+          <div style="display:flex; justify-content:space-between; font-size:0.84rem;" class="v-muted">
+            <span id="home-last-backup">Last backup: Not yet</span>
+            <span id="home-laptop-line">Laptop: Checking...</span>
           </div>
+          <p id="home-backup-eta" class="v-muted" style="margin:0; font-size:0.84rem;"></p>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button id="btn-backup-everything" class="v-btn v-btn--primary" type="button" style="flex:1; min-height:48px;">Back up everything now</button>
-            <button id="btn-keep-running" class="v-btn" type="button" style="min-height:48px;">Keep backups running</button>
+            <button id="home-open-upload" class="v-btn v-btn--primary" type="button" style="flex:1;">Upload</button>
+            <button id="btn-backup-everything" class="v-btn" type="button" style="flex:1;">Back up now</button>
           </div>
-          <p id="home-backup-eta" style="margin:0; color:var(--text-faint); font-size:0.85rem;"></p>
         </section>
 
-        <section class="v-card v-stagger" style="display:flex; flex-direction:column; gap:12px;">
+        <!-- Recent Photos Strip -->
+        <section class="v-card" style="display:flex; flex-direction:column; gap:10px;">
           <div style="display:flex; justify-content:space-between; align-items:center;">
-            <div>
-              <h2 class="v-display-md">My photos</h2>
-              <p id="home-photo-count" style="margin:2px 0 0; color:var(--text-muted); font-size:0.92rem;">Tap to browse</p>
-            </div>
-            <img src="/logo.svg" alt="" width="34" height="34" style="border-radius:10px;" />
+            <h2 class="v-display-md">Recent photos</h2>
+            <button class="v-btn v-btn--ghost v-btn--sm" type="button" onclick="location.hash='#/photos'">View all</button>
           </div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button class="v-btn v-btn--primary" type="button" style="min-height:48px; padding:10px 18px;" onclick="location.hash='#/photos'">My photos</button>
-            <button class="v-btn" type="button" style="min-height:48px; padding:10px 18px;" onclick="location.hash='#/photos'">Favourites</button>
-          </div>
-        </section>
-
-        <section class="action-grid v-stagger">
-          <button id="home-open-upload" class="tile-btn tile-btn--primary" type="button">
-            <svg class="v-icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            <span>Upload photos</span>
-          </button>
-          <button class="tile-btn" type="button" onclick="location.hash='#/keys'">
-            <svg class="v-icon" viewBox="0 0 24 24" style="color:var(--brass);"><circle cx="7.5" cy="15.5" r="5.5"/><path d="M21 2l-9.6 9.6"/></svg>
-            <span>Keys</span>
-          </button>
-        </section>
-
-        <section id="home-storage-choice" class="v-card v-stagger" style="display:flex; flex-direction:column; gap:10px;">
-          <h2 class="v-display-md" style="margin:0;">Where should photos be kept?</h2>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button class="v-btn v-btn--primary" type="button" style="flex:1;" onclick="location.hash='#/laptop'">Store my photos on my own laptop</button>
-            <button class="v-btn" type="button" style="flex:1;" onclick="location.hash='#/family/join'">Store on a family laptop</button>
+          <div id="home-recent-strip" style="display:grid; grid-template-columns:repeat(4, 1fr); gap:8px;">
+            <div class="v-skeleton" style="aspect-ratio:1; border-radius:12px;"></div>
+            <div class="v-skeleton" style="aspect-ratio:1; border-radius:12px;"></div>
+            <div class="v-skeleton" style="aspect-ratio:1; border-radius:12px;"></div>
+            <div class="v-skeleton" style="aspect-ratio:1; border-radius:12px;"></div>
           </div>
         </section>
 
-        <section id="spa-partial-banner" class="v-card hidden v-stagger" style="border-color: var(--border-active); display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
-          <span style="font-size:0.92rem;">Backup only covers the photos you allowed. Allow all for full backup.</span>
-          <button id="btn-allow-all-photos" class="v-btn v-btn--primary" type="button" style="min-height:44px; padding:8px 16px;">Allow all</button>
-        </section>
-
-        <section id="home-autobackup-card" class="v-card v-stagger" style="display:flex; flex-direction:column; gap:12px;">
-          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
-            <div>
-              <h2 class="v-display-md">Back up automatically</h2>
-              <p id="home-autobackup-status" style="margin:2px 0 0; color:var(--text-muted); font-size:0.92rem;">Ready to back up automatically</p>
-            </div>
-            <input id="chk-auto-backup" type="checkbox" checked style="width:24px; height:24px; accent-color: var(--brass);" />
-          </div>
-          <div style="display:flex; gap:14px; flex-wrap:wrap; font-size:0.9rem; color:var(--text-muted);">
-            <label style="display:flex; align-items:center; gap:6px;"><input id="chk-auto-wifi" type="checkbox" checked /> Wi-Fi only</label>
-            <label style="display:flex; align-items:center; gap:6px;"><input id="chk-auto-charge" type="checkbox" checked /> Only while charging</label>
-          </div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button id="btn-backup-everything" class="v-btn v-btn--primary" type="button" style="flex:1; min-height:48px;">Back up everything now</button>
-            <button id="btn-keep-running" class="v-btn" type="button" style="min-height:48px;">Keep backups running</button>
-          </div>
-          <p id="home-backup-eta" style="margin:0; color:var(--text-faint); font-size:0.85rem;"></p>
-        </section>
-
-        <section class="v-card v-stagger" style="display:flex; flex-direction:column; gap:12px;">
-          <div style="display:flex; align-items:center; justify-content:space-between;">
-            <h2 class="v-display-md">Laptop</h2>
-            <span id="home-laptop-dot" class="v-status-dot"></span>
-          </div>
-          <p id="home-laptop-line" style="margin:0; color:var(--text-muted); font-size:0.95rem;">Checking your laptop...</p>
-          <button class="v-btn" type="button" style="width:100%;" onclick="location.hash='#/laptop'">Send photos to laptop</button>
-        </section>
-
-        <section id="home-space-card" class="v-card hidden v-stagger" style="display:flex; align-items:center; justify-content:space-between; gap:12px;">
+        <!-- Quick Free-Up Space Prompt -->
+        <section id="home-space-card" class="v-card hidden" style="display:flex; align-items:center; justify-content:space-between; gap:12px;">
           <div>
             <strong>Free up phone space</strong>
-            <div style="color:var(--text-muted); font-size:0.9rem;">Clear photos safe on your laptop</div>
+            <div class="v-muted" style="font-size:0.85rem;">Remove copies verified safe on your laptop</div>
           </div>
-          <button id="btn-open-free-space" class="v-btn" type="button" style="min-height:48px;">Open</button>
+          <button id="btn-open-free-space" class="v-btn v-btn--sm" type="button">Review</button>
         </section>
       </section>
 
-      <!-- TAB 2: MY PHOTOS -->
+      <!-- TAB 2: PHOTOS -->
       <section id="view-photos" class="spa-view hidden">
-        <div style="display:flex; align-items:center; gap:10px;">
-          <input id="spa-search-input" class="line-input" type="text" placeholder="Search photos..." style="border-radius:999px; min-height:48px;" />
-          <button class="v-btn v-btn--primary" type="button" style="min-height:48px; padding:10px 16px;" onclick="document.getElementById('home-open-upload').click()">Upload</button>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <input id="spa-gallery-search" class="v-input" type="search" placeholder="Search photos, dates, albums" style="flex:1;" />
+          <button id="photos-upload-btn" class="v-btn v-btn--primary v-btn--sm" type="button">Upload</button>
         </div>
 
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button id="spa-chip-all" class="v-tag v-tag--brass" type="button" style="border:none; cursor:pointer; min-height:48px; padding:8px 16px;">All photos</button>
-          <button id="spa-chip-fav" class="v-tag" type="button" style="border:none; cursor:pointer; min-height:48px; padding:8px 16px;">Favourites</button>
-          <button class="v-tag" type="button" style="border:none; cursor:pointer; min-height:48px; padding:8px 16px;" onclick="location.hash='#/more/cleanup'">Trash</button>
+          <button id="spa-filter-all" class="v-btn v-btn--primary v-btn--sm" type="button">All</button>
+          <button id="spa-filter-favs" class="v-btn v-btn--sm" type="button">Favourites</button>
+          <button id="spa-filter-albums" class="v-btn v-btn--sm" type="button">Albums</button>
         </div>
 
-        <div id="spa-unlock-card" class="v-card" style="display:flex; flex-direction:column; gap:12px;">
-          <h2 class="v-display-md">Your photos are locked</h2>
-          <input id="spa-unlock-pw" class="line-input" type="password" placeholder="Enter password" />
-          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <div id="spa-unlock-card" class="v-card" style="display:flex; flex-direction:column; gap:10px;">
+          <h2 class="v-display-md">Unlock your photos</h2>
+          <p class="v-muted" style="margin:0;">Enter your password or use biometrics to decrypt thumbnails locally.</p>
+          <input id="spa-unlock-pw" class="v-input" type="password" placeholder="Vault password" autocomplete="current-password" />
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button id="spa-unlock-btn" class="v-btn v-btn--primary" type="button" style="flex:1;">Unlock</button>
-            <button id="spa-bio-btn" class="v-btn hidden" type="button" style="flex:1;">Fingerprint</button>
+            <button id="spa-biometric-btn" class="v-btn hidden" type="button" style="flex:1;">Use fingerprint</button>
           </div>
+          <p id="spa-unlock-msg" class="v-muted" style="margin:0;"></p>
         </div>
 
-        <div id="spa-gallery-content" class="hidden">
-          <div id="spa-gallery-empty" class="v-empty-state hidden">
-            <p class="v-display-md">No photos yet</p>
-            <p style="color:var(--text-muted); margin:0;">Tap Upload to save your first photos.</p>
+        <div id="spa-gallery-content" class="hidden" style="display:flex; flex-direction:column; gap:10px;">
+          <div id="spa-gallery-error" class="v-card hidden" style="border-color: var(--danger); display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <span id="spa-gallery-error-text" style="color:var(--danger); font-size:0.9rem;">Could not load photos.</span>
+            <button id="spa-gallery-retry" class="v-btn v-btn--sm" type="button">Retry</button>
           </div>
-          <div id="spa-gallery-viewport" class="gallery-viewport">
+          <div id="spa-gallery-empty" class="v-card hidden" style="text-align:center; padding:32px 18px;">
+            <h2 class="v-display-md">No photos yet</h2>
+            <p class="v-muted">Upload your first photos or enable automatic backup on Home.</p>
+          </div>
+          <div id="spa-gallery-viewport" style="position:relative; height:64dvh; overflow-y:auto; -webkit-overflow-scrolling:touch;">
             <div id="spa-gallery-spacer" style="position:relative; width:100%;"></div>
           </div>
         </div>
 
-        <div id="spa-selection-bar" class="v-card hidden" style="position:fixed; left:16px; right:16px; bottom:90px; z-index:45; display:flex; justify-content:space-between; align-items:center;">
-          <span id="spa-sel-count">0 selected</span>
-          <button class="v-btn v-btn--primary" type="button" style="min-height:48px;" onclick="location.hash='#/laptop'">Send to laptop</button>
-        </div>
-      </section>
-
-      <!-- TAB 3: LAPTOP -->
-      <section id="view-laptop" class="spa-view hidden">
-        <h1 class="v-display-xl">Laptop</h1>
-        <p id="spa-laptop-status" style="color:var(--text-muted); margin:0;">Checking your laptop...</p>
-
-        <div class="v-card v-stagger" style="display:flex; flex-direction:column; align-items:center; gap:10px; text-align:center;">
-          <svg width="110" height="110" viewBox="0 0 110 110">
-            <circle cx="55" cy="55" r="46" fill="none" stroke="rgba(245,239,230,0.12)" stroke-width="6" />
-            <circle id="spa-laptop-arc" cx="55" cy="55" r="46" fill="none" stroke="#E5A94C" stroke-width="6" stroke-linecap="round" stroke-dasharray="289" stroke-dashoffset="289" transform="rotate(-90 55 55)" />
-          </svg>
-          <div id="spa-laptop-sent-num" class="v-display-md">0 photos sent</div>
-        </div>
-
-        <button id="spa-send-laptop-btn" class="v-btn v-btn--primary" type="button" style="width:100%;">Send all photos to laptop</button>
-        <button id="spa-get-laptop-btn" class="v-btn" type="button" style="width:100%;">Get photos from laptop</button>
-        <button id="spa-pause-laptop-btn" class="v-btn" type="button" style="width:100%;">Pause</button>
-        <button id="spa-family-open-btn" class="v-btn" type="button" style="width:100%;" onclick="location.hash='#/family'">Family</button>
-        <button id="spa-family-join-open-btn" class="v-btn" type="button" style="width:100%;" onclick="location.hash='#/family/join'">Store on a family laptop</button>
-
-        <details class="v-card">
-          <summary style="cursor:pointer; font-weight:700;">Settings &rsaquo; Advanced</summary>
-          <div style="margin-top:14px; display:flex; flex-direction:column; gap:10px;">
-            <button id="spa-clear-cache-btn" class="v-btn" type="button">Clear preview cache</button>
-            <button class="v-btn" type="button" onclick="location.hash='#/more/files'">Files</button>
-            <button class="v-btn" type="button" onclick="location.hash='#/more/memories'">Memories</button>
+        <div id="spa-selection-bar" class="v-card hidden" style="position:sticky; bottom:84px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; z-index:20;">
+          <strong id="spa-selection-count">0 selected</strong>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button id="spa-sel-restore" class="v-btn v-btn--sm" type="button">Restore</button>
+            <button id="spa-sel-share" class="v-btn v-btn--sm" type="button">Share</button>
+            <button id="spa-sel-delete" class="v-btn v-btn--danger v-btn--sm" type="button">Delete</button>
+            <button id="spa-sel-clear" class="v-btn v-btn--sm" type="button">Done</button>
           </div>
-        </details>
+        </div>
       </section>
 
-      <!-- FAMILY STORAGE SCREEN -->
-      <section id="view-family" class="spa-view hidden">
-        <div style="display:flex; align-items:center; justify-content:space-between;">
-          <h1 class="v-display-xl">Family storage</h1>
-          <button class="v-btn" type="button" style="min-height:48px;" onclick="location.hash='#/laptop'">Back</button>
-        </div>
-        <p style="color:var(--text-muted); margin:0;">You store these photos, but they stay locked. Only each person can see their own photos.</p>
+      <!-- TAB 3: DEVICES (Personal Laptop, Phone, Paired Devices, & Family Hub) -->
+      <section id="view-devices" class="spa-view hidden">
+        <h1 class="v-display-xl">Devices</h1>
+        <p id="spa-laptop-status" class="v-muted" style="margin:0;">Checking your laptop...</p>
 
-        <div id="family-hub-status-card" class="v-card" style="display:flex; flex-direction:column; gap:8px;">
-          <strong id="family-hub-online-text">Family laptop is on</strong>
-          <span id="family-hub-space-text" style="color:var(--text-muted); font-size:0.95rem;">Checking free space...</span>
-          <span id="family-hub-backup-warning" style="color:#E5A94C; font-size:0.95rem;">If this laptop breaks, your family could lose photos. Add a backup drive.</span>
-          <label style="font-size:0.92rem; color:var(--text-muted);">Default space per family member
-            <select id="family-default-quota" class="v-btn" style="width:100%; margin-top:6px;">
-              <option value="10gb">10 GB</option>
-              <option value="50gb" selected>50 GB</option>
-              <option value="100gb">100 GB</option>
-              <option value="unlimited">Unlimited</option>
+        <!-- Personal Laptop Card -->
+        <div class="v-card" style="display:flex; flex-direction:column; gap:12px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:12px;">
+            <div>
+              <h2 class="v-display-md">Personal laptop</h2>
+              <span id="devices-laptop-lastseen" class="v-muted" style="font-size:0.85rem;">Waiting for heartbeat</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <svg width="46" height="46" viewBox="0 0 110 110">
+                <circle cx="55" cy="55" r="46" fill="none" stroke="var(--border-hairline)" stroke-width="8" />
+                <circle id="spa-laptop-arc" cx="55" cy="55" r="46" fill="none" stroke="var(--brass)" stroke-width="8" stroke-linecap="round" stroke-dasharray="289" stroke-dashoffset="289" transform="rotate(-90 55 55)" />
+              </svg>
+              <span id="spa-laptop-sent-num" class="v-label">0 sent</span>
+            </div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="spa-send-laptop-btn" class="v-btn v-btn--primary" type="button" style="flex:1;">Send all photos</button>
+            <button id="spa-get-laptop-btn" class="v-btn" type="button" style="flex:1;">Get photos</button>
+            <button id="spa-pause-laptop-btn" class="v-btn v-btn--sm" type="button">Pause</button>
+          </div>
+        </div>
+
+        <!-- Current Phone & Paired Devices -->
+        <div class="v-card" style="display:flex; flex-direction:column; gap:8px;">
+          <div class="v-row">
+            <div>
+              <strong>This phone</strong>
+              <div class="v-muted" style="font-size:0.84rem;">Encrypted local vault + Android MediaStore</div>
+            </div>
+            <span class="v-pill v-pill--success">Active</span>
+          </div>
+          <div id="devices-paired-list" class="v-muted" style="font-size:0.9rem;">Only this device is connected right now.</div>
+          <a href="/devices.html" class="v-btn v-btn--sm" style="width:100%;">Manage pairing &amp; remote revoke</a>
+        </div>
+
+        <!-- Family Storage Section (Repaired Navigation Target: #/family & #/family/join) -->
+        <div id="devices-family-panel" class="v-card" style="display:flex; flex-direction:column; gap:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h2 class="v-display-md">Family storage</h2>
+            <span class="v-pill">Locked per member</span>
+          </div>
+          <p class="v-muted" style="margin:0;">You store family photos locked in separate folders. Only each member can open their own photos.</p>
+
+          <div id="family-hub-status-card" style="padding:12px; border-radius:16px; background:var(--bg-elevated); display:flex; flex-direction:column; gap:6px;">
+            <strong id="family-hub-online-text">Family laptop is on</strong>
+            <span id="family-hub-space-text" class="v-muted" style="font-size:0.86rem;">Checking free space...</span>
+            <span id="family-hub-backup-warning" style="color:var(--brass); font-size:0.86rem;">If this laptop breaks, your family could lose photos. Add a backup drive.</span>
+            <label class="v-label" style="margin-top:4px;">Default space per family member
+              <select id="family-default-quota" class="v-input" style="margin-top:4px;">
+                <option value="10gb">10 GB</option>
+                <option value="50gb" selected>50 GB</option>
+                <option value="100gb">100 GB</option>
+                <option value="unlimited">Unlimited</option>
+              </select>
+            </label>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <strong style="font-size:0.95rem;">Add family member</strong>
+            <input id="family-invite-name" class="v-input" type="text" placeholder="Name (e.g. Mom)" />
+            <select id="family-invite-ttl" class="v-input">
+              <option value="15m" selected>Code lasts 15 minutes</option>
+              <option value="24h">Code lasts 24 hours</option>
+              <option value="7d">Code lasts 7 days</option>
             </select>
-          </label>
-        </div>
+            <button id="family-make-code-btn" class="v-btn v-btn--primary" type="button">Add family member</button>
+            <div id="family-code-box" class="hidden" style="text-align:center; padding:12px; border-radius:16px; background:var(--bg-elevated);">
+              <div id="family-code-value" class="v-display-md" style="letter-spacing:0.12em;"></div>
+              <p id="family-code-countdown" class="v-muted" style="margin:6px 0;"></p>
+              <div id="family-code-qr" style="margin:10px auto; width:132px; height:132px; background:#fff; padding:6px; border-radius:12px;"></div>
+              <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+                <button id="family-copy-code-btn" class="v-btn v-btn--sm" type="button">Copy</button>
+                <button id="family-share-code-btn" class="v-btn v-btn--sm" type="button">Share</button>
+                <button id="family-new-code-btn" class="v-btn v-btn--sm" type="button">New code</button>
+              </div>
+            </div>
+          </div>
 
-        <div class="v-card" style="display:flex; flex-direction:column; gap:10px;">
-          <h2 class="v-display-md" style="margin:0;">Add family member</h2>
-          <input id="family-invite-name" type="text" placeholder="Name (e.g. Mom)" style="padding:14px 16px; border-radius:20px; background:rgba(255,255,255,0.06); color:var(--text-main); border:1px solid rgba(255,255,255,0.12);" />
-          <select id="family-invite-ttl" class="v-btn" style="width:100%;">
-            <option value="15m" selected>Code lasts 15 minutes</option>
-            <option value="24h">Code lasts 24 hours</option>
-            <option value="7d">Code lasts 7 days</option>
-          </select>
-          <button id="family-make-code-btn" class="v-btn v-btn--primary" type="button">Add family member</button>
-          <div id="family-code-box" class="hidden" style="text-align:center; padding:12px; border-radius:20px; background:rgba(255,255,255,0.04);">
-            <div id="family-code-value" class="v-display-md" style="letter-spacing:0.12em;"></div>
-            <p id="family-code-countdown" style="color:var(--text-muted); margin:6px 0;"></p>
-            <div id="family-code-qr" style="margin:10px auto; width:132px; height:132px; background:#fff; padding:6px; border-radius:12px;"></div>
-            <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
-              <button id="family-copy-code-btn" class="v-btn" type="button">Copy</button>
-              <button id="family-share-code-btn" class="v-btn" type="button">Share</button>
-              <button id="family-new-code-btn" class="v-btn" type="button">Make a new code</button>
+          <div>
+            <strong style="font-size:0.95rem;">Waiting to join</strong>
+            <div id="family-pending-list" class="v-muted" style="margin-top:4px;">No one waiting right now.</div>
+          </div>
+
+          <div>
+            <strong style="font-size:0.95rem;">Family members</strong>
+            <div id="family-members-list" class="v-muted" style="margin-top:4px;">No family members yet.</div>
+          </div>
+
+          <div id="family-member-join-card" style="padding-top:12px; border-top:1px solid var(--border-hairline); display:flex; flex-direction:column; gap:8px;">
+            <strong style="font-size:0.95rem;">Join a family laptop</strong>
+            <p class="v-muted" style="margin:0; font-size:0.86rem;">Your photos stay locked with your own key. The laptop owner can store them but cannot see them.</p>
+            <input id="family-join-code-input" class="v-input" type="text" placeholder="Enter code (e.g. VLT-4F7K-92QM)" />
+            <button id="family-join-submit-btn" class="v-btn v-btn--primary" type="button">Join</button>
+            <p id="family-join-status" class="v-muted" style="margin:0;"></p>
+            <div id="family-leave-actions" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
+              <button id="family-download-back-btn" class="v-btn v-btn--sm" type="button">Download everything back</button>
+              <button id="family-leave-30d-btn" class="v-btn v-btn--sm" type="button">Leave and keep photos for 30 days</button>
             </div>
           </div>
         </div>
+      </section>
 
-        <div id="family-pending-card" class="v-card" style="display:flex; flex-direction:column; gap:10px;">
-          <h2 class="v-display-md" style="margin:0;">Waiting to join</h2>
-          <div id="family-pending-list" style="color:var(--text-muted);">No one waiting right now.</div>
-        </div>
+      <!-- TAB 4: STORAGE -->
+      <section id="view-storage" class="spa-view hidden">
+        <h1 class="v-display-xl">Storage</h1>
 
-        <div id="family-members-card" class="v-card" style="display:flex; flex-direction:column; gap:10px;">
-          <h2 class="v-display-md" style="margin:0;">Family members</h2>
-          <div id="family-members-list" style="color:var(--text-muted);">No family members yet.</div>
-        </div>
-
-        <div id="family-member-join-card" class="v-card" style="display:flex; flex-direction:column; gap:10px;">
-          <h2 class="v-display-md" style="margin:0;">Store on a family laptop</h2>
-          <p style="margin:0; color:var(--text-muted);">Your photos stay locked with your own key. The laptop owner can store them but cannot see them.</p>
-          <input id="family-join-code-input" type="text" placeholder="Enter code (e.g. VLT-4F7K-92QM)" style="padding:14px 16px; border-radius:20px; background:rgba(255,255,255,0.06); color:var(--text-main); border:1px solid rgba(255,255,255,0.12);" />
-          <button id="family-join-submit-btn" class="v-btn v-btn--primary" type="button">Join</button>
-          <p id="family-join-status" style="margin:0; color:var(--text-muted);"></p>
-          <div id="family-leave-actions" class="hidden" style="display:flex; flex-direction:column; gap:8px; margin-top:6px;">
-            <button id="family-download-back-btn" class="v-btn" type="button">Download everything back</button>
-            <button id="family-leave-30d-btn" class="v-btn" type="button">Leave and keep my photos on the laptop for 30 days</button>
+        <div class="v-card" style="display:flex; flex-direction:column; gap:10px;">
+          <h2 class="v-display-md">Where your photos live</h2>
+          <div class="v-row">
+            <div>
+              <strong>1. Encrypted phone vault</strong>
+              <div class="v-muted" style="font-size:0.84rem;">Local encrypted copies &amp; thumbnails</div>
+            </div>
+            <span id="storage-phone-used" class="v-pill">0 MB</span>
+          </div>
+          <div class="v-row">
+            <div>
+              <strong>2. Personal laptop storage</strong>
+              <div class="v-muted" style="font-size:0.84rem;">Desktop\Vaultline Photos</div>
+            </div>
+            <span id="storage-laptop-status" class="v-pill">Checking</span>
+          </div>
+          <div class="v-row">
+            <div>
+              <strong>3. Family laptop storage</strong>
+              <div class="v-muted" style="font-size:0.84rem;">Locked member folders (when joined)</div>
+            </div>
+            <span id="storage-family-status" class="v-pill">Not joined</span>
+          </div>
+          <div class="v-row">
+            <div>
+              <strong>4. Remote cloud relay</strong>
+              <div class="v-muted" style="font-size:0.84rem;">Temporary encrypted transit until verified on laptop</div>
+            </div>
+            <span id="storage-cloud-used" class="v-pill">0 MB</span>
           </div>
         </div>
-      </section>
 
-      <!-- TAB 4: KEYS -->
-      <section id="view-keys" class="spa-view hidden">
-        <h1 class="v-display-xl">Your keys</h1>
-        <div class="v-card v-stagger" style="display:flex; flex-direction:column; gap:12px;">
-          <p style="margin:0; color:var(--text-muted);">These words are the only way to get your photos back if you forget your password. Write them down and keep them somewhere safe.</p>
-          <a href="/account.html" class="v-btn v-btn--primary" style="width:100%;">Open Account &amp; Keys</a>
+        <div class="v-card" style="display:flex; flex-direction:column; gap:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h2 class="v-display-md">Storage health</h2>
+            <span id="storage-health-pill" class="v-pill v-pill--success">2-copy rule active</span>
+          </div>
+          <p class="v-muted" style="margin:0;">Vaultline never deletes a phone photo until it verifies at least two safe copies elsewhere.</p>
+          <button id="storage-open-free-space" class="v-btn v-btn--primary" type="button">Free up phone space</button>
+          <button id="storage-clear-cache-btn" class="v-btn" type="button">Clear local thumbnail cache</button>
         </div>
       </section>
 
-      <!-- LAZY SECONDARY SCREENS -->
-      <section id="view-more" class="spa-view hidden">
-        <div style="display:flex; align-items:center; justify-content:space-between;">
-          <h1 class="v-display-xl">More</h1>
-          <button class="v-btn" type="button" style="min-height:48px;" onclick="location.hash='#/photos'">Back</button>
+      <!-- TAB 5: SETTINGS -->
+      <section id="view-settings" class="spa-view hidden">
+        <h1 class="v-display-xl">Settings</h1>
+
+        <!-- Appearance -->
+        <div class="v-card">
+          <div class="v-row">
+            <div>
+              <strong>Appearance</strong>
+              <div class="v-muted" style="font-size:0.84rem;">Switch between warm dark and light themes</div>
+            </div>
+            <button id="settings-theme-toggle" class="v-btn v-btn--sm" type="button">Dark mode</button>
+          </div>
         </div>
-        <div id="spa-more-body" class="v-card">Loading...</div>
+
+        <!-- Account & Security -->
+        <div class="v-card" style="display:flex; flex-direction:column; gap:4px;">
+          <h2 class="v-display-md" style="margin-bottom:6px;">Account &amp; Security</h2>
+          <div class="v-row">
+            <div>
+              <strong>Account &amp; Recovery Keys</strong>
+              <div class="v-muted" style="font-size:0.84rem;">12 recovery words, password, and emergency kit</div>
+            </div>
+            <a href="/account.html" class="v-btn v-btn--sm">Open</a>
+          </div>
+          <div class="v-row">
+            <div>
+              <strong>Encryption</strong>
+              <div class="v-muted" style="font-size:0.84rem;">XChaCha20-Poly1305 (libsodium) on-device</div>
+            </div>
+            <span class="v-pill v-pill--success">Active</span>
+          </div>
+        </div>
+
+        <!-- Automatic Backup Preferences -->
+        <div class="v-card" style="display:flex; flex-direction:column; gap:10px;">
+          <h2 class="v-display-md">Backup preferences</h2>
+          <label class="v-row" style="cursor:pointer;">
+            <span>Wi-Fi only</span>
+            <input id="chk-auto-wifi" type="checkbox" checked style="width:22px; height:22px; accent-color: var(--brass);" />
+          </label>
+          <label class="v-row" style="cursor:pointer;">
+            <span>Only while charging</span>
+            <input id="chk-auto-charge" type="checkbox" checked style="width:22px; height:22px; accent-color: var(--brass);" />
+          </label>
+          <button id="btn-keep-running" class="v-btn" type="button" style="width:100%;">Keep backups running (battery guide)</button>
+        </div>
+
+        <!-- Advanced & Legal -->
+        <div class="v-card" style="display:flex; flex-direction:column; gap:8px;">
+          <h2 class="v-display-md">Tools &amp; Privacy</h2>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <a href="/files.html" class="v-btn v-btn--sm">Files</a>
+            <a href="/memories.html" class="v-btn v-btn--sm">Memories</a>
+            <a href="/cleanup.html" class="v-btn v-btn--sm">Cleanup &amp; Trash</a>
+            <a href="/privacy.html" class="v-btn v-btn--sm">Privacy Policy</a>
+          </div>
+          <p class="v-muted" style="margin:6px 0 0; font-size:0.82rem; text-align:center;">Vaultline v1.0 &middot; End-to-end encrypted</p>
+        </div>
       </section>
+
     </main>
 
-    <!-- Upload Modal -->
-    <div id="spa-upload-modal" class="hidden" style="position:fixed; inset:0; z-index:75; background:var(--bg-void); padding:calc(20px + env(safe-area-inset-top)) 16px 40px; overflow-y:auto;">
-      <div class="v-card" style="max-width:480px; margin:0 auto; display:flex; flex-direction:column; gap:14px;">
+    <!-- Full-Screen Photo & Video Viewer -->
+    <div id="spa-viewer" class="hidden" style="position:fixed; inset:0; z-index:80; background:#000; display:flex; flex-direction:column; justify-content:space-between; padding:calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <button id="spa-viewer-close" class="v-btn v-btn--sm" type="button">Close</button>
+        <span id="spa-viewer-title" style="color:#fff; font-size:0.9rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
+        <button id="spa-viewer-fav" class="v-btn v-btn--sm" type="button">Fav</button>
+      </div>
+      <img id="spa-viewer-img" alt="" style="max-width:100%; max-height:72dvh; object-fit:contain; margin:auto;" />
+      <div style="display:flex; justify-content:space-between; gap:8px;">
+        <button id="spa-viewer-prev" class="v-btn v-btn--sm" type="button">Previous</button>
+        <button id="spa-viewer-download" class="v-btn v-btn--sm" type="button">Download</button>
+        <button id="spa-viewer-next" class="v-btn v-btn--sm" type="button">Next</button>
+      </div>
+    </div>
+
+    <!-- Upload Sheet -->
+    <div id="spa-upload-modal" class="v-modal-backdrop hidden">
+      <div class="v-sheet">
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <h2 class="v-display-md">Upload photos</h2>
-          <button id="spa-close-upload" class="v-btn" type="button" style="min-height:48px; padding:8px 16px;">Close</button>
+          <button id="spa-upload-close" class="v-btn v-btn--sm" type="button">Close</button>
         </div>
-        <input id="spa-upload-input" class="line-input" type="file" accept="image/*,video/*" multiple />
-        <div id="upload-pw-wrap" class="hidden">
-          <input id="spa-upload-pw" class="line-input" type="password" placeholder="Enter password once" />
+        <div id="upload-pw-wrap" style="display:flex; flex-direction:column; gap:6px;">
+          <label for="upload-pw-input" class="v-label">Vault password (for this session)</label>
+          <input id="upload-pw-input" class="v-input" type="password" placeholder="Enter password" />
         </div>
-        <button id="spa-upload-start-btn" class="v-btn v-btn--primary" type="button" style="width:100%;">Upload</button>
-        <div style="display:flex; align-items:center; gap:12px;">
-          <svg id="spa-upload-cloud" width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#E5A94C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/>
-            <path id="spa-upload-check" d="M9 13l2 2 4-4" stroke="#7AA36E" stroke-dasharray="48" stroke-dashoffset="48"/>
-          </svg>
-          <p id="spa-upload-status" style="margin:0; color:var(--text-muted);"></p>
-        </div>
+        <input id="spa-upload-files" class="v-input" type="file" accept="image/*,video/*" multiple />
+        <button id="spa-upload-start" class="v-btn v-btn--primary" type="button" style="width:100%;">Encrypt &amp; Upload</button>
+        <p id="spa-upload-status" class="v-muted" style="margin:0;"></p>
       </div>
     </div>
 
-    <!-- Full-Screen Photo Viewer -->
-    <div id="spa-viewer" class="viewer-overlay hidden">
-      <button id="spa-viewer-close" class="v-btn" type="button" style="position:fixed; top:calc(16px + env(safe-area-inset-top)); right:16px; z-index:95; min-height:48px;">Close</button>
-      <img id="spa-viewer-img" alt="Photo" />
-    </div>
-
-    <!-- Permission Explanation Modal -->
-    <div id="spa-perm-modal" class="hidden" style="position:fixed; inset:0; z-index:85; background:var(--bg-void); padding:calc(28px + env(safe-area-inset-top)) 16px 40px; overflow-y:auto;">
-      <div class="v-card" style="max-width:460px; margin:0 auto; display:flex; flex-direction:column; gap:14px;">
+    <!-- Photo Permission Sheet -->
+    <div id="spa-perm-modal" class="v-modal-backdrop hidden">
+      <div class="v-sheet">
         <h2 id="perm-modal-title" class="v-display-md">Allow photo access</h2>
-        <p id="perm-modal-body" style="margin:0; color:var(--text-muted);">To back up your photos, the app needs to see them. Only you can open them.</p>
-        <button id="btn-grant-media-perm" class="v-btn v-btn--primary" type="button" style="width:100%;">Allow access</button>
-        <button id="btn-open-android-settings" class="v-btn hidden" type="button" style="width:100%;">Open Android settings</button>
-        <button id="btn-close-perm-modal" class="v-btn" type="button" style="width:100%;">Not now</button>
+        <p id="perm-modal-body" class="v-muted" style="margin:0;">To back up your photos, Vaultline needs to read them. Only you can open them.</p>
+        <button id="btn-grant-media-perm" class="v-btn v-btn--primary" type="button">Allow photo access</button>
+        <button id="btn-open-android-settings" class="v-btn hidden" type="button">Open Android settings</button>
+        <button id="btn-close-perm-modal" class="v-btn v-btn--ghost" type="button">Not now</button>
       </div>
     </div>
 
-    <!-- Keep Backups Running Guide Modal -->
-    <div id="spa-battery-modal" class="hidden" style="position:fixed; inset:0; z-index:85; background:var(--bg-void); padding:calc(24px + env(safe-area-inset-top)) 16px 40px; overflow-y:auto;">
-      <div class="v-card" style="max-width:480px; margin:0 auto; display:flex; flex-direction:column; gap:14px;">
+    <!-- Keep Backups Running Sheet -->
+    <div id="spa-battery-modal" class="v-modal-backdrop hidden">
+      <div class="v-sheet">
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <h2 class="v-display-md">Keep backups running</h2>
-          <button id="btn-close-battery-modal" class="v-btn" type="button" style="min-height:44px; padding:6px 14px;">Close</button>
+          <button id="btn-close-battery-modal" class="v-btn v-btn--sm" type="button">Close</button>
         </div>
-        <p style="margin:0; color:var(--text-muted);">Some phones stop backup apps when the screen is off. Allow unrestricted battery use so your photos back up automatically.</p>
-        <button id="btn-open-battery-settings" class="v-btn v-btn--primary" type="button" style="width:100%;">Open battery settings</button>
-        <div id="brand-battery-list" style="display:flex; flex-direction:column; gap:10px;"></div>
+        <p class="v-muted" style="margin:0;">Some phones stop background backups to save battery. Allow Vaultline to run unrestricted:</p>
+        <button id="btn-open-battery-settings" class="v-btn v-btn--primary" type="button">Open battery settings</button>
+        <div id="brand-battery-list" style="display:flex; flex-direction:column; gap:8px;"></div>
       </div>
     </div>
 
-    <!-- Real Free Up Phone Space Modal -->
-    <div id="spa-free-space-modal" class="hidden" style="position:fixed; inset:0; z-index:85; background:var(--bg-void); padding:calc(24px + env(safe-area-inset-top)) 16px 40px; overflow-y:auto;">
-      <div class="v-card" style="max-width:480px; margin:0 auto; display:flex; flex-direction:column; gap:14px;">
+    <!-- Real Free Up Phone Space Sheet -->
+    <div id="spa-free-space-modal" class="v-modal-backdrop hidden">
+      <div class="v-sheet">
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <h2 class="v-display-md">Free up phone space</h2>
-          <button id="btn-close-free-space" class="v-btn" type="button" style="min-height:44px; padding:6px 14px;">Cancel</button>
+          <button id="btn-close-free-space" class="v-btn v-btn--sm" type="button">Cancel</button>
         </div>
         <p id="free-space-summary-line" style="margin:0; font-weight:700;">Checking safely stored photos...</p>
-        <label style="display:flex; align-items:center; gap:8px; font-size:0.95rem;"><input id="chk-exclude-favs" type="checkbox" checked /> Exclude favourites</label>
-        <label style="display:flex; align-items:center; gap:8px; font-size:0.95rem;"><input id="chk-exclude-albums" type="checkbox" /> Exclude albums</label>
-        <div id="free-space-review-list" style="max-height:180px; overflow-y:auto; font-size:0.88rem; color:var(--text-muted);"></div>
-        <button id="btn-confirm-free-space" class="v-btn v-btn--danger" type="button" style="width:100%;">Remove from this phone</button>
-        <p id="free-space-result-line" style="margin:0; color:var(--text-muted); font-size:0.92rem;"></p>
+        <label style="display:flex; align-items:center; gap:8px;"><input id="chk-exclude-favs" type="checkbox" checked /> Exclude favourites</label>
+        <label style="display:flex; align-items:center; gap:8px;"><input id="chk-exclude-albums" type="checkbox" /> Exclude albums</label>
+        <div id="free-space-review-list" class="v-muted" style="max-height:160px; overflow-y:auto;"></div>
+        <button id="btn-confirm-free-space" class="v-btn v-btn--danger" type="button">Remove from this phone</button>
+        <p id="free-space-result-line" class="v-muted" style="margin:0;"></p>
       </div>
     </div>
 
-    <!-- Permanent Bottom Navigation Bar (Never Reloads) -->
-    <nav id="spa-bottom-nav" class="v-bottom-nav">
+    <!-- Permanent 5-Tab Bottom Navigation Bar -->
+    <nav id="spa-bottom-nav" class="v-bottom-nav" aria-label="Main navigation">
       <button type="button" data-route="home" class="active">
         <svg class="v-icon" viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 10v10h14V10"/></svg>
         Home
       </button>
       <button type="button" data-route="photos">
         <svg class="v-icon" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
-        My photos
+        Photos
       </button>
-      <button type="button" data-route="laptop">
+      <button type="button" data-route="devices">
         <svg class="v-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><line x1="2" y1="20" x2="22" y2="20"/></svg>
-        Laptop
+        Devices
       </button>
-      <button type="button" data-route="keys">
-        <svg class="v-icon" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="M21 2l-9.6 9.6"/></svg>
-        Keys
+      <button type="button" data-route="storage">
+        <svg class="v-icon" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></svg>
+        Storage
+      </button>
+      <button type="button" data-route="settings">
+        <svg class="v-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        Settings
       </button>
     </nav>
 
-    <script type="module" src="/src/appShell.js"></script>
   </body>
 </html>
