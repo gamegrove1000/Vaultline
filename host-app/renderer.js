@@ -21,8 +21,10 @@ const refreshBtn = document.getElementById('refresh-btn');
 const logoutBtn = document.getElementById('logout-btn');
 
 const chkStartup = document.getElementById('chk-startup');
+const chkKeepAwake = document.getElementById('chk-keep-awake');
 const chkPlugged = document.getElementById('chk-plugged');
 const chkWifi = document.getElementById('chk-wifi');
+const lastCheckedLabel = document.getElementById('last-checked-label');
 
 const syncNowBtn = document.getElementById('sync-now-btn');
 const pauseBtn = document.getElementById('pause-btn');
@@ -57,6 +59,7 @@ function renderState(state) {
   accountLabel.textContent = `Signed in as: ${state.email}`;
   folderPathEl.textContent = state.storageFolder || 'No storage folder selected yet.';
   chkStartup.checked = state.launchAtStartup !== false;
+  if (chkKeepAwake) chkKeepAwake.checked = state.keepAwakeWhileMoving !== false;
   chkPlugged.checked = Boolean(state.onlyWhenPluggedIn);
   chkWifi.checked = Boolean(state.wifiOnly);
 
@@ -85,8 +88,28 @@ function renderState(state) {
   itemsListEl.replaceChildren(frag);
 }
 
+function formatRelativeTime(iso) {
+  if (!iso) return 'just now';
+  const diffSec = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+  if (diffSec < 60) return 'just now';
+  const mins = Math.round(diffSec / 60);
+  if (mins < 60) return `${mins} minute${mins === 1 ? '' : 's'} ago`;
+  const hrs = Math.round(mins / 60);
+  return `${hrs} hour${hrs === 1 ? '' : 's'} ago`;
+}
+
 function renderTransferStatus(status) {
   if (!status) return;
+  if (statusCircleEl && status.health) {
+    statusCircleEl.textContent = status.health.label;
+    statusCircleEl.style.borderColor =
+      status.health.level === 'green' ? '#7c9a7e'
+      : status.health.level === 'yellow' ? '#e8ad48'
+      : '#b5483f';
+  }
+  if (lastCheckedLabel) {
+    lastCheckedLabel.textContent = `Last checked ${formatRelativeTime(status.lastCheckedAt)}`;
+  }
   const onlineText = navigator.onLine ? 'Online' : 'Offline';
   const powerText = status.powerState?.onBattery
     ? `On battery (${status.powerState.batteryPercent ?? '--'}%)`
@@ -228,6 +251,9 @@ freeLaptopSpaceBtn?.addEventListener('click', async () => {
 
 chkStartup.addEventListener('change', async () => {
   await window.vaultHost.updateSettings({ launchAtStartup: chkStartup.checked });
+});
+chkKeepAwake?.addEventListener('change', async () => {
+  await window.vaultHost.updateSettings({ keepAwakeWhileMoving: chkKeepAwake.checked });
 });
 chkPlugged.addEventListener('change', async () => {
   await window.vaultHost.updateSettings({ onlyWhenPluggedIn: chkPlugged.checked });

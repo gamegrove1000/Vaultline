@@ -172,3 +172,11 @@
 ## What Is Next
 - **Part 4 & Final Checks:** Always-on Laptop app hardening (single instance, `--hidden` tray startup, crash self-restart & sanitized log, tray health states, 60s heartbeat, auto-update, Windows `.exe` / Mac `.dmg` installer config) and `DAILY_USE_REPORT.md`.
 - Create the Cloudflare Worker for presigned R2 upload/download URLs, wire up multi-image R2 upload, and add the second photo-viewing page (`decrypt.html`).
+
+## Daily Use Upgrade (Parts 1–4)
+- **Part 1 (Android Photo Library):** Added native Kotlin `PhotoLibraryPlugin.kt` using `MediaStore` with `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_VISUAL_USER_SELECTED`, and `READ_EXTERNAL_STORAGE` (Android <=12), plus friendly permission rationale and partial-access guidance.
+  - *Android Permission Reasons (for Google Play):* `READ_MEDIA_IMAGES` & `READ_MEDIA_VIDEO` read the user's photos/videos so Vaultline can encrypt and back them up to their private cloud and laptop; `READ_MEDIA_VISUAL_USER_SELECTED` supports Android 14+ partial access; `ACCESS_MEDIA_LOCATION` preserves GPS metadata in encrypted backups; `RECEIVE_BOOT_COMPLETED`, `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, and `POST_NOTIFICATIONS` keep background backups running reliably with a quiet notification.
+- **Part 2 (Background Auto-Backup):** Added `AutoBackupWorker.kt` (`WorkManager`), `BootReceiver.kt`, Wi-Fi/charging defaults, `src/autoBackup.js`, and "Keep backups running" battery optimization guides for Xiaomi, Samsung, Oppo, Realme, Vivo, and OnePlus.
+- **Part 3 (Real Free Up Space):** Implemented `MediaStore.createDeleteRequest` in `PhotoLibraryPlugin.kt` with live hash re-verification, batching of 50, album/favourite exclusions, and 5 safety tests in `tests/freeUpSpaceReal.test.js`.
+- **Part 4 (Always-On Laptop App):** Updated `host-app/main.js`, `host-app/index.html`, `host-app/renderer.js`, `host-app/package.json`, and added `host-app/crashGuard.js` and `host-app/autoUpdate.js` for login startup (`--hidden`), single-instance lock, 10s sleep/wake reconnect, `powerSaveBlocker` toggle, sanitized crash self-restart, tray health indicator, 60s heartbeat, silent auto-update, lid-closed help note, and `electron-builder` NSIS/DMG installer targets.
+- **Final Checks:** Added `tests/dailyUse.test.js` and `DAILY_USE_REPORT.md` covering all 11 daily-use scenarios.

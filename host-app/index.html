@@ -106,6 +106,7 @@
     <div id="dashboard-view" class="hidden">
       <div class="box" style="text-align:center;">
         <div id="host-status-circle" class="status-circle">All photos are on this laptop</div>
+        <p id="last-checked-label" class="meta" style="margin-top:0;">Last checked just now</p>
         <p id="account-label" class="meta"></p>
         <button id="sync-now-btn" type="button">Get photos from cloud now</button>
         <button id="open-folder-btn" class="secondary" type="button">Open my photos folder</button>
@@ -116,9 +117,18 @@
         <summary style="cursor:pointer; font-weight:700;">Settings</summary>
         <div style="margin-top:0.75rem;">
           <p id="folder-path" class="meta"></p>
-          <label class="inline-check"><input id="chk-startup" type="checkbox" checked /> Start when laptop turns on</label>
+          <label class="inline-check"><input id="chk-startup" type="checkbox" checked /> Start when I log in (runs quietly in tray)</label>
+          <label class="inline-check"><input id="chk-keep-awake" type="checkbox" checked /> Keep my laptop awake while photos are moving</label>
           <label class="inline-check"><input id="chk-plugged" type="checkbox" /> Only transfer when plugged in</label>
           <label class="inline-check"><input id="chk-wifi" type="checkbox" /> Wi-Fi only</label>
+          <div style="margin-top:0.9rem; padding:0.85rem; border-radius:16px; background:#0c0b0a; border:1px solid rgba(255,248,236,0.1);">
+            <strong style="font-size:0.95rem;">Closing your laptop lid</strong>
+            <p class="meta" style="margin:0.35rem 0 0;">
+              Closing the lid usually puts a laptop to sleep and pauses transfers.
+              <br /><strong>Windows:</strong> Control Panel &rarr; Power Options &rarr; Choose what closing the lid does &rarr; set &ldquo;Plugged in&rdquo; to &ldquo;Do nothing&rdquo;.
+              <br /><strong>Mac:</strong> System Settings &rarr; Battery &rarr; Options &rarr; turn on &ldquo;Prevent automatic sleeping when the display is off&rdquo; while plugged in.
+            </p>
+          </div>
           <button id="choose-folder-btn" class="secondary" type="button">Change photos folder</button>
           <button id="logout-btn" class="secondary" type="button">Sign out</button>
 

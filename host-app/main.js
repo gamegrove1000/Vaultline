@@ -4,6 +4,8 @@ const fs = require('node:fs');
 const { syncVaultItems } = require('./syncEngine.js');
 const { importFromFolder } = require('./importEngine.js');
 const { HostTransferManager } = require('./transferManager.js');
+const { installCrashGuard } = require('./crashGuard.js');
+const { initAutoUpdater } = require('./autoUpdate.js');
 
 let mainWindow = null;
 let tray = null;
@@ -12,6 +14,21 @@ let transferManager = null;
 let powerBlockerId = null;
 let networkOnline = true;
 let networkMetered = false;
+let lastCheckedAt = null;
+let lastHeartbeatAt = null;
+
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+}
 
 function getDefaultDesktopFolder() {
   try {
@@ -35,6 +52,7 @@ function loadConfig() {
     if (cfg.launchAtStartup === undefined) cfg.launchAtStartup = true;
     if (cfg.onlyWhenPluggedIn === undefined) cfg.onlyWhenPluggedIn = false;
     if (cfg.wifiOnly === undefined) cfg.wifiOnly = false;
+    if (cfg.keepAwakeWhileMoving === undefined) cfg.keepAwakeWhileMoving = true;
     if (cfg.storageFolder) fs.mkdirSync(cfg.storageFolder, { recursive: true });
     return cfg;
   } catch {
@@ -47,6 +65,7 @@ function loadConfig() {
       launchAtStartup: true,
       onlyWhenPluggedIn: false,
       wifiOnly: false,
+      keepAwakeWhileMoving: true,
     };
   }
 }
@@ -82,11 +101,12 @@ function listVaultItems(storageFolder) {
   return walkFiles(storageFolder, storageFolder);
 }
 
-function createWindow() {
+function createWindow({ hidden = false } = {}) {
   mainWindow = new BrowserWindow({
     width: 680,
     height: 600,
-    title: 'Vaultline Host',
+    show: !hidden,
+    title: 'Vaultline Laptop',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -105,15 +125,39 @@ function createWindow() {
   });
 }
 
-function createTray() {
-  const iconPath = path.join(__dirname, 'tray-icon.png');
-  const icon = nativeImage.createFromPath(iconPath);
-  tray = new Tray(icon);
-  tray.setToolTip('Vaultline Host — Running in background');
+function getTrayHealthSummary(status) {
+  if (status?.pauseReason || (status?.failures && status.failures.length > 0)) {
+    return {
+      level: 'red',
+      label: 'Needs attention',
+      detail: status.pauseReason || 'Some photos could not be copied. Tap to retry.',
+    };
+  }
+  if ((status?.transferringCount || 0) > 0 || (status?.waitingCount || 0) > 0) {
+    return {
+      level: 'yellow',
+      label: 'Getting your photos',
+      detail: `${status.transferringCount || 0} moving, ${status.waitingCount || 0} waiting`,
+    };
+  }
+  return {
+    level: 'green',
+    label: 'All photos are here',
+    detail: 'Everything is backed up on this laptop.',
+  };
+}
 
+function updateTrayHealth(status) {
+  if (!tray) return;
+  const health = getTrayHealthSummary(status);
+  const dot = health.level === 'green' ? '●' : health.level === 'yellow' ? '◐' : '▲';
+  tray.setToolTip(`Vaultline Laptop — ${health.label}`);
   const contextMenu = Menu.buildFromTemplate([
+    { label: `${dot} ${health.label}`, enabled: false },
+    { label: health.detail, enabled: false },
+    { type: 'separator' },
     {
-      label: 'Open Vaultline Host',
+      label: 'Open Vaultline Laptop',
       click: () => {
         if (mainWindow) {
           mainWindow.show();
@@ -121,17 +165,27 @@ function createTray() {
         }
       },
     },
+    {
+      label: 'Get photos from cloud now',
+      click: () => triggerHostCheck('tray-manual'),
+    },
     { type: 'separator' },
     {
-      label: 'Quit Vaultline Host',
+      label: 'Quit Vaultline Laptop',
       click: () => {
         isQuitting = true;
         app.quit();
       },
     },
   ]);
-
   tray.setContextMenu(contextMenu);
+}
+
+function createTray() {
+  const iconPath = path.join(__dirname, 'tray-icon.png');
+  const icon = nativeImage.createFromPath(iconPath);
+  tray = new Tray(icon);
+  updateTrayHealth({});
   tray.on('double-click', () => {
     if (mainWindow) {
       mainWindow.show();
@@ -155,9 +209,11 @@ function ensureTransferManager() {
         metered: networkMetered,
       }),
       onPowerBlockerChange: (active) => {
-        if (active && powerBlockerId === null) {
+        const latestCfg = loadConfig();
+        const allowWakeLock = latestCfg.keepAwakeWhileMoving !== false;
+        if (active && allowWakeLock && powerBlockerId === null) {
           powerBlockerId = powerSaveBlocker.start('prevent-app-suspension');
-        } else if (!active && powerBlockerId !== null) {
+        } else if ((!active || !allowWakeLock) && powerBlockerId !== null) {
           if (powerSaveBlocker.isStarted(powerBlockerId)) {
             powerSaveBlocker.stop(powerBlockerId);
           }
@@ -165,8 +221,15 @@ function ensureTransferManager() {
         }
       },
       onStatusChange: (status) => {
+        const enriched = {
+          ...status,
+          lastCheckedAt,
+          lastHeartbeatAt,
+          health: getTrayHealthSummary(status),
+        };
+        updateTrayHealth(enriched);
         if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('transfer-status', status);
+          mainWindow.webContents.send('transfer-status', enriched);
         }
       },
       downloadChunk: async (item, offset) => {
@@ -186,32 +249,67 @@ function ensureTransferManager() {
 }
 
 function triggerHostCheck(reason = 'manual') {
+  lastCheckedAt = new Date().toISOString();
   const config = loadConfig();
   if (!config.loggedIn || !config.storageFolder) return;
   const tm = ensureTransferManager();
   if (tm.queue.length > 0 && !tm.paused) {
     tm.processQueue().catch(() => {});
   }
+  const status = {
+    ...tm.getStatus(),
+    lastTrigger: reason,
+    lastCheckedAt,
+    lastHeartbeatAt,
+    health: getTrayHealthSummary(tm.getStatus()),
+  };
+  updateTrayHealth(status);
   if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('transfer-status', { ...tm.getStatus(), lastTrigger: reason });
+    mainWindow.webContents.send('transfer-status', status);
+  }
+}
+
+function sendHeartbeat() {
+  lastHeartbeatAt = new Date().toISOString();
+  if (transferManager && mainWindow && !mainWindow.isDestroyed()) {
+    const status = {
+      ...transferManager.getStatus(),
+      lastCheckedAt,
+      lastHeartbeatAt,
+      health: getTrayHealthSummary(transferManager.getStatus()),
+    };
+    mainWindow.webContents.send('transfer-status', status);
   }
 }
 
 app.whenReady().then(() => {
+  if (!gotSingleInstanceLock) return;
+  installCrashGuard({ app, userDataDir: app.getPath('userData') });
+  initAutoUpdater({ isPackaged: app.isPackaged });
+
   const config = loadConfig();
   try {
-    app.setLoginItemSettings({ openAtLogin: config.launchAtStartup !== false });
+    app.setLoginItemSettings({
+      openAtLogin: config.launchAtStartup !== false,
+      args: ['--hidden'],
+    });
   } catch {
     // Ignore on unsupported dev platforms
   }
-  createWindow();
+  const startHidden = process.argv.includes('--hidden');
+  createWindow({ hidden: startHidden });
   createTray();
   ensureTransferManager();
   triggerHostCheck('startup');
+  sendHeartbeat();
 
-  powerMonitor.on('resume', () => triggerHostCheck('power-resume'));
-  powerMonitor.on('unlock-screen', () => triggerHostCheck('unlock'));
-  setInterval(() => triggerHostCheck('timer-60s'), 60_000);
+  // Reconnect within 10s after sleep/wake or screen unlock
+  powerMonitor.on('resume', () => setTimeout(() => triggerHostCheck('power-resume'), 1500));
+  powerMonitor.on('unlock-screen', () => setTimeout(() => triggerHostCheck('unlock'), 1500));
+  setInterval(() => {
+    sendHeartbeat();
+    triggerHostCheck('timer-60s');
+  }, 60_000);
 });
 
 app.on('window-all-closed', (event) => {
@@ -415,7 +513,10 @@ ipcMain.handle('update-host-settings', (_event, partial) => {
   if (typeof partial.launchAtStartup === 'boolean') {
     config.launchAtStartup = partial.launchAtStartup;
     try {
-      app.setLoginItemSettings({ openAtLogin: config.launchAtStartup });
+      app.setLoginItemSettings({
+        openAtLogin: config.launchAtStartup,
+        args: ['--hidden'],
+      });
     } catch {
       // ignore
     }
@@ -425,6 +526,9 @@ ipcMain.handle('update-host-settings', (_event, partial) => {
   }
   if (typeof partial.wifiOnly === 'boolean') {
     config.wifiOnly = partial.wifiOnly;
+  }
+  if (typeof partial.keepAwakeWhileMoving === 'boolean') {
+    config.keepAwakeWhileMoving = partial.keepAwakeWhileMoving;
   }
   saveConfig(config);
   const tm = ensureTransferManager();

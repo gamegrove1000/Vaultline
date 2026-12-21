@@ -5,12 +5,41 @@
   "description": "Vaultline desktop host app (Electron + plain JavaScript)",
   "main": "main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis",
+    "dist:mac": "electron-builder --mac dmg"
+  },
+  "build": {
+    "appId": "com.vaultline.host",
+    "productName": "Vaultline Laptop",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer.js",
+      "index.html",
+      "tray-icon.png",
+      "syncEngine.js",
+      "importEngine.js",
+      "transferManager.js",
+      "crashGuard.js",
+      "autoUpdate.js"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "mac": {
+      "target": "dmg"
+    }
   },
   "devDependencies": {
-    "electron": "^45.8.2"
+    "electron": "^45.8.2",
+    "electron-builder": "^26.0.12"
   },
   "dependencies": {
+    "electron-updater": "^6.6.2",
     "libsodium-wrappers-sumo": "^0.8.4"
   }
 }
