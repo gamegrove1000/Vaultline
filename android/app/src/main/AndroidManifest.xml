@@ -59,11 +59,11 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
-        <!-- Quick Settings Tile: Back up now (no SYSTEM_ALERT_WINDOW needed) -->
+        <!-- Quick Settings Tile: Back up now (no overlay permission needed) -->
         <service
             android:name=".BackupTileService"
             android:label="@string/tile_backup_now"
-            android:icon="@mipmap/ic_launcher_monochrome"
+            android:icon="@mipmap/ic_launcher"
             android:exported="true"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>

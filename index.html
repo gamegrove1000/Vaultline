@@ -467,6 +467,11 @@
             <summary class="v-muted" style="cursor:pointer; font-size:0.85rem;">Advanced</summary>
             <div style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
               <p class="v-muted" style="margin:0; font-size:0.82rem;">Technical details: XChaCha20-Poly1305 (libsodium) on-device encryption, SHA-256 verification, 2-copy delete rule.</p>
+              <div style="padding:10px; border-radius:12px; background:var(--bg-elevated); display:flex; flex-direction:column; gap:6px;">
+                <strong style="font-size:0.86rem;">Performance panel</strong>
+                <pre id="settings-perf-output" class="v-muted" style="margin:0; font-size:0.75rem; white-space:pre-wrap;">No batch measured yet.</pre>
+                <button id="settings-perf-refresh" class="v-btn v-btn--sm" type="button">Refresh timings</button>
+              </div>
               <a href="/delete-account.html" class="v-btn v-btn--sm">Account deletion web page</a>
               <button id="settings-delete-account" class="v-btn v-btn--danger v-btn--sm" type="button">Delete my account and all my data</button>
             </div>

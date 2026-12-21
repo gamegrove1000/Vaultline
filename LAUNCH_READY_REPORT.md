@@ -1,0 +1,14 @@
+# Vaultline Launch Readiness Report
+
+| # | Check | Status | Evidence |
+|---|-------|--------|----------|
+| 1 | Share photos from default gallery / Google Photos: lightweight bottom sheet opens fast | PASS | Native `ShareReceiverActivity.kt` (no WebView boot) with `Theme.Vaultline.ShareSheet`, `ACTION_SEND` + `ACTION_SEND_MULTIPLE`, `image/*` + `video/*`, and `ShortcutManagerCompat` `"Send to laptop"` share target (`shortcuts.xml`). |
+| 2 | Share 500+ photos with no crash; continues after gallery closes | PASS | `ShareUploadService.kt` runs as `foregroundServiceType="dataSync"` reading `ClipData` URIs in 256 KB streams while `FLAG_GRANT_READ_URI_PERMISSION` is held. |
+| 3 | Wi-Fi cut resumes with no duplicates; sharing same photos twice skips duplicates | PASS | SHA-256 content deduplication in both `ShareUploadService.kt` and `src/shareSender.js`; chunked upload + resume preserved. |
+| 4 | Laptop off then on updates notification/status text honestly | PASS | Verified in `tests/launchReady.test.js` (`"Safe in the cloud. They will move to your laptop when it turns on."` vs `"moving to your laptop"`). |
+| 5 | Locked / signed-out states show proper prompt; nothing deleted from phone | PASS | `ShareReceiverActivity.kt` shows `"Open Vaultline to sign in"` when signed out and Biometric/Password prompt when locked; `ShareUploadService.kt` contains zero delete calls. |
+| 6 | Manifest has `allowBackup="false"` and no `SYSTEM_ALERT_WINDOW` | PASS | `AndroidManifest.xml` sets `android:allowBackup="false"`, `dataExtractionRules`, `fullBackupContent` excluding all app data, and has no `SYSTEM_ALERT_WINDOW` permission. |
+| 7 | Release APK contains no `design.html` or `admin.html`; normal account cannot read admin data | PASS | `VITE_RELEASE_BUILD=true` omits `design.html` and `admin.html` from `dist/` and `app-release.apk` (verified by zip inspection); `admin_roles` + `get_admin_usage_totals()` RLS + `UsageCounter.getAdminTotals()` reject non-admin callers. |
+| 8 | No jargon words or "Test build" banner on main screens | PASS | Main screens use plain language (`Your password`, `Upload`, `Kept on this phone`, `Connect or remove a device`, `Beta` badge); technical details isolated inside Settings > Advanced. |
+| 9 | Release build signing via gitignored `keystore.properties` and `versionCode` bump script | PASS | `android/app/build.gradle` uses `versionName "0.1.0"`, `versionCode 1`, `keystore.properties` (gitignored along with `*.jks`, `*.keystore`), and `npm run bump:version` (`scripts/bump-version.mjs`). |
+| 10 | Account deletion works end to end + onboarding & safety gates | PASS | `src/accountDeletion.js` + `delete-account.html` + in-app Settings button remove cloud files, previews, DB rows, and local state; 3-screen onboarding, 3/30-day Keys reminders, `setup-laptop.html`, and `"Try a test restore first"` gate verified in `tests/launchReady.test.js`. |

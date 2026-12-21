@@ -36,7 +36,8 @@ import {
 import { initFamilyUi } from './familyUi.js';
 import { sendItemsToDestination } from './shareSender.js';
 import { deleteAccountAndAllData, buildSanitizedCrashReport } from './accountDeletion.js';
-import { getSupabaseClient } from './supabaseClient.js';
+import { perfTracker } from './perfMonitor.js';
+import { supabase } from './supabaseClient.js';
 import {
   isOnboardingComplete,
   markOnboardingComplete,
@@ -896,13 +897,18 @@ function initStorageAndSettingsUI() {
     }
   });
 
+  document.getElementById('settings-perf-refresh')?.addEventListener('click', () => {
+    const out = document.getElementById('settings-perf-output');
+    if (out) out.textContent = perfTracker.formatPlainSummary();
+    hapticLight();
+  });
+
   document.getElementById('settings-delete-account')?.addEventListener('click', async () => {
     const ok = typeof window !== 'undefined' && window.confirm
       ? window.confirm('Delete your account and all cloud files, previews, and data? This cannot be undone.')
       : true;
     if (!ok) return;
     try {
-      const supabase = getSupabaseClient();
       const { data } = supabase ? await supabase.auth.getUser() : { data: null };
       await deleteAccountAndAllData({
         userId: data?.user?.id || null,

@@ -132,5 +132,15 @@ class AutoBackupWorker(
             wm.cancelUniqueWork(TRIGGER_WORK)
             wm.cancelUniqueWork(IMMEDIATE_WORK)
         }
+
+        @JvmStatic
+        fun schedule(context: Context, enabled: Boolean = true, wifiOnly: Boolean = true, chargingOnly: Boolean = false) {
+            if (enabled) scheduleAll(context, wifiOnly, chargingOnly) else cancelAll(context)
+        }
+
+        @JvmStatic
+        fun runNow(context: Context) {
+            enqueueImmediate(context, wifiOnly = false, chargingOnly = false)
+        }
     }
 }
