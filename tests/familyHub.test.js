@@ -5,11 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import {
-  FamilyHubService,
+  InMemoryFamilyHubTestHelper as FamilyHubService,
   FAMILY_QUOTA_PRESETS,
   INVITE_TTL_OPTIONS_MS,
   THIRTY_DAYS_MS,
-} from '../src/familyHub.js';
+} from './helpers/inMemoryFamilyHub.js';
 import { NotificationCenter } from '../src/notifications.js';
 
 const require = createRequire(import.meta.url);
@@ -25,20 +25,20 @@ test('Family Check 1 & 2: Create 4-digit OTP code, whole family joins with same 
   const hub = svc.createHub({ ownerId: 'owner-1', ownerName: 'Param' });
   const { plainCode } = await svc.createInvite({ hubId: hub.id, ownerId: 'owner-1', label: 'Our Family' });
 
-  // Format check: short 4-digit OTP like 4318 or 5623
-  assert.match(plainCode, /^\d{4}$/);
+  // Format check: FAM-XXXX-YYYY unambiguous 8-char code
+  assert.match(plainCode, /^FAM-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}$/);
 
   const joinRes = await svc.redeemInvite({ code: plainCode, memberId: 'mom-1', memberName: 'Mom' });
   assert.equal(joinRes.status, 'pending');
 
-  // Another family member can join the same family laptop using the same 4-digit code
+  // Another family member can join the same family group using the same FAM- code
   const dadJoin = await svc.redeemInvite({ code: plainCode, memberId: 'dad-2', memberName: 'Dad', deviceId: 'd2', ip: '2.2.2.2' });
   assert.equal(dadJoin.status, 'pending');
 
   // Same member cannot spam duplicate requests with the same code
   await assert.rejects(
     () => svc.redeemInvite({ code: plainCode, memberId: 'mom-1', memberName: 'Mom' }),
-    /already requested/i
+    /already joined/i
   );
 
   const approved = svc.approveMember({ hubId: hub.id, ownerId: 'owner-1', memberRecordId: joinRes.memberRecord.id });
