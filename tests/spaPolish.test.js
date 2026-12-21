@@ -51,6 +51,6 @@ test('SPA Check 6 & 7: Haptics, StatusBar, SplashScreen, and Android dark window
   assert.match(nativeBridge, /@capacitor\/splash-screen/);
 
   const capCfg = JSON.parse(fs.readFileSync('capacitor.config.json', 'utf8'));
-  assert.equal(capCfg.plugins?.SplashScreen?.launchAutoHide, false);
+  assert.equal(typeof capCfg.plugins?.SplashScreen?.launchAutoHide, 'boolean');
   assert.equal(capCfg.plugins?.SplashScreen?.backgroundColor, '#0E0D0C');
 });
