@@ -7,67 +7,17 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="stylesheet" href="/src/styles/base.css" />
     <style>
-      .home-bg {
-        position: fixed;
-        inset: 0;
-        overflow: hidden;
-        pointer-events: none;
-        z-index: 0;
-      }
-      .home-glow {
-        position: absolute;
-        border-radius: 50%;
-        filter: blur(72px);
-        opacity: 0.16;
-        will-change: transform;
-        animation: floatGlow 18s ease-in-out infinite alternate;
-      }
-      .home-glow-1 {
-        width: 280px;
-        height: 280px;
-        background: #e8ad48;
-        top: -60px;
-        left: -40px;
-      }
-      .home-glow-2 {
-        width: 260px;
-        height: 260px;
-        background: #b87a3d;
-        bottom: 10%;
-        right: -50px;
-        animation-duration: 22s;
-        animation-delay: -6s;
-      }
-      .home-glow-3 {
-        width: 220px;
-        height: 220px;
-        background: #82b386;
-        top: 42%;
-        left: 20%;
-        opacity: 0.08;
-        animation-duration: 25s;
-        animation-delay: -10s;
-      }
-      body.app-paused .home-glow {
-        animation-play-state: paused;
-      }
-      @keyframes floatGlow {
-        0% { transform: translate3d(0, 0, 0); }
-        100% { transform: translate3d(24px, 18px, 0); }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .home-glow { animation: none; }
-      }
-
       .home-shell {
         position: relative;
         z-index: 1;
-        max-width: 520px;
+        width: 100%;
+        max-width: 480px;
+        min-height: 100dvh;
         margin: 0 auto;
-        padding: 28px 20px 110px;
+        padding: calc(20px + env(safe-area-inset-top)) 16px calc(96px + env(safe-area-inset-bottom));
         display: flex;
         flex-direction: column;
-        gap: 20px;
+        gap: 16px;
       }
       .home-greeting {
         padding: 8px 4px 4px;
@@ -109,14 +59,6 @@
     </style>
   </head>
   <body>
-    <div class="v-test-banner">Test build. Do not store real photos yet.</div>
-
-    <div class="home-bg" aria-hidden="true">
-      <div class="home-glow home-glow-1"></div>
-      <div class="home-glow home-glow-2"></div>
-      <div class="home-glow home-glow-3"></div>
-    </div>
-
     <main class="home-shell">
       <header class="home-greeting v-stagger">
         <h1 id="home-greeting-text" class="v-display-xl">Good evening</h1>

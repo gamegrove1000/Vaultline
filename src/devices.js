@@ -168,7 +168,7 @@ async function ensureThisDevice() {
     const storedInKeystore = await savePrivateDeviceKey(privateKeyB64);
     thisDevice = {
       id: `dev-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      name: 'Command Browser',
+      name: 'This phone',
       type: 'web',
       publicKeyB64,
       ...(storedInKeystore ? {} : { privateKeyB64 }),
