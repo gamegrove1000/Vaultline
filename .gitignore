@@ -11,6 +11,12 @@ dist/
 .DS_Store
 Thumbs.db
 
+# Release signing secrets (NEVER commit to GitHub)
+keystore.properties
+android/keystore.properties
+*.jks
+*.keystore
+
 # Editor & native build artifacts
 .idea/
 host-app/node_modules/

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Delete Account — Vaultline</title>
+    <link rel="stylesheet" href="/src/styles/base.css" />
+  </head>
+  <body style="padding:24px 16px; max-width:560px; margin:0 auto;">
+    <main style="display:flex; flex-direction:column; gap:16px;">
+      <a href="/index.html" class="v-btn v-btn--sm" style="align-self:flex-start;">Back to Vaultline</a>
+      <h1 class="v-display-xl">Delete my account and all my data</h1>
+      <div class="v-card" style="display:flex; flex-direction:column; gap:12px;">
+        <p class="v-muted" style="margin:0;">
+          Deleting your Vaultline account permanently removes your cloud files, previews, device connections, and database rows.
+          Photos already saved on your own laptop remain on your computer unless you delete them yourself.
+        </p>
+        <label class="v-label" for="del-email">Account email</label>
+        <input id="del-email" class="v-input" type="email" placeholder="you@example.com" />
+        <label class="v-label" for="del-confirm">Type DELETE to confirm</label>
+        <input id="del-confirm" class="v-input" type="text" placeholder="DELETE" />
+        <button id="del-submit" class="v-btn v-btn--danger" type="button">Delete my account and all my data</button>
+        <p id="del-status" class="v-muted" style="margin:0;"></p>
+      </div>
+    </main>
+    <script type="module">
+      import { deleteAccountAndAllData } from '/src/accountDeletion.js';
+      import { getSupabaseClient } from '/src/supabaseClient.js';
+
+      document.getElementById('del-submit')?.addEventListener('click', async () => {
+        const confirmVal = (document.getElementById('del-confirm')?.value || '').trim();
+        const statusEl = document.getElementById('del-status');
+        if (confirmVal !== 'DELETE') {
+          if (statusEl) statusEl.textContent = 'Please type DELETE to confirm.';
+          return;
+        }
+        if (statusEl) statusEl.textContent = 'Removing your cloud files, previews, and account data...';
+        try {
+          const supabase = getSupabaseClient();
+          const { data } = supabase ? await supabase.auth.getUser() : { data: null };
+          await deleteAccountAndAllData({ userId: data?.user?.id || null, supabase });
+          if (statusEl) statusEl.textContent = 'Your account and cloud data have been deleted.';
+        } catch (err) {
+          if (statusEl) statusEl.textContent = err?.message || 'Could not complete deletion right now.';
+        }
+      });
+    </script>
+  </body>
+</html>

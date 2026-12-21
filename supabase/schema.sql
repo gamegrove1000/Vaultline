@@ -141,3 +141,54 @@ create policy "Hub owners read active member encrypted blobs only"
         and h.owner_id = auth.uid()
     )
   );
+
+
+-- ============================================================================
+-- ADMIN ROLE & PROTECTED USAGE TOTALS (Launch Readiness Part 3)
+-- Only accounts explicitly listed in admin_roles may read aggregate totals.
+-- ============================================================================
+create table if not exists public.admin_roles (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  role text not null default 'admin',
+  created_at timestamptz not null default now()
+);
+
+alter table public.admin_roles enable row level security;
+
+create policy "users cannot read other admin rows" on public.admin_roles
+  for select using (auth.uid() = user_id);
+
+create or replace function public.is_vaultline_admin()
+returns boolean
+language sql
+security definer
+stable
+as $$
+  select exists (
+    select 1 from public.admin_roles
+    where user_id = auth.uid() and role = 'admin'
+  );
+$$;
+
+create or replace function public.get_admin_usage_totals()
+returns table (
+  total_users bigint,
+  total_items bigint,
+  total_bytes bigint
+)
+language plpgsql
+security definer
+as $$
+begin
+  if not public.is_vaultline_admin() then
+    raise exception 'Forbidden: admin role required';
+  end if;
+
+  return query
+  select
+    count(distinct owner_id)::bigint as total_users,
+    count(*)::bigint as total_items,
+    coalesce(sum(size_bytes), 0)::bigint as total_bytes
+  from public.vault_items;
+end;
+$$;

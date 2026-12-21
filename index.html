@@ -71,7 +71,7 @@
           </div>
           <div>
             <h1 id="home-greeting" class="v-display-xl">Welcome</h1>
-            <p id="home-account-status" class="v-muted" style="margin:4px 0 0;">Personal encrypted cloud &middot; Only you can unlock</p>
+            <p id="home-account-status" class="v-muted" style="margin:4px 0 0;">Your private space &middot; Only you can open your photos</p>
           </div>
 
           <!-- Open Atmospheric Metrics (no heavy boxes) -->
@@ -140,8 +140,8 @@
                 <span class="v-muted" style="font-size:0.82rem;">An approved family computer stores your locked originals.</span>
               </button>
               <button type="button" class="v-card v-card--interactive" data-dest="phone" style="padding:11px 14px; text-align:left; display:flex; flex-direction:column; gap:2px;">
-                <strong>Phone-only encrypted vault</strong>
-                <span class="v-muted" style="font-size:0.82rem;">Keep encrypted files in this phone's local vault only.</span>
+                <strong>Kept on this phone</strong>
+                <span class="v-muted" style="font-size:0.82rem;">Keep locked copies on this phone only.</span>
               </button>
             </div>
           </section>
@@ -186,8 +186,8 @@
 
         <div id="spa-unlock-card" class="v-card" style="display:flex; flex-direction:column; gap:10px;">
           <h2 class="v-display-md">Unlock your photos</h2>
-          <p class="v-muted" style="margin:0;">Enter your password or use biometrics to decrypt thumbnails locally.</p>
-          <input id="spa-unlock-pw" class="v-input" type="password" placeholder="Vault password" autocomplete="current-password" />
+          <p class="v-muted" style="margin:0;">Enter your password or use your fingerprint to open your photos.</p>
+          <input id="spa-unlock-pw" class="v-input" type="password" placeholder="Your password" autocomplete="current-password" />
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button id="spa-unlock-btn" class="v-btn v-btn--primary" type="button" style="flex:1;">Unlock</button>
             <button id="spa-biometric-btn" class="v-btn hidden" type="button" style="flex:1;">Use fingerprint</button>
@@ -253,12 +253,12 @@
           <div class="v-row">
             <div>
               <strong>This phone</strong>
-              <div class="v-muted" style="font-size:0.84rem;">Encrypted local vault + Android MediaStore</div>
+              <div class="v-muted" style="font-size:0.84rem;">Locked private space on this phone</div>
             </div>
             <span class="v-pill v-pill--success">Active</span>
           </div>
           <div id="devices-paired-list" class="v-muted" style="font-size:0.9rem;">Only this device is connected right now.</div>
-          <a href="/devices.html" class="v-btn v-btn--sm" style="width:100%;">Manage pairing &amp; remote revoke</a>
+          <a href="/devices.html" class="v-btn v-btn--sm" style="width:100%;">Connect or remove a device</a>
         </div>
 
         <!-- Family Storage Section (Repaired Navigation Target: #/family & #/family/join) -->
@@ -349,8 +349,8 @@
           <h2 class="v-display-md">Where your photos live</h2>
           <div class="v-row">
             <div>
-              <strong>1. Encrypted phone vault</strong>
-              <div class="v-muted" style="font-size:0.84rem;">Local encrypted copies &amp; thumbnails</div>
+              <strong>1. On this phone</strong>
+              <div class="v-muted" style="font-size:0.84rem;">Locked copies &amp; fast previews</div>
             </div>
             <span id="storage-phone-used" class="v-pill">0 MB</span>
           </div>
@@ -370,8 +370,8 @@
           </div>
           <div class="v-row">
             <div>
-              <strong>4. Remote cloud relay</strong>
-              <div class="v-muted" style="font-size:0.84rem;">Temporary encrypted transit until verified on laptop</div>
+              <strong>4. Cloud relay</strong>
+              <div class="v-muted" style="font-size:0.84rem;">Temporary locked space until safe on your laptop</div>
             </div>
             <span id="storage-cloud-used" class="v-pill">0 MB</span>
           </div>
@@ -416,10 +416,10 @@
           </div>
           <div class="v-row">
             <div>
-              <strong>Encryption</strong>
-              <div class="v-muted" style="font-size:0.84rem;">XChaCha20-Poly1305 (libsodium) on-device</div>
+              <strong>Privacy lock</strong>
+              <div class="v-muted" style="font-size:0.84rem;">Only you can see your photos</div>
             </div>
-            <span class="v-pill v-pill--success">Active</span>
+            <span class="v-pill v-pill--success">Locked</span>
           </div>
         </div>
 
@@ -439,14 +439,29 @@
 
         <!-- Advanced & Legal -->
         <div class="v-card" style="display:flex; flex-direction:column; gap:8px;">
-          <h2 class="v-display-md">Tools &amp; Privacy</h2>
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h2 class="v-display-md">Tools &amp; Support</h2>
+            <span class="v-pill">Beta</span>
+          </div>
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
             <a href="/files.html" class="v-btn v-btn--sm">Files</a>
             <a href="/memories.html" class="v-btn v-btn--sm">Memories</a>
             <a href="/cleanup.html" class="v-btn v-btn--sm">Cleanup &amp; Trash</a>
             <a href="/privacy.html" class="v-btn v-btn--sm">Privacy Policy</a>
           </div>
-          <p class="v-muted" style="margin:6px 0 0; font-size:0.82rem; text-align:center;">Vaultline v1.0 &middot; End-to-end encrypted</p>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
+            <button id="settings-send-feedback" class="v-btn v-btn--sm" type="button" style="flex:1;">Send feedback</button>
+            <button id="settings-share-crash" class="v-btn v-btn--sm" type="button" style="flex:1;">Share crash report</button>
+          </div>
+          <details style="margin-top:4px;">
+            <summary class="v-muted" style="cursor:pointer; font-size:0.85rem;">Advanced</summary>
+            <div style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
+              <p class="v-muted" style="margin:0; font-size:0.82rem;">Technical details: XChaCha20-Poly1305 (libsodium) on-device encryption, SHA-256 verification, 2-copy delete rule.</p>
+              <a href="/delete-account.html" class="v-btn v-btn--sm">Account deletion web page</a>
+              <button id="settings-delete-account" class="v-btn v-btn--danger v-btn--sm" type="button">Delete my account and all my data</button>
+            </div>
+          </details>
+          <p class="v-muted" style="margin:6px 0 0; font-size:0.82rem; text-align:center;">Vaultline 0.1.0 &middot; Beta</p>
         </div>
       </section>
 
@@ -475,11 +490,11 @@
           <button id="spa-upload-close" class="v-btn v-btn--sm" type="button">Close</button>
         </div>
         <div id="upload-pw-wrap" style="display:flex; flex-direction:column; gap:6px;">
-          <label for="upload-pw-input" class="v-label">Vault password (for this session)</label>
-          <input id="upload-pw-input" class="v-input" type="password" placeholder="Enter password" />
+          <label for="upload-pw-input" class="v-label">Your password (for this session)</label>
+          <input id="upload-pw-input" class="v-input" type="password" placeholder="Your password" />
         </div>
         <input id="spa-upload-files" class="v-input" type="file" accept="image/*,video/*" multiple />
-        <button id="spa-upload-start" class="v-btn v-btn--primary" type="button" style="width:100%;">Encrypt &amp; Upload</button>
+        <button id="spa-upload-start" class="v-btn v-btn--primary" type="button" style="width:100%;">Upload</button>
         <p id="spa-upload-status" class="v-muted" style="margin:0;"></p>
       </div>
     </div>
@@ -521,6 +536,15 @@
         <div id="free-space-review-list" class="v-muted" style="max-height:160px; overflow-y:auto;"></div>
         <button id="btn-confirm-free-space" class="v-btn v-btn--danger" type="button">Remove from this phone</button>
         <p id="free-space-result-line" class="v-muted" style="margin:0;"></p>
+      </div>
+    </div>
+
+    <!-- Crash-Proof Error Fallback -->
+    <div id="spa-error-fallback" class="v-modal-backdrop hidden">
+      <div class="v-sheet" style="text-align:center;">
+        <h2 class="v-display-md">Something went wrong</h2>
+        <p class="v-muted" style="margin:0;">Your photos are still safe. Tap below to try again.</p>
+        <button id="spa-error-retry-btn" class="v-btn v-btn--primary" type="button" style="width:100%;">Tap to try again</button>
       </div>
     </div>
 

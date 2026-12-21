@@ -35,6 +35,8 @@ import {
 } from './autoBackup.js';
 import { initFamilyUi } from './familyUi.js';
 import { sendItemsToDestination } from './shareSender.js';
+import { deleteAccountAndAllData, buildSanitizedCrashReport } from './accountDeletion.js';
+import { getSupabaseClient } from './supabaseClient.js';
 
 const TAB_ORDER = ['home', 'photos', 'devices', 'storage', 'settings'];
 const DEST_STORAGE_KEY = 'vaultline_storage_dest_v1';
@@ -50,6 +52,24 @@ let selectedIds = new Set();
 let viewerPhotoIndex = -1;
 let viewerThumbRect = null;
 let runtimeReady = false;
+const recentErrors = [];
+
+function recordSafeError(err) {
+  recentErrors.push({
+    time: new Date().toISOString(),
+    message: err?.message || String(err || 'Unknown error'),
+  });
+  if (recentErrors.length > 20) recentErrors.shift();
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('error', (ev) => {
+    recordSafeError(ev.error || ev.message);
+  });
+  window.addEventListener('unhandledrejection', (ev) => {
+    recordSafeError(ev.reason);
+  });
+}
 
 function getGreeting() {
   const hr = new Date().getHours();
@@ -89,8 +109,8 @@ function setStorageDestination(dest) {
   const explain = document.getElementById('home-dest-explain');
   const labels = {
     personal: ['Personal laptop', 'Originals move to your own computer when it is online.'],
-    family: ['Family laptop', 'Your encrypted originals are stored on an approved family laptop.'],
-    phone: ['Phone-only vault', 'Encrypted files stay on this phone only. Add a laptop for a second copy.'],
+    family: ['Family laptop', 'Your locked originals are stored on an approved family laptop.'],
+    phone: ['Kept on this phone', 'Locked copies stay on this phone only. Add a laptop for a second copy.'],
   };
   const [title, desc] = labels[dest] || labels.personal;
   if (badge) badge.textContent = title;
@@ -818,7 +838,7 @@ function initStorageAndSettingsUI() {
       if (dest === 'family') {
         showToast('Destination set to Family laptop. Join or manage in Devices.');
       } else if (dest === 'phone') {
-        showToast('Destination set to Phone-only encrypted vault.');
+        showToast('Destination set to Kept on this phone.');
       } else {
         showToast('Destination set to Personal laptop.');
       }
@@ -837,12 +857,58 @@ function initStorageAndSettingsUI() {
     window.location.hash = '#/home';
     hapticLight();
   });
+
+  document.getElementById('settings-send-feedback')?.addEventListener('click', () => {
+    const body = encodeURIComponent('Feedback for Vaultline Beta (no photo names or personal data attached):\n\n');
+    window.location.href = `mailto:support@vaultline.app?subject=Vaultline%20Beta%20Feedback&body=${body}`;
+    showToast('Opening feedback email');
+  });
+
+  document.getElementById('settings-share-crash')?.addEventListener('click', async () => {
+    const report = buildSanitizedCrashReport(recentErrors);
+    try {
+      await navigator.clipboard?.writeText(report);
+      hapticSuccess();
+      showToast('Safe crash report copied');
+    } catch {
+      showToast('Crash report ready');
+    }
+  });
+
+  document.getElementById('settings-delete-account')?.addEventListener('click', async () => {
+    const ok = typeof window !== 'undefined' && window.confirm
+      ? window.confirm('Delete your account and all cloud files, previews, and data? This cannot be undone.')
+      : true;
+    if (!ok) return;
+    try {
+      const supabase = getSupabaseClient();
+      const { data } = supabase ? await supabase.auth.getUser() : { data: null };
+      await deleteAccountAndAllData({
+        userId: data?.user?.id || null,
+        supabase,
+        queueStorage: appState.queueStorage,
+        thumbCache,
+      });
+      hapticSuccess();
+      showToast('Account and cloud data deleted');
+      window.location.reload();
+    } catch (err) {
+      recordSafeError(err);
+      hapticWarning();
+      showToast('Could not finish deletion. Tap to try again.');
+    }
+  });
+
+  document.getElementById('spa-error-retry-btn')?.addEventListener('click', () => {
+    document.getElementById('spa-error-fallback')?.classList.add('hidden');
+    window.location.reload();
+  });
 }
 
 async function bootApp() {
   // 1. Apply theme & render shell immediately (non-blocking)
-  applyTheme(getSavedTheme());
-  initNativeChrome();
+  try { applyTheme(getSavedTheme()); } catch (e) { recordSafeError(e); }
+  try { initNativeChrome(); } catch (e) { recordSafeError(e); }
 
   const router = new SpaRouter({
     onCloseOverlay: () => {
@@ -899,17 +965,13 @@ async function bootApp() {
     router.navigate('settings');
   });
 
-  initPhotosView();
-  initDevicesView();
-  initUploadModal();
-  initMediaAndAutoBackupUI();
-  initFreeUpSpaceUI();
-  initStorageAndSettingsUI();
-  initFamilyUi();
+  for (const initFn of [initPhotosView, initDevicesView, initUploadModal, initMediaAndAutoBackupUI, initFreeUpSpaceUI, initStorageAndSettingsUI, initFamilyUi]) {
+    try { initFn(); } catch (e) { recordSafeError(e); }
+  }
   router.init();
 
-  // 3. Dismiss splash screen reliably
-  setTimeout(() => { hideSplashWhenReady(); }, 800);
+  // 3. Dismiss splash screen reliably (never hangs)
+  setTimeout(() => { hideSplashWhenReady().catch(() => {}); }, 800);
 
   // 4. Initialize cryptography & IndexedDB without blocking navigation
   const cryptoPill = document.getElementById('home-crypto-pill');
@@ -920,21 +982,27 @@ async function bootApp() {
     if (cryptoPill && cryptoPillText) {
       cryptoPill.className = 'v-pill v-pill--success';
       cryptoPill.querySelector('.v-dot').className = 'v-dot v-dot--online';
-      cryptoPillText.textContent = 'Encrypted';
+      cryptoPillText.textContent = 'Locked';
     }
     if (appState.unlockedPassword) {
       unlockPhotosSession(appState.unlockedPassword).catch(() => {});
     }
     await refreshHomeAndStorage();
-  } catch {
+  } catch (err) {
+    recordSafeError(err);
     if (cryptoPill && cryptoPillText) {
       cryptoPill.className = 'v-pill v-pill--danger';
       cryptoPill.querySelector('.v-dot').className = 'v-dot v-dot--danger';
-      cryptoPillText.textContent = 'Crypto error';
+      cryptoPillText.textContent = 'Needs retry';
     }
+    document.getElementById('spa-error-fallback')?.classList.remove('hidden');
   } finally {
-    await hideSplashWhenReady();
+    await hideSplashWhenReady().catch(() => {});
   }
 }
 
-bootApp();
+bootApp().catch((err) => {
+  recordSafeError(err);
+  hideSplashWhenReady().catch(() => {});
+  document.getElementById('spa-error-fallback')?.classList.remove('hidden');
+});

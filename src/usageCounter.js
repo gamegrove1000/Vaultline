@@ -43,4 +43,14 @@ export class UsageCounter {
       { users: 0, vaultBytes: 0, bandwidthBytes: 0, itemCount: 0 }
     );
   }
+
+  /**
+   * Server-aligned admin guard: normal users are always rejected.
+   */
+  async getAdminTotals({ callerRole = 'user' } = {}) {
+    if (callerRole !== 'admin') {
+      throw new Error('Forbidden: admin role required');
+    }
+    return this.getTotals();
+  }
 }
