@@ -1,26 +1,52 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, dialog, nativeImage, safeStorage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, dialog, nativeImage, safeStorage, shell, powerMonitor, powerSaveBlocker } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { syncVaultItems } = require('./syncEngine.js');
 const { importFromFolder } = require('./importEngine.js');
+const { HostTransferManager } = require('./transferManager.js');
 
 let mainWindow = null;
 let tray = null;
 let isQuitting = false;
+let transferManager = null;
+let powerBlockerId = null;
+let networkOnline = true;
+let networkMetered = false;
+
+function getDefaultDesktopFolder() {
+  try {
+    return path.join(app.getPath('desktop'), 'Vaultline Photos');
+  } catch {
+    return '';
+  }
+}
 
 function getConfigPath() {
   return path.join(app.getPath('userData'), 'host-config.json');
 }
 
 function loadConfig() {
+  const defaultFolder = getDefaultDesktopFolder();
   try {
-    return JSON.parse(fs.readFileSync(getConfigPath(), 'utf8'));
+    const cfg = JSON.parse(fs.readFileSync(getConfigPath(), 'utf8'));
+    if (!cfg.storageFolder && defaultFolder) {
+      cfg.storageFolder = defaultFolder;
+    }
+    if (cfg.launchAtStartup === undefined) cfg.launchAtStartup = true;
+    if (cfg.onlyWhenPluggedIn === undefined) cfg.onlyWhenPluggedIn = false;
+    if (cfg.wifiOnly === undefined) cfg.wifiOnly = false;
+    if (cfg.storageFolder) fs.mkdirSync(cfg.storageFolder, { recursive: true });
+    return cfg;
   } catch {
+    if (defaultFolder) fs.mkdirSync(defaultFolder, { recursive: true });
     return {
       loggedIn: false,
       email: '',
       pairedCode: '',
-      storageFolder: '',
+      storageFolder: defaultFolder,
+      launchAtStartup: true,
+      onlyWhenPluggedIn: false,
+      wifiOnly: false,
     };
   }
 }
@@ -114,9 +140,78 @@ function createTray() {
   });
 }
 
+function ensureTransferManager() {
+  const config = loadConfig();
+  if (!transferManager) {
+    transferManager = new HostTransferManager({
+      storageFolder: config.storageFolder,
+      hostDeviceId: config.email || 'laptop-host',
+      getPowerState: () => ({
+        onBattery: powerMonitor.isOnBatteryPower(),
+        batteryPercent: 100,
+      }),
+      getNetworkState: () => ({
+        online: networkOnline,
+        metered: networkMetered,
+      }),
+      onPowerBlockerChange: (active) => {
+        if (active && powerBlockerId === null) {
+          powerBlockerId = powerSaveBlocker.start('prevent-app-suspension');
+        } else if (!active && powerBlockerId !== null) {
+          if (powerSaveBlocker.isStarted(powerBlockerId)) {
+            powerSaveBlocker.stop(powerBlockerId);
+          }
+          powerBlockerId = null;
+        }
+      },
+      onStatusChange: (status) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('transfer-status', status);
+        }
+      },
+      downloadChunk: async (item, offset) => {
+        const res = await fetch(item.downloadUrl, {
+          headers: offset > 0 ? { Range: `bytes=${offset}-` } : {},
+        });
+        if (!res.ok) throw new Error(`Download failed (${res.status})`);
+        const buf = new Uint8Array(await res.arrayBuffer());
+        return { chunk: buf, done: true, total: offset + buf.length };
+      },
+    });
+  }
+  transferManager.storageFolder = config.storageFolder;
+  transferManager.settings.onlyWhenPluggedIn = Boolean(config.onlyWhenPluggedIn);
+  transferManager.settings.wifiOnly = Boolean(config.wifiOnly);
+  return transferManager;
+}
+
+function triggerHostCheck(reason = 'manual') {
+  const config = loadConfig();
+  if (!config.loggedIn || !config.storageFolder) return;
+  const tm = ensureTransferManager();
+  if (tm.queue.length > 0 && !tm.paused) {
+    tm.processQueue().catch(() => {});
+  }
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('transfer-status', { ...tm.getStatus(), lastTrigger: reason });
+  }
+}
+
 app.whenReady().then(() => {
+  const config = loadConfig();
+  try {
+    app.setLoginItemSettings({ openAtLogin: config.launchAtStartup !== false });
+  } catch {
+    // Ignore on unsupported dev platforms
+  }
   createWindow();
   createTray();
+  ensureTransferManager();
+  triggerHostCheck('startup');
+
+  powerMonitor.on('resume', () => triggerHostCheck('power-resume'));
+  powerMonitor.on('unlock-screen', () => triggerHostCheck('unlock'));
+  setInterval(() => triggerHostCheck('timer-60s'), 60_000);
 });
 
 app.on('window-all-closed', (event) => {
@@ -266,4 +361,83 @@ ipcMain.handle('import-from-folder', async () => {
   });
 
   return { ...summary, items: listVaultItems(config.storageFolder) };
+});
+
+ipcMain.handle('open-storage-folder', async () => {
+  const config = loadConfig();
+  if (!config.storageFolder) return false;
+  fs.mkdirSync(config.storageFolder, { recursive: true });
+  await shell.openPath(config.storageFolder);
+  return true;
+});
+
+ipcMain.handle('get-transfer-status', () => {
+  const tm = ensureTransferManager();
+  return tm.getStatus();
+});
+
+ipcMain.handle('trigger-sync-now', (_event, { pendingItems = [], priorityIds = [] } = {}) => {
+  const tm = ensureTransferManager();
+  if (pendingItems.length > 0) {
+    tm.enqueueMissing(pendingItems, { priorityIds });
+  }
+  tm.resume();
+  return tm.getStatus();
+});
+
+ipcMain.handle('pause-transfer', () => {
+  const tm = ensureTransferManager();
+  tm.pause('Paused by user.');
+  return tm.getStatus();
+});
+
+ipcMain.handle('resume-transfer', () => {
+  const tm = ensureTransferManager();
+  tm.resume();
+  return tm.getStatus();
+});
+
+ipcMain.handle('cancel-transfer', () => {
+  const tm = ensureTransferManager();
+  tm.cancel();
+  return tm.getStatus();
+});
+
+ipcMain.handle('retry-transfer-item', (_event, itemId) => {
+  const tm = ensureTransferManager();
+  tm.retryFailure(itemId);
+  tm.resume();
+  return tm.getStatus();
+});
+
+ipcMain.handle('update-host-settings', (_event, partial) => {
+  const config = loadConfig();
+  if (typeof partial.launchAtStartup === 'boolean') {
+    config.launchAtStartup = partial.launchAtStartup;
+    try {
+      app.setLoginItemSettings({ openAtLogin: config.launchAtStartup });
+    } catch {
+      // ignore
+    }
+  }
+  if (typeof partial.onlyWhenPluggedIn === 'boolean') {
+    config.onlyWhenPluggedIn = partial.onlyWhenPluggedIn;
+  }
+  if (typeof partial.wifiOnly === 'boolean') {
+    config.wifiOnly = partial.wifiOnly;
+  }
+  saveConfig(config);
+  const tm = ensureTransferManager();
+  return { ...config, transferStatus: tm.getStatus() };
+});
+
+ipcMain.handle('report-network-state', (_event, { online, metered = false }) => {
+  networkOnline = Boolean(online);
+  networkMetered = Boolean(metered);
+  if (networkOnline) {
+    triggerHostCheck('network-online');
+  } else if (transferManager) {
+    transferManager.emitStatus();
+  }
+  return true;
 });

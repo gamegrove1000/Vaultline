@@ -28,6 +28,8 @@ import { EncryptedThumbCache } from './thumbCache.js';
 import { ITEM_STATUSES } from './itemStatus.js';
 import { FetchRequestStore } from './fetchRequests.js';
 import { isDeviceOnline } from './deviceCrypto.js';
+import { requestTransferToLaptop } from './transferCommands.js';
+import { supabase } from './supabaseClient.js';
 import {
   getFreeUpSpaceCandidates,
   restoreSelectedPhotos,
@@ -1291,5 +1293,37 @@ if (shareSelectedBtn) {
     localStorage.setItem('vaultline_shares_v1', JSON.stringify(allShares));
     await navigator.clipboard?.writeText(url).catch(() => {});
     showToast('Encrypted share link copied');
+  });
+}
+
+async function triggerTransferToLaptop(itemIds = []) {
+  const devicesState = JSON.parse(localStorage.getItem('vaultline_devices_server_v1') || 'null');
+  const hostOnline = Boolean(
+    devicesState?.devices?.some((d) => d.type === 'host' && !d.revoked && isDeviceOnline(d.lastSeen))
+  );
+
+  const res = await requestTransferToLaptop({
+    itemIds,
+    hostOnline,
+    sendRealtime: async (req) => {
+      if (supabase) {
+        const ch = supabase.channel('vaultline_host_commands');
+        await ch.send({ type: 'broadcast', event: 'transfer_now', payload: req });
+      }
+    },
+  });
+  showToast(res.message);
+}
+
+const transferLaptopTopbarBtn = document.getElementById('transfer-laptop-topbar-btn');
+if (transferLaptopTopbarBtn) {
+  transferLaptopTopbarBtn.addEventListener('click', () => triggerTransferToLaptop([]));
+}
+
+const transferSelectedBtn = document.getElementById('transfer-selected-btn');
+if (transferSelectedBtn) {
+  transferSelectedBtn.addEventListener('click', () => {
+    if (!selectedOrder.length) return;
+    triggerTransferToLaptop([...selectedOrder]);
   });
 }

@@ -122,6 +122,13 @@
   - Updated `DESIGN.md` to state "No decorative motion".
   - Removed unnecessary pairing/clutter buttons on `devices.html` to focus on the core backup flow.
 
+- **Parts 2, 3, 4 & Final Checks Complete:**
+  - Created Desktop folder `C:\Users\Param Turakhia\OneDrive\Desktop\Vaultline Photos` and set it as default in `host-app/main.js` with an **Open Folder** button (`shell.openPath`).
+  - **Part 2 (Instant Automatic Laptop Transfer):** Added `host-app/transferManager.js` with launch-at-startup (`app.setLoginItemSettings`), instant checks on startup/wake/network/60s backup/Supabase Realtime, chunked `.part` resumable downloads (3 concurrent, 5 retries with backoff), SHA-256 verification before confirmation, `powerSaveBlocker`, <15% battery / plugged-in / Wi-Fi-only / <5% free disk-space guards.
+  - **Part 3 ("Transfer to laptop now"):** Added `src/transferCommands.js`, topbar & multi-select **"Transfer selected"** buttons in `index.html` / `src/main.js`, and **"Transfer to laptop now"** + Pause / Resume / Cancel on `devices.html` / `src/devices.js` and **Sync now** in `host-app`. Enforced paired-device Ed25519 signature verification and double-press deduplication.
+  - **Part 4 (Clear Transfer Status):** Added plain-text Transfer Status panels with normal `<progress>` bars, laptop online/last-seen + battery state, waiting/transferring/done counts, speed/ETA, failures with Retry, and last 50 transfers history.
+  - **Final Checks:** Added `tests/transferChecks.test.js` and `TRANSFER_TEST_REPORT.md` — all **65 automated tests pass** (`npm.cmd test`).
+
 ## What Is Next
-- **Part 2:** Instant automatic transfer to the laptop (`host-app`: launch at startup, instant checks on startup/wake/network/Supabase Realtime, chunked resumable downloads, `powerSaveBlocker`, battery/Wi-Fi/disk-space guards).
+- Activate Cloudflare R2 free tier, paste Bucket Name + Access Key ID + Secret Access Key into `.env`, deploy `worker/r2-worker.js`, and push the final wireless Android APK update.
 - Create the Cloudflare Worker for presigned R2 upload/download URLs, wire up multi-image R2 upload, and add the second photo-viewing page (`decrypt.html`).

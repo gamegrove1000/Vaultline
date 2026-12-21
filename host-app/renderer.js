@@ -12,10 +12,30 @@ const accountLabel = document.getElementById('account-label');
 const folderPathEl = document.getElementById('folder-path');
 const itemsListEl = document.getElementById('items-list');
 const chooseFolderBtn = document.getElementById('choose-folder-btn');
+const openFolderBtn = document.getElementById('open-folder-btn');
 const importFolderBtn = document.getElementById('import-folder-btn');
 const importStatusEl = document.getElementById('import-status');
 const refreshBtn = document.getElementById('refresh-btn');
 const logoutBtn = document.getElementById('logout-btn');
+
+const chkStartup = document.getElementById('chk-startup');
+const chkPlugged = document.getElementById('chk-plugged');
+const chkWifi = document.getElementById('chk-wifi');
+
+const syncNowBtn = document.getElementById('sync-now-btn');
+const pauseBtn = document.getElementById('pause-btn');
+const resumeBtn = document.getElementById('resume-btn');
+const cancelBtn = document.getElementById('cancel-btn');
+
+const transferLaptopStateEl = document.getElementById('transfer-laptop-state');
+const statWaitingEl = document.getElementById('stat-waiting');
+const statActiveEl = document.getElementById('stat-active');
+const statDoneEl = document.getElementById('stat-done');
+const transferCurrentEl = document.getElementById('transfer-current');
+const transferProgressEl = document.getElementById('transfer-progress');
+const transferRemainingEl = document.getElementById('transfer-remaining');
+const transferFailuresEl = document.getElementById('transfer-failures');
+const transferHistoryEl = document.getElementById('transfer-history');
 
 function formatBytes(bytes) {
   if (bytes < 1024) return `${bytes} B`;
@@ -34,6 +54,9 @@ function renderState(state) {
   dashboardView.classList.remove('hidden');
   accountLabel.textContent = `Signed in as: ${state.email}`;
   folderPathEl.textContent = state.storageFolder || 'No storage folder selected yet.';
+  chkStartup.checked = state.launchAtStartup !== false;
+  chkPlugged.checked = Boolean(state.onlyWhenPluggedIn);
+  chkWifi.checked = Boolean(state.wifiOnly);
 
   if (!state.items || state.items.length === 0) {
     itemsListEl.textContent = state.storageFolder
@@ -58,6 +81,70 @@ function renderState(state) {
     frag.appendChild(row);
   }
   itemsListEl.replaceChildren(frag);
+}
+
+function renderTransferStatus(status) {
+  if (!status) return;
+  const onlineText = navigator.onLine ? 'Online' : 'Offline';
+  const powerText = status.powerState?.onBattery
+    ? `On battery (${status.powerState.batteryPercent ?? '--'}%)`
+    : 'Plugged in';
+  transferLaptopStateEl.textContent = status.pauseReason
+    ? `${onlineText} • ${powerText} • ${status.pauseReason}`
+    : `${onlineText} • ${powerText}`;
+
+  statWaitingEl.textContent = String(status.waitingCount || 0);
+  statActiveEl.textContent = String(status.transferringCount || 0);
+  statDoneEl.textContent = String(status.doneTodayCount || 0);
+
+  if (status.currentFile) {
+    const pct = status.currentFile.totalBytes
+      ? Math.min(100, Math.round((status.currentFile.downloadedBytes / status.currentFile.totalBytes) * 100))
+      : 0;
+    const speedMb = ((status.speedBps || 0) / (1024 * 1024)).toFixed(2);
+    transferProgressEl.value = pct;
+    transferCurrentEl.textContent = `${status.currentFile.filename} • ${speedMb} MB/s • ${status.etaSeconds || 0}s remaining`;
+  } else {
+    transferProgressEl.value = 0;
+    transferCurrentEl.textContent = status.paused ? 'Paused.' : 'Idle. No active downloads.';
+  }
+
+  transferRemainingEl.textContent = `${formatBytes(status.remainingBytes || 0)} remaining (${formatBytes(status.waitingVaultBytes || 0)} waiting in cloud)`;
+
+  const failFrag = document.createDocumentFragment();
+  for (const f of status.failures || []) {
+    const row = document.createElement('div');
+    row.className = 'item-row';
+    const text = document.createElement('span');
+    text.textContent = `${f.filename}: ${f.reason}`;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'secondary';
+    btn.style.margin = '0';
+    btn.textContent = 'Retry';
+    btn.addEventListener('click', async () => {
+      renderTransferStatus(await window.vaultHost.retryTransferItem(f.id));
+    });
+    row.appendChild(text);
+    row.appendChild(btn);
+    failFrag.appendChild(row);
+  }
+  transferFailuresEl.replaceChildren(failFrag);
+
+  const histFrag = document.createDocumentFragment();
+  for (const h of status.history || []) {
+    const row = document.createElement('div');
+    row.className = 'item-row';
+    const left = document.createElement('span');
+    left.textContent = `${h.filename} (${formatBytes(h.sizeBytes || 0)})`;
+    const right = document.createElement('span');
+    right.className = 'meta';
+    right.textContent = h.status;
+    row.appendChild(left);
+    row.appendChild(right);
+    histFrag.appendChild(row);
+  }
+  transferHistoryEl.replaceChildren(histFrag);
 }
 
 loginBtn.addEventListener('click', async () => {
@@ -123,7 +210,44 @@ logoutBtn.addEventListener('click', async () => {
   renderState(state);
 });
 
+openFolderBtn.addEventListener('click', async () => {
+  await window.vaultHost.openFolder();
+});
+
+chkStartup.addEventListener('change', async () => {
+  await window.vaultHost.updateSettings({ launchAtStartup: chkStartup.checked });
+});
+chkPlugged.addEventListener('change', async () => {
+  await window.vaultHost.updateSettings({ onlyWhenPluggedIn: chkPlugged.checked });
+});
+chkWifi.addEventListener('change', async () => {
+  await window.vaultHost.updateSettings({ wifiOnly: chkWifi.checked });
+});
+
+syncNowBtn.addEventListener('click', async () => {
+  renderTransferStatus(await window.vaultHost.triggerSyncNow({}));
+});
+pauseBtn.addEventListener('click', async () => {
+  renderTransferStatus(await window.vaultHost.pauseTransfer());
+});
+resumeBtn.addEventListener('click', async () => {
+  renderTransferStatus(await window.vaultHost.resumeTransfer());
+});
+cancelBtn.addEventListener('click', async () => {
+  renderTransferStatus(await window.vaultHost.cancelTransfer());
+});
+
+window.vaultHost.onTransferStatus((status) => renderTransferStatus(status));
+
+window.addEventListener('online', () => {
+  window.vaultHost.reportNetworkState({ online: true, metered: navigator.connection?.saveData || false });
+});
+window.addEventListener('offline', () => {
+  window.vaultHost.reportNetworkState({ online: false, metered: false });
+});
+
 (async () => {
   const state = await window.vaultHost.getState();
   renderState(state);
+  renderTransferStatus(await window.vaultHost.getTransferStatus());
 })();

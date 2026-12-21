@@ -11,6 +11,13 @@ import { ITEM_STATUSES } from './itemStatus.js';
 import { showToast } from './uiFeedback.js';
 import { NotificationCenter } from './notifications.js';
 import { savePrivateDeviceKey, loadPrivateDeviceKey } from './deviceKeyStore.js';
+import {
+  requestTransferToLaptop,
+  loadLaptopTransferStatus,
+  saveLaptopTransferStatus,
+  formatLastSeenPlain,
+} from './transferCommands.js';
+import { supabase } from './supabaseClient.js';
 
 const LOCAL_DEVICE_KEY = 'vaultline_this_device_v1';
 const SERVER_DEVICES_KEY = 'vaultline_devices_server_v1';
@@ -421,3 +428,132 @@ const NOTIF_LABELS = {
     listEl.appendChild(wrap);
   }
 })();
+
+async function renderTransferPanel() {
+  const state = await store.loadState();
+  const hostDev = state.devices.find((d) => d.type === 'host' && !d.revoked);
+  const hostOnline = hostDev ? isDeviceOnline(hostDev.lastSeen) : false;
+  const status = loadLaptopTransferStatus();
+
+  const onlineEl = document.getElementById('laptop-online-label');
+  if (onlineEl) {
+    const connText = formatLastSeenPlain(hostDev?.lastSeen, hostOnline);
+    const powerText = status.powerState?.onBattery
+      ? `On battery (${status.powerState.batteryPercent ?? '--'}%)`
+      : 'Plugged in';
+    onlineEl.textContent = `${connText} • ${powerText}`;
+  }
+
+  const setTxt = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  };
+  setTxt('tr-waiting', String(status.waitingCount || 0));
+  setTxt('tr-active', String(status.transferringCount || 0));
+  setTxt('tr-done', String(status.doneTodayCount || 0));
+
+  const progEl = document.getElementById('tr-progress-bar');
+  if (status.currentFile) {
+    const pct = status.currentFile.totalBytes
+      ? Math.min(100, Math.round((status.currentFile.downloadedBytes / status.currentFile.totalBytes) * 100))
+      : 0;
+    if (progEl) progEl.value = pct;
+    const speedMb = ((status.speedBps || 0) / (1024 * 1024)).toFixed(2);
+    setTxt('tr-current-line', `${status.currentFile.filename} • ${speedMb} MB/s • ${status.etaSeconds || 0}s remaining`);
+  } else {
+    if (progEl) progEl.value = 0;
+    setTxt('tr-current-line', status.paused ? (status.pauseReason || 'Paused.') : 'Idle. No active transfer.');
+  }
+
+  const remMb = ((status.remainingBytes || 0) / (1024 * 1024)).toFixed(2);
+  const waitMb = ((status.waitingVaultBytes || 0) / (1024 * 1024)).toFixed(2);
+  setTxt('tr-bytes-line', `${remMb} MB remaining • ${waitMb} MB waiting in cloud`);
+
+  const failEl = document.getElementById('tr-failures-list');
+  if (failEl) {
+    failEl.replaceChildren();
+    for (const f of status.failures || []) {
+      const row = document.createElement('div');
+      row.className = 'risk-row';
+      const span = document.createElement('span');
+      span.textContent = `${f.filename}: ${f.reason}`;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'v-btn';
+      btn.style.padding = '4px 10px';
+      btn.textContent = 'Retry';
+      btn.addEventListener('click', () => {
+        showToast(`Queued retry for ${f.filename}`);
+      });
+      row.appendChild(span);
+      row.appendChild(btn);
+      failEl.appendChild(row);
+    }
+  }
+
+  const histEl = document.getElementById('tr-history-list');
+  if (histEl) {
+    histEl.replaceChildren();
+    for (const h of status.history || []) {
+      const row = document.createElement('div');
+      row.className = 'log-entry';
+      row.textContent = `${h.filename} — ${h.status}`;
+      histEl.appendChild(row);
+    }
+  }
+}
+
+document.getElementById('transfer-now-btn')?.addEventListener('click', async () => {
+  const state = await store.loadState();
+  const hostDev = state.devices.find((d) => d.type === 'host' && !d.revoked);
+  const hostOnline = hostDev ? isDeviceOnline(hostDev.lastSeen) : false;
+  const items = await queueStorage.getAllVaultItems();
+  const waitingIds = items
+    .filter((i) => !i.storageStatus || i.storageStatus === ITEM_STATUSES.VAULT_ONLY)
+    .map((i) => i.id);
+
+  const res = await requestTransferToLaptop({
+    itemIds: waitingIds,
+    hostOnline,
+    sendRealtime: async (req) => {
+      if (supabase) {
+        const ch = supabase.channel('vaultline_host_commands');
+        await ch.send({ type: 'broadcast', event: 'transfer_now', payload: req });
+      }
+    },
+  });
+  logActivity(res.message);
+  showToast(res.message);
+  await renderTransferPanel();
+});
+
+document.getElementById('transfer-pause-btn')?.addEventListener('click', async () => {
+  const st = loadLaptopTransferStatus();
+  st.paused = true;
+  st.pauseReason = 'Paused by user.';
+  saveLaptopTransferStatus(st);
+  showToast('Transfer paused');
+  await renderTransferPanel();
+});
+
+document.getElementById('transfer-resume-btn')?.addEventListener('click', async () => {
+  const st = loadLaptopTransferStatus();
+  st.paused = false;
+  st.pauseReason = '';
+  saveLaptopTransferStatus(st);
+  showToast('Transfer resumed');
+  await renderTransferPanel();
+});
+
+document.getElementById('transfer-cancel-btn')?.addEventListener('click', async () => {
+  const st = loadLaptopTransferStatus();
+  st.waitingCount = 0;
+  st.transferringCount = 0;
+  st.currentFile = null;
+  st.paused = false;
+  saveLaptopTransferStatus(st);
+  showToast('Transfer cancelled');
+  await renderTransferPanel();
+});
+
+renderTransferPanel();
