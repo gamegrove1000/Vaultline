@@ -10,8 +10,9 @@ import { showToast } from './uiFeedback.js';
 import { getBiometricStatus, saveBiometricPassword, unlockWithBiometricPrompt } from './biometricUnlock.js';
 import { EncryptedThumbCache } from './thumbCache.js';
 import { VirtualGalleryController, decryptBlobOffThread } from './spaGallery.js';
+import { initWorkerPoolKey } from './workerDecryptClient.js';
 import { buildJustifiedVirtualRows, filterPhotos, groupPhotosByMonthYear } from './galleryLogic.js';
-import { deriveKeyWithSalt, encryptMetadata } from './crypto.js';
+import { unlockAccountKey, decryptMetadata } from './crypto.js';
 import { extractPhotoMetadata, createPhotoThumbnail } from './metadata.js';
 import { uploadEncryptedStreamToR2 } from './r2Upload.js';
 import { moveToTrash, restoreFromTrash } from './cleanup.js';
@@ -281,23 +282,38 @@ function updateSelectionBar() {
 }
 
 async function unlockPhotosSession(password) {
-  if (!runtimeReady) throw new Error('Encryption engine is still starting. Please wait a moment.');
+  if (!runtimeReady) throw new Error('Security engine is still starting. Please wait a moment.');
   if (!password) throw new Error('Enter your password.');
-  await deriveKeyWithSalt(password);
-  const keyInfo = await deriveKeyWithSalt(password);
-  appState.unlockedPassword = password;
-  appState.sessionCacheKey = keyInfo.key;
-  try { sessionStorage.setItem('vaultline_session_unlock_v1', password); } catch {}
+
+  // Derive accountKey ONCE on unlock (Argon2id MODERATE), never per photo/thumbnail/metadata
+  let savedSalt = null;
+  try {
+    const rawSalt = localStorage.getItem('vaultline_account_salt_v3');
+    if (rawSalt) savedSalt = appState.sodium.from_base64(rawSalt);
+  } catch {
+    savedSalt = null;
+  }
+  const { accountKey, salt } = await unlockAccountKey(password, savedSalt);
+  try {
+    if (!savedSalt) localStorage.setItem('vaultline_account_salt_v3', appState.sodium.to_base64(salt));
+  } catch {}
+
+  appState.accountKey = accountKey;
+  appState.sessionCacheKey = accountKey;
+  appState.unlockedPassword = password; // kept transiently for legacy VLT1/VLT2/VLTM read fallback only
+  initWorkerPoolKey(accountKey);
   await saveBiometricPassword(password);
 
   const rawItems = await appState.queueStorage.getAllVaultItems();
   const next = [];
+  const cred = { accountKey: appState.accountKey, password: appState.unlockedPassword };
   for (const item of rawItems) {
     let meta = { filename: item.id, dateTaken: item.displayDateTaken || new Date(item.createdAt || Date.now()).toISOString() };
     if (item.encryptedMetadataBlob) {
       try {
-        const decMeta = await decryptBlobOffThread(item.encryptedMetadataBlob, password);
-        meta = JSON.parse(await decMeta.text());
+        meta = await perfTracker.timeStage('decrypt', () =>
+          decryptMetadata(item.encryptedMetadataBlob, cred, appState.legacyKeyCache)
+        );
       } catch {
         // fallback metadata
       }
@@ -327,9 +343,11 @@ async function openPhotoViewer(photo, thumbRect) {
   if (cachedUrl) img.src = cachedUrl;
   modal.classList.remove('hidden');
 
-  if (photo.encryptedPhotoBlob && appState.unlockedPassword) {
+  if (photo.encryptedPhotoBlob && (appState.accountKey || appState.unlockedPassword)) {
     try {
-      const fullBlob = await decryptBlobOffThread(photo.encryptedPhotoBlob, appState.unlockedPassword);
+      const fullBlob = await perfTracker.timeStage('decrypt', () =>
+        decryptBlobOffThread(photo.encryptedPhotoBlob, { accountKey: appState.accountKey, password: appState.unlockedPassword })
+      );
       img.src = URL.createObjectURL(fullBlob);
     } catch {
       // keep thumbnail
@@ -393,8 +411,10 @@ function initPhotosView() {
       if (!photo) return;
       try {
         let blob = appState.sessionCacheKey ? await thumbCache.get(photoId, appState.sessionCacheKey) : null;
-        if (!blob && photo.encryptedThumbBlob && appState.unlockedPassword) {
-          blob = await decryptBlobOffThread(photo.encryptedThumbBlob, appState.unlockedPassword);
+        if (!blob && photo.encryptedThumbBlob && (appState.accountKey || appState.unlockedPassword)) {
+          blob = await perfTracker.timeStage('decrypt', () =>
+            decryptBlobOffThread(photo.encryptedThumbBlob, { accountKey: appState.accountKey, password: appState.unlockedPassword })
+          );
           if (appState.sessionCacheKey) await thumbCache.set(photoId, blob, appState.sessionCacheKey);
         }
         if (blob) {
@@ -625,6 +645,7 @@ function initUploadModal() {
       const res = await sendItemsToDestination({
         files,
         password: pw,
+        accountKey: appState.accountKey,
         destination: getStorageDestination(),
         hostOnline: online,
         queueStorage: appState.queueStorage,

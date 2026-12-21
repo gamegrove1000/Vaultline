@@ -1,8 +1,9 @@
-import { deriveKeyWithSalt, encryptMetadata } from './crypto.js';
+import { deriveKeyWithSalt, encryptMetadata, encryptImageFile } from './crypto.js';
 import { extractPhotoMetadata, createPhotoThumbnail } from './metadata.js';
 import { uploadEncryptedStreamToR2 } from './r2Upload.js';
 import { ITEM_STATUSES } from './itemStatus.js';
 import { requestTransferToLaptop } from './transferCommands.js';
+import { perfTracker } from './perfMonitor.js';
 
 /**
  * Unified send pipeline used by both the gallery selection bar ("Send to laptop")
@@ -11,7 +12,8 @@ import { requestTransferToLaptop } from './transferCommands.js';
 export async function sendItemsToDestination({
   files = [],
   existingItemIds = [],
-  password,
+  password = null,
+  accountKey = null,
   destination = 'personal',
   hostOnline = false,
   queueStorage,
@@ -31,9 +33,9 @@ export async function sendItemsToDestination({
     return results;
   }
 
-  // Case B: Sending new File objects through the shared encrypt + dedupe + chunked upload pipeline
+  // Case B: Sending new File objects through the shared encrypt (VLT3) + dedupe + chunked upload pipeline
   if (!files.length) return results;
-  const keyInfo = await deriveKeyWithSalt(password);
+  const keyInfo = accountKey ? { accountKey } : await deriveKeyWithSalt(password);
   const existing = queueStorage ? await queueStorage.getAllVaultItems() : [];
   const seenHashes = new Set(existing.map((i) => i.sha256).filter(Boolean));
 
@@ -41,19 +43,24 @@ export async function sendItemsToDestination({
     const f = files[i];
     onProgress({ current: i + 1, total: files.length });
     try {
-      const meta = await extractPhotoMetadata(f);
+      const meta = await perfTracker.timeStage('hash', () => extractPhotoMetadata(f));
       const hashKey = meta.sha256 || `${f.name}:${f.size}:${f.lastModified}`;
       if (seenHashes.has(hashKey)) {
         results.skippedDuplicates += 1;
         continue;
       }
-      await createPhotoThumbnail(f);
-      const encMeta = await encryptMetadata(meta, null, keyInfo);
+      const thumbBlob = await perfTracker.timeStage('makePreview', () => createPhotoThumbnail(f));
+      const encMeta = await perfTracker.timeStage('encrypt', () => encryptMetadata(meta, null, keyInfo));
+      const encThumb = thumbBlob
+        ? (await perfTracker.timeStage('encrypt', () => encryptImageFile(new File([thumbBlob], 'thumb.jpg', { type: 'image/jpeg' }), null, keyInfo))).encryptedBlob
+        : null;
       const id = `ph-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       let r2Key = null;
       if (workerUrl && destination !== 'phone') {
-        r2Key = `${id}.vlt2`;
-        await uploadEncryptedStreamToR2({ file: f, password: null, prederived: keyInfo, workerUrl, objectKey: r2Key });
+        r2Key = `${id}.vlt3`;
+        await perfTracker.timeStage('upload', () =>
+          uploadEncryptedStreamToR2({ file: f, password: null, prederived: keyInfo, workerUrl, objectKey: r2Key })
+        );
       }
       if (queueStorage) {
         await queueStorage.saveVaultItem({
@@ -64,6 +71,7 @@ export async function sendItemsToDestination({
           filename: f.name,
           storageStatus: ITEM_STATUSES.VAULT_ONLY,
           r2Key,
+          encryptedThumbBlob: encThumb,
           encryptedMetadataBlob: encMeta,
           displayDateTaken: meta.dateTaken,
           createdAt: Date.now(),
@@ -71,6 +79,7 @@ export async function sendItemsToDestination({
       }
       seenHashes.add(hashKey);
       results.sent += 1;
+      perfTracker.markItemDone();
     } catch (err) {
       results.failed.push({ index: i, error: err?.message || 'Upload failed' });
     }
