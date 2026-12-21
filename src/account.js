@@ -65,7 +65,7 @@ async function saveAccountRecord(email, password, record) {
         wrapped_master_key: record.wrappedMasterKey,
         key_check: record.keyCheck,
       });
-      if (dbErr) throw new Error(dbErr.message);
+      if (dbErr && !/schema cache/i.test(dbErr.message)) throw new Error(dbErr.message);
     }
   }
 }
@@ -79,7 +79,11 @@ async function fetchAccountRecord(email, password = null) {
       .select('wrapped_master_key, key_check')
       .eq('user_id', data.user.id)
       .single();
-    if (rowErr || !row) throw new Error('Account key record not found in database.');
+    if (rowErr || !row) {
+      const local = loadAccounts()[email];
+      if (local) return local;
+      throw new Error('Account key record not found.');
+    }
     return {
       wrappedMasterKey: row.wrapped_master_key,
       keyCheck: row.key_check,

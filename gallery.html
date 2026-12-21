@@ -35,19 +35,18 @@
       .topbar-search {
         flex: 1;
         max-width: 320px;
-        background: transparent;
-        border: none;
-        border-bottom: 1px solid var(--border-hairline);
+        background: #e7dccb;
+        border: 1px solid rgba(23, 21, 19, 0.14);
+        border-radius: 999px;
         color: var(--text-primary);
-        font-family: var(--font-mono);
-        font-size: 0.75rem;
-        letter-spacing: 0.08em;
-        padding: 6px 0;
+        font-family: var(--font-body);
+        font-size: 0.92rem;
+        padding: 8px 16px;
         outline: none;
-        transition: border-color var(--dur-fast) var(--ease-vault);
+        transition: border-color 140ms ease;
       }
       .topbar-search:focus {
-        border-bottom-color: var(--brass);
+        border-color: var(--brass);
       }
       .topbar-search::placeholder {
         color: var(--text-faint);

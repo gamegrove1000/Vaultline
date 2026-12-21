@@ -182,6 +182,17 @@ function getPairedHostDevice() {
   return getPairedDevices().find((d) => d.type === 'host' && !d.revoked) || null;
 }
 
+function fetchWorkerObject(key) {
+  const baseUrl = import.meta.env.VITE_WORKER_URL.replace(/\/$/, '');
+  const tok = import.meta.env.VITE_WORKER_TOKEN || '';
+  return fetch(`${baseUrl}/object?key=${encodeURIComponent(key)}`, {
+    headers: tok ? { Authorization: `Bearer ${tok}` } : {},
+  }).then((r) => {
+    if (!r.ok) throw new Error(`Download failed (${r.status})`);
+    return r.blob();
+  });
+}
+
 function formatDisplayDate(isoString) {
   if (!isoString) return 'Unknown date';
   const d = new Date(isoString);
@@ -200,11 +211,20 @@ function updateTopbarScroll() {
   const isScrolled = window.scrollY > 8 || virtualViewport.scrollTop > 8;
   topbar.classList.toggle('scrolled', isScrolled);
 }
-window.addEventListener('scroll', updateTopbarScroll);
-virtualViewport.addEventListener('scroll', () => {
-  updateTopbarScroll();
-  renderVisibleRows();
-});
+window.addEventListener('scroll', updateTopbarScroll, { passive: true });
+let scrollRaf = 0;
+virtualViewport.addEventListener(
+  'scroll',
+  () => {
+    if (scrollRaf) return;
+    scrollRaf = requestAnimationFrame(() => {
+      scrollRaf = 0;
+      updateTopbarScroll();
+      renderVisibleRows();
+    });
+  },
+  { passive: true }
+);
 
 toggleUploadBtn.addEventListener('click', () => {
   uploadPanel.classList.toggle('hidden');
@@ -438,7 +458,7 @@ function createMosaicTile(entry) {
           const thumbSource = photo.encryptedThumbBlob
             ? photo.encryptedThumbBlob
             : photo.r2ThumbKey
-              ? await fetch(`${import.meta.env.VITE_WORKER_URL.replace(/\/$/, '')}/object?key=${encodeURIComponent(photo.r2ThumbKey)}`).then((r) => r.blob())
+              ? await fetchWorkerObject(photo.r2ThumbKey)
               : photo.encryptedPhotoBlob;
           if (!thumbSource) return;
           thumbBlob = await decryptImageBlob(thumbSource, unlockedPassword, keyCache);
@@ -680,7 +700,7 @@ async function openPhotoViewer(index) {
   try {
     const sourceBlob = photo.encryptedPhotoBlob
       ? photo.encryptedPhotoBlob
-      : await fetch(`${import.meta.env.VITE_WORKER_URL.replace(/\/$/, '')}/object?key=${encodeURIComponent(photo.r2Key)}`).then((r) => r.blob());
+      : await fetchWorkerObject(photo.r2Key);
     viewerProgressEl.style.width = '75%';
     const fullBlob = await decryptImageBlob(sourceBlob, unlockedPassword, keyCache);
     if (reqId !== viewerRequestId) return;
@@ -775,7 +795,7 @@ viewerDownloadBtn.addEventListener('click', async () => {
   if (!photo) return;
   const sourceBlob = photo.encryptedPhotoBlob
     ? photo.encryptedPhotoBlob
-    : await fetch(`${import.meta.env.VITE_WORKER_URL.replace(/\/$/, '')}/object?key=${encodeURIComponent(photo.r2Key)}`).then((r) => r.blob());
+    : await fetchWorkerObject(photo.r2Key);
   const raw = await decryptImageBlob(sourceBlob, unlockedPassword, keyCache);
   const restored = photo.isVideo ? raw : await restoreDateTakenInFile(raw, photo);
   const url = URL.createObjectURL(restored);
@@ -958,7 +978,7 @@ restoreSelectedBtn.addEventListener('click', async () => {
     decryptOriginalFn: async (photo) => {
       const src = photo.encryptedPhotoBlob
         ? photo.encryptedPhotoBlob
-        : await fetch(`${import.meta.env.VITE_WORKER_URL.replace(/\/$/, '')}/object?key=${encodeURIComponent(photo.r2Key)}`).then((r) => r.blob());
+        : await fetchWorkerObject(photo.r2Key);
       return decryptImageBlob(src, unlockedPassword, keyCache);
     },
     saveToGalleryFn: async ({ blob, filename, albumNames }) => {
@@ -1089,13 +1109,13 @@ if (testRestoreBtn) {
         decryptOriginalFn: async (photo) => {
           const src = photo.encryptedPhotoBlob
             ? photo.encryptedPhotoBlob
-            : await fetch(`${import.meta.env.VITE_WORKER_URL.replace(/\/$/, '')}/object?key=${encodeURIComponent(photo.r2Key)}`).then((r) => r.blob());
+            : await fetchWorkerObject(photo.r2Key);
           return decryptImageBlob(src, unlockedPassword, keyCache);
         },
         getOriginalBytesFn: async (photo) => {
           const src = photo.encryptedPhotoBlob
             ? photo.encryptedPhotoBlob
-            : await fetch(`${import.meta.env.VITE_WORKER_URL.replace(/\/$/, '')}/object?key=${encodeURIComponent(photo.r2Key)}`).then((r) => r.blob());
+            : await fetchWorkerObject(photo.r2Key);
           const b = await decryptImageBlob(src, unlockedPassword, keyCache);
           return new Uint8Array(await b.arrayBuffer());
         },

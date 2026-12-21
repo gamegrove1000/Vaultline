@@ -21,14 +21,16 @@ export async function uploadEncryptedStreamToR2({
   password,
   prederived = null,
   workerUrl,
+  workerToken = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_WORKER_TOKEN) || '',
   objectKey,
   fetchFn = fetch,
 }) {
   const baseUrl = workerUrl.replace(/\/$/, '');
+  const authHeaders = workerToken ? { Authorization: `Bearer ${workerToken}` } : {};
 
   const createRes = await fetchFn(`${baseUrl}/multipart/create`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders },
     body: JSON.stringify({ key: objectKey }),
   });
   if (!createRes.ok) {
@@ -46,6 +48,7 @@ export async function uploadEncryptedStreamToR2({
       `${baseUrl}/multipart/part?key=${encodeURIComponent(objectKey)}&uploadId=${encodeURIComponent(uploadId)}&partNumber=${partNumber}`,
       {
         method: 'PUT',
+        headers: authHeaders,
         body: bytes,
       }
     );
@@ -79,7 +82,7 @@ export async function uploadEncryptedStreamToR2({
 
     const completeRes = await fetchFn(`${baseUrl}/multipart/complete`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authHeaders },
       body: JSON.stringify({ key: objectKey, uploadId, parts: uploadedParts }),
     });
     if (!completeRes.ok) {
@@ -95,7 +98,7 @@ export async function uploadEncryptedStreamToR2({
   } catch (err) {
     await fetchFn(`${baseUrl}/multipart/abort`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authHeaders },
       body: JSON.stringify({ key: objectKey, uploadId }),
     }).catch(() => {});
     throw err;

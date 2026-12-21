@@ -33,24 +33,35 @@ export function validateScopedLink({ linkKey, requestKey, expiresAt, contentLeng
   return { ok: true, status: 200 };
 }
 
-function getCorsHeaders(env) {
+const ALLOWED_LOCAL_ORIGINS = new Set([
+  'http://localhost:5173',
+  'http://localhost',
+  'https://localhost',
+  'capacitor://localhost',
+]);
+
+function getCorsHeaders(env, request) {
+  const reqOrigin = request?.headers?.get?.('Origin') || '';
+  const allowOrigin =
+    (env?.ALLOWED_ORIGIN && reqOrigin === env.ALLOWED_ORIGIN && reqOrigin) ||
+    (ALLOWED_LOCAL_ORIGINS.has(reqOrigin) ? reqOrigin : env?.ALLOWED_ORIGIN || 'http://localhost');
   return {
-    'Access-Control-Allow-Origin': env?.ALLOWED_ORIGIN || 'http://localhost:5173',
+    'Access-Control-Allow-Origin': allowOrigin,
     'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
   };
 }
 
-function jsonResponse(data, status = 200, env = {}) {
+function jsonResponse(data, status = 200, env = {}, request = null) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { 'Content-Type': 'application/json', ...getCorsHeaders(env) },
+    headers: { 'Content-Type': 'application/json', ...getCorsHeaders(env, request) },
   });
 }
 
 export default {
   async fetch(request, env) {
-    const cors = getCorsHeaders(env);
+    const cors = getCorsHeaders(env, request);
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: cors });
     }
