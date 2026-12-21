@@ -37,6 +37,7 @@ import { initFamilyUi } from './familyUi.js';
 
 const TAB_ORDER = ['home', 'photos', 'devices', 'storage', 'settings'];
 const DEST_STORAGE_KEY = 'vaultline_storage_dest_v1';
+const DEST_CHOSEN_KEY = 'vaultline_storage_dest_chosen_v1';
 const thumbCache = new EncryptedThumbCache({ storage: appState.queueStorage });
 
 let galleryController = null;
@@ -805,6 +806,8 @@ function initStorageAndSettingsUI() {
     btn.addEventListener('click', () => {
       const dest = btn.dataset.dest;
       setStorageDestination(dest);
+      try { localStorage.setItem(DEST_CHOSEN_KEY, '1'); } catch {}
+      document.getElementById('home-storage-choice')?.classList.add('hidden');
       hapticLight();
       if (dest === 'family') {
         showToast('Destination set to Family laptop. Join or manage in Devices.');
@@ -816,6 +819,18 @@ function initStorageAndSettingsUI() {
     });
   }
   setStorageDestination(getStorageDestination());
+  try {
+    if (localStorage.getItem(DEST_CHOSEN_KEY) === '1') {
+      document.getElementById('home-storage-choice')?.classList.add('hidden');
+    }
+  } catch {}
+
+  document.getElementById('storage-change-dest-btn')?.addEventListener('click', () => {
+    try { localStorage.removeItem(DEST_CHOSEN_KEY); } catch {}
+    document.getElementById('home-storage-choice')?.classList.remove('hidden');
+    window.location.hash = '#/home';
+    hapticLight();
+  });
 }
 
 async function bootApp() {
