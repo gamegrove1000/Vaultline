@@ -7,6 +7,8 @@ const loginBtn = document.getElementById('login-btn');
 const pairCodeInput = document.getElementById('pair-code-input');
 const pairBtn = document.getElementById('pair-btn');
 const authStatus = document.getElementById('auth-status');
+const statusCircleEl = document.getElementById('host-status-circle');
+const freeLaptopSpaceBtn = document.getElementById('free-laptop-space-btn');
 
 const accountLabel = document.getElementById('account-label');
 const folderPathEl = document.getElementById('folder-path');
@@ -97,6 +99,12 @@ function renderTransferStatus(status) {
   statActiveEl.textContent = String(status.transferringCount || 0);
   statDoneEl.textContent = String(status.doneTodayCount || 0);
 
+  if (statusCircleEl) {
+    statusCircleEl.textContent =
+      (status.transferringCount > 0 || status.waitingCount > 0)
+        ? 'Getting your photos...'
+        : 'All photos are on this laptop';
+  }
   if (status.currentFile) {
     const pct = status.currentFile.totalBytes
       ? Math.min(100, Math.round((status.currentFile.downloadedBytes / status.currentFile.totalBytes) * 100))
@@ -159,7 +167,7 @@ loginBtn.addEventListener('click', async () => {
   renderState(state);
 });
 
-pairBtn.addEventListener('click', async () => {
+pairBtn?.addEventListener('click', async () => {
   const code = pairCodeInput.value.trim();
   if (!code) {
     authStatus.textContent = 'Please enter your 6-character pairing code.';
@@ -211,6 +219,10 @@ logoutBtn.addEventListener('click', async () => {
 });
 
 openFolderBtn.addEventListener('click', async () => {
+  await window.vaultHost.openFolder();
+});
+
+freeLaptopSpaceBtn?.addEventListener('click', async () => {
   await window.vaultHost.openFolder();
 });
 

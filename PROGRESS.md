@@ -141,6 +141,10 @@
   - Simplified `gallery.html` & `src/main.js` with friendly Upload progress ring (`Moving X photos to the cloud` → `Your photos are safe`), plain-language viewer/gallery actions, and **More** menu.
   - Simplified `account.html` & `src/account.js` into a 3-step setup with progress dots, plain-language **Your keys** screen (`Copy`, `Print`, `I saved them`, `Check my keys`), no codes/pairing jargon, and `"A new laptop was added to your account"` security notice helper.
 
+- **Parts 4 & 6 (Simple Laptop Screen & 60fps Motion) Complete:**
+  - Simplified `devices.html` & `src/devices.js` into a clean **Laptop** screen with a soft progress ring, big **Send all photos to laptop**, **Send selected photos to laptop**, **Get photos from laptop**, and **Pause** buttons, while keeping all technical tools safely hidden under **Settings > Advanced**.
+  - Simplified `host-app/index.html` & `host-app/renderer.js` into a clean single-window Laptop app (`"All photos are on this laptop"` / `"Getting your photos..."` circle, **Get photos from cloud now**, **Open my photos folder**, **Free up laptop space**, and email+password sign-in without QR/6-digit codes on the main path).
+
 ## What Is Next
-- **Part 4, Part 6 & Final Checks:** Simple Laptop screen (`devices.html`) + clean Laptop app (`host-app/index.html`) with Settings > Advanced, remaining Motion One polish, and `SIMPLE_APP_TEST.md`.
+- **Final Checks:** Run all 8 checks, write `SIMPLE_APP_TEST.md`, build Android APK, and install on phone.
 - Create the Cloudflare Worker for presigned R2 upload/download URLs, wire up multi-image R2 upload, and add the second photo-viewing page (`decrypt.html`).

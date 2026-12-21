@@ -18,6 +18,14 @@ import {
   formatLastSeenPlain,
 } from './transferCommands.js';
 import { supabase } from './supabaseClient.js';
+import { initFriendlyInteractions, animateScreenEntrance } from './smoothMotion.js';
+
+initFriendlyInteractions();
+animateScreenEntrance('.v-stagger');
+
+document.getElementById('get-from-laptop-btn')?.addEventListener('click', () => {
+  showToast('Checking your laptop for photos...');
+});
 
 const LOCAL_DEVICE_KEY = 'vaultline_this_device_v1';
 const SERVER_DEVICES_KEY = 'vaultline_devices_server_v1';
@@ -437,11 +445,27 @@ async function renderTransferPanel() {
 
   const onlineEl = document.getElementById('laptop-online-label');
   if (onlineEl) {
-    const connText = formatLastSeenPlain(hostDev?.lastSeen, hostOnline);
-    const powerText = status.powerState?.onBattery
-      ? `On battery (${status.powerState.batteryPercent ?? '--'}%)`
-      : 'Plugged in';
-    onlineEl.textContent = `${connText} • ${powerText}`;
+    onlineEl.textContent = hostOnline
+      ? 'Your laptop is on and ready'
+      : 'Your laptop is off. Photos will move over when it turns on.';
+  }
+  const simpleProgEl = document.getElementById('laptop-simple-progress');
+  const ringArc = document.getElementById('laptop-ring-arc');
+  const totalWaiting = (status.waitingCount || 0) + (status.transferringCount || 0);
+  const doneCount = status.doneTodayCount || 0;
+  const totalCount = totalWaiting + doneCount;
+  if (simpleProgEl) {
+    if (totalWaiting > 0) {
+      simpleProgEl.textContent = `${doneCount} of ${totalCount} photos sent`;
+    } else if (!hostOnline && totalWaiting > 0) {
+      simpleProgEl.textContent = 'Waiting for your laptop';
+    } else {
+      simpleProgEl.textContent = 'Your laptop is up to date';
+    }
+  }
+  if (ringArc) {
+    const pct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 100;
+    ringArc.style.strokeDashoffset = String(289 - (289 * pct) / 100);
   }
 
   const setTxt = (id, val) => {
