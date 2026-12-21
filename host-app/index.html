@@ -53,7 +53,7 @@
     </style>
   </head>
   <body>
-    <h1>Vaultline Host</h1>
+    <h1>Vaultline Laptop Backup</h1>
 
     <!-- Login & Pairing Screen -->
     <div id="auth-view">
@@ -67,11 +67,11 @@
       </div>
 
       <div class="box">
-        <h2>Or Pair with Code</h2>
-        <p class="meta">Enter the 6-character pairing code from your Vaultline web app.</p>
-        <label for="pair-code-input">Pairing Code</label>
+        <h2>Or Connect with Code</h2>
+        <p class="meta">Enter the 6-character code from your Vaultline phone or web app.</p>
+        <label for="pair-code-input">Connect Code</label>
         <input id="pair-code-input" type="text" placeholder="e.g. A7K9P2" />
-        <button id="pair-btn" class="secondary" type="button">Pair This Host</button>
+        <button id="pair-btn" class="secondary" type="button">Connect This Laptop</button>
       </div>
       <p id="auth-status" class="meta"></p>
     </div>
@@ -81,7 +81,7 @@
       <div class="box">
         <h2>Connected</h2>
         <p id="account-label"></p>
-        <p class="meta">Closing this window keeps Vaultline Host running quietly in your system tray.</p>
+        <p class="meta">Closing this window keeps Vaultline running quietly in your system tray.</p>
         <button id="logout-btn" class="secondary" type="button">Log Out</button>
       </div>
 
@@ -95,7 +95,7 @@
 
       <div class="box">
         <div style="display:flex; justify-content:space-between; align-items:center;">
-          <h2 style="margin:0;">Vault Items</h2>
+          <h2 style="margin:0;">Backed-Up Photos &amp; Files</h2>
           <button id="refresh-btn" class="secondary" type="button" style="margin:0;">Refresh</button>
         </div>
         <div id="items-list" style="margin-top:0.75rem;" class="meta">No items found.</div>

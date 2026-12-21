@@ -169,44 +169,44 @@
       <div class="auth-col">
         <header class="brand-head v-reveal" style="--reveal-index: 0;">
           <h1 class="brand-title">VAULTLINE</h1>
-          <div class="v-mono-label brand-sub">Private End-to-End Encrypted Archive</div>
+          <div class="v-mono-label brand-sub">Private Photo &amp; File Backup</div>
         </header>
 
         <!-- Logged-out: Login / Create / Recover -->
         <div id="logged-out-view" class="v-reveal" style="--reveal-index: 1;">
           <section id="login-box">
-            <p class="v-display-md" style="margin-bottom: var(--sp-4);">Your vault is locked.</p>
+            <p class="v-display-md" style="margin-bottom: var(--sp-4);">Sign in to your photos.</p>
             <div class="line-field">
-              <label class="v-mono-label" for="login-email">Archive Email</label>
+              <label class="v-mono-label" for="login-email">Email</label>
               <input id="login-email" class="line-input" type="email" placeholder="name@domain.com" />
             </div>
             <div class="line-field">
-              <label class="v-mono-label" for="login-password">Master Passphrase</label>
-              <input id="login-password" class="line-input" type="password" placeholder="Enter passphrase" />
+              <label class="v-mono-label" for="login-password">Password</label>
+              <input id="login-password" class="line-input" type="password" placeholder="Enter password" />
             </div>
             <div class="auth-actions">
-              <button id="login-btn" class="v-btn v-btn--primary" type="button">Unlock</button>
-              <button id="show-recover-btn" class="v-btn" type="button">Forgot Password? Recover with 12 Words</button>
+              <button id="login-btn" class="v-btn v-btn--primary" type="button">Log In</button>
+              <button id="show-recover-btn" class="v-btn" type="button">Forgot Password? Use 12 Words</button>
             </div>
             <div class="auth-links">
-              <button id="show-signup-btn" class="auth-link" type="button">Create Archive (Gmail)</button>
+              <button id="show-signup-btn" class="auth-link" type="button">Create Account (Gmail)</button>
               <a class="auth-link" href="/index.html" style="text-decoration:none;">Open Gallery</a>
             </div>
             <p id="login-status" class="status-line"></p>
           </section>
 
           <section id="signup-box" class="hidden">
-            <p class="v-display-md" style="margin-bottom: var(--sp-2);">Initialize a new vault.</p>
+            <p class="v-display-md" style="margin-bottom: var(--sp-2);">Create your account.</p>
             <p style="color: var(--danger); font-size: 0.85rem; margin-bottom: var(--sp-3);">
-              If you lose your password and recovery phrase, nobody can recover your photos.
+              If you lose your password and your 12 backup words, nobody can recover your photos.
             </p>
             <div class="line-field">
-              <label class="v-mono-label" for="signup-email">Archive Email</label>
+              <label class="v-mono-label" for="signup-email">Email</label>
               <input id="signup-email" class="line-input" type="email" placeholder="name@domain.com" />
             </div>
             <div class="line-field">
-              <label class="v-mono-label" for="signup-password">Master Passphrase</label>
-              <input id="signup-password" class="line-input" type="password" placeholder="Choose passphrase" />
+              <label class="v-mono-label" for="signup-password">Password</label>
+              <input id="signup-password" class="line-input" type="password" placeholder="Choose a strong password" />
             </div>
             <div style="display:flex; flex-direction:column; gap:8px; margin: var(--sp-2) 0;">
               <label class="v-mono-label" style="display:flex; align-items:center; gap:8px;">
@@ -219,31 +219,31 @@
               </label>
             </div>
             <div class="auth-actions">
-              <button id="signup-btn" class="v-btn v-btn--primary" type="button">Generate Keys</button>
+              <button id="signup-btn" class="v-btn v-btn--primary" type="button">Create Account</button>
               <button id="back-to-login-from-signup" class="v-btn" type="button">Back</button>
             </div>
             <p id="signup-status" class="status-line"></p>
           </section>
 
           <section id="recover-box" class="hidden">
-            <p class="v-display-md" style="margin-bottom: var(--sp-2);">Recover access.</p>
+            <p class="v-display-md" style="margin-bottom: var(--sp-2);">Reset your password.</p>
             <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: var(--sp-3);">
-              Enter your twelve recovery words and assign a new passphrase. Your master key remains local.
+              Enter your 12 backup words and pick a new password.
             </p>
             <div class="line-field">
-              <label class="v-mono-label" for="recover-email">Archive Email</label>
+              <label class="v-mono-label" for="recover-email">Email</label>
               <input id="recover-email" class="line-input" type="email" placeholder="name@domain.com" />
             </div>
             <div class="line-field">
-              <label class="v-mono-label" for="recover-phrase">Twelve Recovery Words</label>
+              <label class="v-mono-label" for="recover-phrase">12 Backup Words</label>
               <input id="recover-phrase" class="line-input" type="text" placeholder="word1 word2 ... word12" />
             </div>
             <div class="line-field">
-              <label class="v-mono-label" for="recover-new-password">New Passphrase</label>
-              <input id="recover-new-password" class="line-input" type="password" placeholder="New passphrase" />
+              <label class="v-mono-label" for="recover-new-password">New Password</label>
+              <input id="recover-new-password" class="line-input" type="password" placeholder="New password" />
             </div>
             <div class="auth-actions">
-              <button id="recover-btn" class="v-btn v-btn--primary" type="button">Restore Access</button>
+              <button id="recover-btn" class="v-btn v-btn--primary" type="button">Reset Password</button>
               <button id="back-to-login-from-recover" class="v-btn" type="button">Back</button>
             </div>
             <p id="recover-status" class="status-line"></p>

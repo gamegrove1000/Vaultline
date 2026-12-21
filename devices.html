@@ -178,7 +178,7 @@
       <!-- Recent Originals 30-Day / Cap Setting -->
       <section class="v-card v-reveal" style="--reveal-index: 1; margin-bottom: var(--sp-4); display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:var(--sp-2);">
         <div>
-          <div class="v-mono-label">VAULT RETENTION (30 DAYS / CAP)</div>
+          <div class="v-mono-label">RECENT PHOTOS IN CLOUD (30 DAYS)</div>
           <div id="recent-originals-text" class="v-mono-data" style="margin-top: 6px;">Recent originals: 0.00 GB of 5 GB</div>
         </div>
         <div style="display:flex; align-items:center; gap: var(--sp-2);">
@@ -191,8 +191,8 @@
       <!-- Subtle Animated Data-Path Diagram: Phone -> Vault -> Host -->
       <section id="datapath-card" class="v-card v-reveal" style="--reveal-index: 2; margin-bottom: var(--sp-4);">
         <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span class="v-mono-label">DATA PATH // PHONE — VAULT — HOST</span>
-          <button id="toggle-sync-anim" class="v-btn" type="button" style="padding: 6px 12px;">Simulate Sync</button>
+          <span class="v-mono-label">WHERE YOUR PHOTOS GO // PHONE — CLOUD — LAPTOP</span>
+          <button id="toggle-sync-anim" class="v-btn" type="button" style="padding: 6px 12px;">Test Sync Animation</button>
         </div>
         <svg id="datapath-svg" class="datapath-svg" viewBox="0 0 600 110" preserveAspectRatio="xMidYMid meet">
           <line x1="90" y1="55" x2="300" y2="55" stroke="#6E5D3A" stroke-width="1" stroke-opacity="0.45" />
@@ -203,8 +203,8 @@
           <circle cx="510" cy="55" r="18" fill="#0D0D0B" stroke="#C9A96A" stroke-width="1.25" />
 
           <text x="90" y="92" text-anchor="middle" fill="#9E9A90" font-family="Google Sans Code" font-size="10" letter-spacing="2">PHONE</text>
-          <text x="300" y="92" text-anchor="middle" fill="#C9A96A" font-family="Google Sans Code" font-size="10" letter-spacing="2">VAULT</text>
-          <text x="510" y="92" text-anchor="middle" fill="#9E9A90" font-family="Google Sans Code" font-size="10" letter-spacing="2">HOST</text>
+          <text x="300" y="92" text-anchor="middle" fill="#C9A96A" font-family="Google Sans Code" font-size="10" letter-spacing="2">CLOUD</text>
+          <text x="510" y="92" text-anchor="middle" fill="#9E9A90" font-family="Google Sans Code" font-size="10" letter-spacing="2">LAPTOP</text>
         </svg>
       </section>
 
@@ -217,8 +217,8 @@
       <!-- Risk Section (single-copy items) -->
       <section class="v-card v-reveal" style="--reveal-index: 4; margin-bottom: var(--sp-4);">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: var(--sp-2);">
-          <span class="v-mono-label" style="color: var(--danger);">AT RISK // SINGLE COPY</span>
-          <button id="fix-risk-btn" class="v-btn v-btn--primary" type="button" style="padding: 6px 14px;">Replicate to Host</button>
+          <span class="v-mono-label" style="color: var(--danger);">NEEDS BACKUP // ONLY 1 COPY</span>
+          <button id="fix-risk-btn" class="v-btn v-btn--primary" type="button" style="padding: 6px 14px;">Back Up to Laptop</button>
         </div>
         <div id="risk-list" class="v-mono-data" style="color: var(--text-muted);">No items at risk.</div>
       </section>
@@ -249,20 +249,20 @@
             <input id="new-device-name" class="line-input" type="text" placeholder="Studio Phone" />
           </div>
           <div style="margin-top: var(--sp-2);">
-            <label class="v-mono-label" for="new-device-type">Type</label>
+            <label class="v-mono-label" for="new-device-type">Device Type</label>
             <select id="new-device-type" class="line-input" style="background: var(--bg-surface);">
-              <option value="web">web</option>
-              <option value="phone">phone</option>
-              <option value="host">host</option>
+              <option value="web">Web Browser</option>
+              <option value="phone">Phone</option>
+              <option value="host">Laptop Backup</option>
             </select>
           </div>
           <div style="margin-top: var(--sp-2);">
-            <label class="v-mono-label" for="join-code-input">Short Code or QR Payload</label>
+            <label class="v-mono-label" for="join-code-input">6-Digit Connect Code</label>
             <input id="join-code-input" class="line-input" type="text" placeholder="A7K9P2" />
           </div>
           <div style="display:flex; gap: var(--sp-2); margin-top: var(--sp-3); flex-wrap:wrap;">
-            <button id="request-pairing-btn" class="v-btn" type="button">Request</button>
-            <button id="complete-pairing-btn" class="v-btn v-btn--primary" type="button">Complete</button>
+            <button id="request-pairing-btn" class="v-btn" type="button">Connect</button>
+            <button id="complete-pairing-btn" class="v-btn v-btn--primary" type="button">Finish</button>
           </div>
           <p id="join-status" class="v-mono-label" style="margin-top: var(--sp-2);"></p>
         </div>

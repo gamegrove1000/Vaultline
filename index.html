@@ -480,19 +480,19 @@
         <img src="/logo.svg" alt="" width="22" height="22" />
         VAULTLINE
       </a>
-      <input id="search-input" class="topbar-search" type="text" placeholder="Search archive..." />
+      <input id="search-input" class="topbar-search" type="text" placeholder="Search photos..." />
       <div class="topbar-icons">
         <span id="direct-transfer-pill" class="v-tag v-tag--brass hidden">
           <span class="v-status-dot" style="background: var(--brass);"></span>
           Direct
         </span>
-        <button id="toggle-upload-btn" class="icon-btn" type="button" title="Add Originals">
+        <button id="toggle-upload-btn" class="icon-btn" type="button" title="Add Photos &amp; Videos">
           <svg class="v-icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
         </button>
         <button id="toggle-filters-btn" class="icon-btn" type="button" title="Albums &amp; Filters">
           <svg class="v-icon" viewBox="0 0 24 24"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
         </button>
-        <button id="lock-gallery-btn" class="icon-btn hidden" type="button" title="Lock Vault">
+        <button id="lock-gallery-btn" class="icon-btn hidden" type="button" title="Lock App">
           <svg class="v-icon" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
         </button>
         <a href="/cleanup.html" class="icon-btn" title="Cleanup &amp; Trash">
@@ -510,12 +510,12 @@
     <main class="main-shell">
       <!-- Unlock Bar (shown when gallery is locked) -->
       <section id="unlock-panel" class="v-card v-border-draw panel-drawer">
-        <div class="v-mono-label" style="color: var(--brass);">ARCHIVE LOCKED</div>
-        <p class="v-display-md" style="margin: var(--sp-1) 0 var(--sp-3);">Enter your master passphrase to decrypt the index.</p>
+        <div class="v-mono-label" style="color: var(--brass);">LOCKED</div>
+        <p class="v-display-md" style="margin: var(--sp-1) 0 var(--sp-3);">Enter your password to view your photos.</p>
         <div class="controls-grid">
           <div class="line-field">
-            <label class="v-mono-label" for="gallery-password-input">Master Passphrase</label>
-            <input id="gallery-password-input" class="line-input" type="password" placeholder="Enter passphrase" />
+            <label class="v-mono-label" for="gallery-password-input">Password</label>
+            <input id="gallery-password-input" class="line-input" type="password" placeholder="Enter password" />
           </div>
           <div>
             <button id="unlock-gallery-btn" class="v-btn v-btn--primary" type="button">Unlock</button>
@@ -526,18 +526,18 @@
 
       <!-- Upload Queue Drawer -->
       <section id="upload-panel" class="v-card panel-drawer hidden">
-        <div class="v-mono-label" style="margin-bottom: var(--sp-2);">ENCRYPT &amp; QUEUE ORIGINALS</div>
+        <div class="v-mono-label" style="margin-bottom: var(--sp-2);">ADD PHOTOS &amp; VIDEOS</div>
         <div class="controls-grid">
           <div class="line-field">
-            <label class="v-mono-label" for="image-input">Select Photos or Videos</label>
+            <label class="v-mono-label" for="image-input">Pick Photos or Videos</label>
             <input id="image-input" class="line-input" type="file" accept="image/*,video/*" multiple />
           </div>
           <div class="line-field">
-            <label class="v-mono-label" for="password-input">Passphrase</label>
-            <input id="password-input" class="line-input" type="password" placeholder="Enter passphrase" />
+            <label class="v-mono-label" for="password-input">Password</label>
+            <input id="password-input" class="line-input" type="password" placeholder="Enter password" />
           </div>
           <div style="display:flex; gap: var(--sp-1); flex-wrap:wrap;">
-            <button id="encrypt-btn" class="v-btn v-btn--primary" type="button">Encrypt &amp; Queue</button>
+            <button id="encrypt-btn" class="v-btn v-btn--primary" type="button">Back Up Now</button>
             <button id="resume-btn" class="v-btn hidden" type="button">Resume</button>
             <button id="clear-btn" class="v-btn hidden" type="button">Clear</button>
           </div>
@@ -573,24 +573,24 @@
           </div>
           <div style="display:flex; align-items:center; gap: 8px;">
             <input id="smart-search-toggle" type="checkbox" />
-            <label class="v-mono-label" for="smart-search-toggle">On-Device Smart Search</label>
+            <label class="v-mono-label" for="smart-search-toggle">Smart Search (Private, On Phone)</label>
           </div>
         </div>
         <div id="smart-search-progress" class="v-mono-label" style="margin-top: var(--sp-1);"></div>
 
         <div class="controls-grid" style="margin-top: var(--sp-3);">
           <div class="line-field">
-            <label class="v-mono-label" for="new-album-input">New Encrypted Album</label>
-            <input id="new-album-input" class="line-input" type="text" placeholder="Album title" />
+            <label class="v-mono-label" for="new-album-input">New Album</label>
+            <input id="new-album-input" class="line-input" type="text" placeholder="Album name" />
           </div>
           <div>
             <button id="create-album-btn" class="v-btn" type="button">Create Album</button>
           </div>
           <div style="display:flex; align-items:center; gap: var(--sp-2); flex-wrap:wrap;">
-            <span id="cache-status" class="v-mono-label">CACHE: 0.00 MB / 500 MB</span>
-            <button id="clear-cache-btn" class="v-btn" type="button">Clear Cache</button>
+            <span id="cache-status" class="v-mono-label">SAVED ON PHONE: 0.00 MB / 500 MB</span>
+            <button id="clear-cache-btn" class="v-btn" type="button">Clear Preview Cache</button>
             <button id="test-restore-btn" class="v-btn" type="button">Test Restore</button>
-            <button id="free-space-btn" class="v-btn v-btn--danger" type="button">Free Space</button>
+            <button id="free-space-btn" class="v-btn v-btn--danger" type="button">Free Up Phone Space</button>
           </div>
         </div>
         <div id="timeline-summary" class="v-mono-label" style="margin-top: var(--sp-2);"></div>
@@ -604,9 +604,9 @@
             <circle cx="24" cy="26" r="4" />
             <path d="M12 46 L26 32 L36 41 L44 34 L52 46" />
           </svg>
-          <p class="v-display-md">Your archive is empty.</p>
-          <p style="color: var(--text-muted); margin: 0;">Select photographs or videos to encrypt locally before storage.</p>
-          <button id="empty-add-btn" class="v-btn v-btn--primary" type="button">Add Originals</button>
+          <p class="v-display-md">No photos backed up yet.</p>
+          <p style="color: var(--text-muted); margin: 0;">Pick photos or videos to lock privately and back up.</p>
+          <button id="empty-add-btn" class="v-btn v-btn--primary" type="button">Add Photos</button>
         </div>
         <div id="virtual-viewport" class="mosaic-viewport">
           <div id="virtual-spacer" class="mosaic-spacer"></div>
@@ -663,7 +663,7 @@
       <!-- Slide-In Right Info Panel -->
       <aside id="viewer-info-panel" class="viewer-info-panel">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: var(--sp-3);">
-          <span class="v-mono-label" style="color: var(--brass);">ARCHIVE METADATA</span>
+          <span class="v-mono-label" style="color: var(--brass);">PHOTO DETAILS</span>
           <button id="viewer-info-close" class="icon-btn" type="button">
             <svg class="v-icon" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
@@ -675,22 +675,22 @@
     <!-- Ceremonial Full-Screen Free Up Space Sequence -->
     <div id="free-space-modal" class="modal-backdrop hidden">
       <div class="ceremony-col">
-        <div class="v-mono-label" style="color: var(--brass);">FREE UP SPACE // VERIFICATION</div>
+        <div class="v-mono-label" style="color: var(--brass);">FREE UP PHONE SPACE // SAFETY CHECK</div>
         <div id="free-space-hero" class="v-display-xl" style="margin: var(--sp-2) 0;">0.00 MB</div>
         <p id="free-space-summary" class="v-mono-label" style="margin-bottom: var(--sp-3);"></p>
 
         <div style="margin-bottom: var(--sp-3);">
           <div id="chk-hash" class="check-row">
             <svg class="check-tick" viewBox="0 0 24 24"><polyline points="4 12 9 17 20 6"/></svg>
-            <span>SHA-256 hash verified</span>
+            <span>File match checked</span>
           </div>
           <div id="chk-host" class="check-row">
             <svg class="check-tick" viewBox="0 0 24 24"><polyline points="4 12 9 17 20 6"/></svg>
-            <span>Second copy confirmed on Host</span>
+            <span>Backup copy confirmed on your laptop</span>
           </div>
           <div id="chk-restore" class="check-row">
             <svg class="check-tick" viewBox="0 0 24 24"><polyline points="4 12 9 17 20 6"/></svg>
-            <span>Restore path tested</span>
+            <span>Ready to restore anytime</span>
           </div>
         </div>
 
