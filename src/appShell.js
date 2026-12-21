@@ -13,8 +13,6 @@ import { VirtualGalleryController, decryptBlobOffThread } from './spaGallery.js'
 import { initWorkerPoolKey } from './workerDecryptClient.js';
 import { buildJustifiedVirtualRows, filterPhotos, groupPhotosByMonthYear } from './galleryLogic.js';
 import { unlockAccountKey, decryptMetadata } from './crypto.js';
-import { extractPhotoMetadata, createPhotoThumbnail } from './metadata.js';
-import { uploadEncryptedStreamToR2 } from './r2Upload.js';
 import { moveToTrash, restoreFromTrash } from './cleanup.js';
 import { getFreeUpSpaceCandidates, executeFreeUpSpace } from './restoreAndFreeSpace.js';
 import {
@@ -31,10 +29,9 @@ import {
   BRAND_BATTERY_GUIDES,
   loadAutoBackupSettings,
   saveAutoBackupSettings,
-  estimateBackupMinutes,
-  formatAutoBackupStatusLine,
 } from './autoBackup.js';
 import { initFamilyUi } from './familyUi.js';
+import { RealFamilyClient } from './familyBackend.js';
 import { sendItemsToDestination } from './shareSender.js';
 import { deleteAccountAndAllData, buildSanitizedCrashReport } from './accountDeletion.js';
 import { perfTracker } from './perfMonitor.js';
@@ -55,22 +52,28 @@ import {
   getOnboardingTimestamps,
 } from './onboarding.js';
 
-const TAB_ORDER = ['home', 'photos', 'devices', 'storage', 'settings'];
+const TAB_ORDER = ['home', 'photos', 'devices', 'settings'];
 const DEST_STORAGE_KEY = 'vaultline_storage_dest_v1';
 const DEST_CHOSEN_KEY = 'vaultline_storage_dest_chosen_v1';
+const DEVICE_ID_KEY = 'vaultline_this_device_id_v1';
 const thumbCache = new EncryptedThumbCache({ storage: appState.queueStorage });
+const familyClient = new RealFamilyClient({ supabaseClient: supabase });
 
+let familyController = null;
+let activeFamilyLaptopId = null;
 let galleryController = null;
 let galleryRows = [];
 let favMode = false;
 let albumsMode = false;
+let familyAlbumMode = false;
 let searchTerm = '';
 let selectedIds = new Set();
 let viewerPhotoIndex = -1;
-let viewerThumbRect = null;
 let runtimeReady = false;
 let uploadBlockedByUpdate = false;
+let cachedLaptopDevices = [];
 const recentErrors = [];
+
 const crashReporter = new PrivateCrashReporter({
   sendFn: async (payload) => {
     if (supabase) {
@@ -89,12 +92,21 @@ function recordSafeError(err) {
 }
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('error', (ev) => {
-    recordSafeError(ev.error || ev.message);
-  });
-  window.addEventListener('unhandledrejection', (ev) => {
-    recordSafeError(ev.reason);
-  });
+  window.addEventListener('error', (ev) => recordSafeError(ev.error || ev.message));
+  window.addEventListener('unhandledrejection', (ev) => recordSafeError(ev.reason));
+}
+
+function getOrCreateThisDeviceId() {
+  try {
+    let id = localStorage.getItem(DEVICE_ID_KEY);
+    if (!id) {
+      id = `phone-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+      localStorage.setItem(DEVICE_ID_KEY, id);
+    }
+    return id;
+  } catch {
+    return 'phone-local';
+  }
 }
 
 function getGreeting() {
@@ -106,8 +118,8 @@ function getGreeting() {
 
 function formatBytes(bytes) {
   if (!bytes || bytes <= 0) return '0 MB';
-  if (bytes >= 1024 ** 3) return `${(bytes / (1024 ** 3)).toFixed(1)} GB`;
-  return `${Math.max(1, Math.round(bytes / (1024 ** 2)))} MB`;
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+  return `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`;
 }
 
 function updateBottomNav(activeRoute) {
@@ -125,29 +137,77 @@ function getStorageDestination() {
   }
 }
 
-function setStorageDestination(dest) {
+function setStorageDestination(dest, laptopId = null) {
+  if (laptopId) activeFamilyLaptopId = laptopId;
   try {
     localStorage.setItem(DEST_STORAGE_KEY, dest);
-  } catch {
-    // ignore
+    localStorage.setItem(DEST_CHOSEN_KEY, '1');
+  } catch {}
+  const pill = document.getElementById('personal-dest-pill');
+  if (pill) {
+    pill.textContent = dest === 'phone' ? 'This phone only' : dest === 'family' ? 'Family laptop' : 'My laptop';
   }
-  const badge = document.getElementById('home-dest-badge');
-  const explain = document.getElementById('home-dest-explain');
-  const labels = {
-    personal: ['Personal laptop', 'Originals move to your own computer when it is online.'],
-    family: ['Family laptop', 'Your locked originals are stored on an approved family laptop.'],
-    phone: ['Kept on this phone', 'Locked copies stay on this phone only. Add a laptop for a second copy.'],
-  };
-  const [title, desc] = labels[dest] || labels.personal;
-  if (badge) badge.textContent = title;
-  if (explain) explain.textContent = desc;
-
-  for (const btn of document.querySelectorAll('#home-storage-choice [data-dest]')) {
-    btn.classList.toggle('v-card--selected', btn.dataset.dest === dest);
-  }
+  document.getElementById('dest-personal-btn')?.classList.toggle('v-btn--primary', dest === 'personal');
+  document.getElementById('dest-phone-btn')?.classList.toggle('v-btn--primary', dest === 'phone');
 }
 
-async function refreshHomeAndStorage() {
+function findActivePersonalLaptop() {
+  return cachedLaptopDevices.find((d) => (d.type === 'host' || d.type === 'laptop') && !d.revoked) || null;
+}
+
+async function refreshSingleHomeBanner() {
+  const banner = document.getElementById('home-single-banner');
+  const textEl = document.getElementById('home-single-banner-text');
+  const actBtn = document.getElementById('home-single-banner-action');
+  const disBtn = document.getElementById('home-single-banner-dismiss');
+  if (!banner || !textEl || !actBtn || !disBtn) return;
+
+  // Priority 1: App Update
+  const minVer = localStorage.getItem('vaultline_min_supported_version') || '0.1.0';
+  const upd = evaluateAppUpdate({ minSupportedVersion: minVer });
+  uploadBlockedByUpdate = upd.blockUploads;
+  if (upd.status !== 'up_to_date') {
+    textEl.textContent = upd.title;
+    actBtn.textContent = upd.buttonLabel || 'Update';
+    actBtn.onclick = () => window.open(PLAY_STORE_URL, '_blank', 'noopener');
+    disBtn.classList.toggle('hidden', upd.blockUploads);
+    disBtn.onclick = () => banner.classList.add('hidden');
+    banner.classList.remove('hidden');
+    return;
+  }
+
+  // Priority 2: Partial photo access
+  const perm = await getMediaPermissionStatus().catch(() => 'granted');
+  if (perm === 'partial') {
+    textEl.textContent = 'Backup only covers the photos you allowed. Allow all for full backup.';
+    actBtn.textContent = 'Allow all';
+    actBtn.onclick = () => document.getElementById('spa-perm-modal')?.classList.remove('hidden');
+    disBtn.classList.remove('hidden');
+    disBtn.onclick = () => banner.classList.add('hidden');
+    banner.classList.remove('hidden');
+    return;
+  }
+
+  // Priority 3: 3-day / 30-day Keys check
+  const reminder = getKeysReminderBanner(getOnboardingTimestamps());
+  if (reminder) {
+    textEl.textContent = reminder.message;
+    actBtn.textContent = 'I checked my Keys';
+    actBtn.onclick = () => {
+      markKeysChecked();
+      banner.classList.add('hidden');
+      showToast('Keys check noted');
+    };
+    disBtn.classList.remove('hidden');
+    disBtn.onclick = () => banner.classList.add('hidden');
+    banner.classList.remove('hidden');
+    return;
+  }
+
+  banner.classList.add('hidden');
+}
+
+async function refreshHomeAndDevices() {
   const greetingEl = document.getElementById('home-greeting');
   if (greetingEl) greetingEl.textContent = getGreeting();
 
@@ -158,117 +218,82 @@ async function refreshHomeAndStorage() {
     items = [];
   }
 
-  const videos = items.filter((i) => i.mediaType === 'video' || /\.(mp4|mov|webm)$/i.test(i.filename || '')).length;
-  const photos = Math.max(0, items.length - videos);
   const totalBytes = items.reduce((s, i) => s + Number(i.localSizeBytes || 0), 0);
   const waiting = items.filter((i) => !i.storageStatus || i.storageStatus === ITEM_STATUSES.VAULT_ONLY).length;
   const safeBoth = items.filter((i) => i.storageStatus === ITEM_STATUSES.VAULT_AND_HOST).length;
-
-  const setText = (id, val) => {
-    const el = document.getElementById(id);
-    if (el) el.textContent = String(val);
-  };
-  setText('home-stat-photos', photos);
-  setText('home-stat-videos', videos);
-  setText('home-stat-used', formatBytes(totalBytes));
-  setText('home-stat-waiting', waiting);
-
   const pct = items.length > 0 ? Math.round((safeBoth / items.length) * 100) : 100;
-  const prog = document.getElementById('home-backup-progress');
-  if (prog) prog.style.width = `${pct}%`;
 
-  // Update luminous central orb capacity arc
   const orbArc = document.getElementById('moon-capacity-arc');
   if (orbArc) {
     const capPct = Math.min(100, Math.max(8, pct));
     orbArc.style.strokeDashoffset = String(553 - Math.round((553 * capPct) / 100));
   }
 
-  // Render Lunar-Calendar-Inspired Storage Timeline
-  const calGrid = document.getElementById('storage-calendar-grid');
-  const calMonth = document.getElementById('storage-cal-month');
-  const calDetail = document.getElementById('storage-cal-detail');
-  if (calGrid) {
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = now.getMonth();
-    if (calMonth) {
-      calMonth.textContent = now.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
-    }
-    const firstDay = new Date(year, month, 1).getDay();
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const byDay = new Map();
-    for (const it of items) {
-      const d = new Date(it.createdAt || it.displayDateTaken || Date.now());
-      if (d.getFullYear() === year && d.getMonth() === month) {
-        const day = d.getDate();
-        byDay.set(day, (byDay.get(day) || 0) + 1);
-      }
-    }
-    calGrid.replaceChildren();
-    for (let i = 0; i < firstDay; i += 1) {
-      calGrid.appendChild(document.createElement('div'));
-    }
-    for (let d = 1; d <= daysInMonth; d += 1) {
-      const count = byDay.get(d) || 0;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `moon-cal-day${d === now.getDate() ? ' moon-cal-day--active' : ''}${count > 0 ? ' moon-cal-day--has-data' : ''}`;
-      btn.innerHTML = `<span>${d}</span><span class="moon-cal-orb"></span>`;
-      btn.addEventListener('click', () => {
-        if (calDetail) {
-          calDetail.textContent = count > 0
-            ? `${now.toLocaleDateString(undefined, { month: 'short' })} ${d}: ${count} encrypted ${count === 1 ? 'file' : 'files'} synced.`
-            : `${now.toLocaleDateString(undefined, { month: 'short' })} ${d}: No uploads recorded.`;
-        }
-      });
-      calGrid.appendChild(btn);
-    }
+  // ONE status sentence with coloured dot
+  const dotEl = document.getElementById('home-status-dot');
+  const sentEl = document.getElementById('home-status-sentence');
+  if (uploadBlockedByUpdate) {
+    if (dotEl) dotEl.className = 'v-dot v-dot--danger';
+    if (sentEl) sentEl.textContent = 'Needs attention. Tap to fix';
+  } else if (waiting > 0) {
+    if (dotEl) dotEl.className = 'v-dot v-dot--warn';
+    if (sentEl) sentEl.textContent = `${waiting} ${waiting === 1 ? 'photo' : 'photos'} waiting`;
+  } else {
+    if (dotEl) dotEl.className = 'v-dot v-dot--online';
+    if (sentEl) sentEl.textContent = 'All your photos are safe';
   }
 
-  const settings = loadAutoBackupSettings();
-  setText('home-last-backup', settings.lastBackupAt ? `Last backup: ${new Date(settings.lastBackupAt).toLocaleDateString()}` : 'Last backup: Not yet');
+  document.getElementById('home-space-card')?.classList.toggle('hidden', safeBoth === 0);
 
-  const devicesState = JSON.parse(localStorage.getItem('vaultline_devices_server_v1') || 'null');
-  const hostDev = devicesState?.devices?.find((d) => d.type === 'host' && !d.revoked);
-  const laptopOnline = hostDev ? isDeviceOnline(hostDev.lastSeen) : false;
+  const phoneUsedEl = document.getElementById('storage-phone-used');
+  const cloudUsedEl = document.getElementById('storage-cloud-used');
+  if (phoneUsedEl) phoneUsedEl.textContent = formatBytes(totalBytes);
+  if (cloudUsedEl) cloudUsedEl.textContent = formatBytes(waiting > 0 ? totalBytes : 0);
 
-  setText(
-    'home-laptop-line',
-    laptopOnline ? 'Laptop: Online' : 'Laptop: Offline'
-  );
-  setText('storage-phone-used', formatBytes(totalBytes));
-  setText('storage-laptop-status', laptopOnline ? 'Connected' : 'Offline');
-  setText('storage-cloud-used', formatBytes(waiting > 0 ? totalBytes : 0));
-
-  const spaceCard = document.getElementById('home-space-card');
-  if (spaceCard) spaceCard.classList.toggle('hidden', safeBoth === 0);
-
-  // Recent photos strip
-  const strip = document.getElementById('home-recent-strip');
-  if (strip) {
-    strip.replaceChildren();
-    if (items.length === 0) {
-      const empty = document.createElement('div');
-      empty.className = 'v-muted';
-      empty.style.gridColumn = '1 / -1';
-      empty.textContent = 'No photos yet. Tap Upload to encrypt your first photo.';
-      strip.appendChild(empty);
-    } else {
-      for (const item of items.slice(0, 4)) {
-        const box = document.createElement('button');
-        box.type = 'button';
-        box.className = 'v-stat-box';
-        box.style.cssText = 'aspect-ratio:1; border:none; padding:6px; justify-content:flex-end; text-align:left; cursor:pointer;';
-        box.innerHTML = `<span style="font-size:0.7rem; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; width:100%;">${item.filename || 'Encrypted'}</span>`;
-        box.addEventListener('click', () => { window.location.hash = '#/photos'; });
-        strip.appendChild(box);
-      }
-    }
+  // Getting started checklist (disappears once all 3 are done)
+  const perm = await getMediaPermissionStatus().catch(() => 'denied');
+  const permDone = perm === 'granted';
+  const keysDone = isOnboardingComplete();
+  const destDone = localStorage.getItem(DEST_CHOSEN_KEY) === '1';
+  const gsCard = document.getElementById('home-getting-started');
+  if (gsCard) {
+    gsCard.classList.toggle('hidden', permDone && keysDone && destDone);
+    const s1 = document.getElementById('gs-allow-status');
+    const s2 = document.getElementById('gs-keys-status');
+    const s3 = document.getElementById('gs-dest-status');
+    if (s1) s1.textContent = permDone ? 'Done' : 'Tap';
+    if (s2) s2.textContent = keysDone ? 'Done' : 'Tap';
+    if (s3) s3.textContent = destDone ? 'Done' : 'Tap';
   }
+
+  // Query real devices list from Supabase / Edge RPC
+  cachedLaptopDevices = await familyClient.listDevices().catch(() => []);
+  const lapDev = findActivePersonalLaptop();
+  const lapOnline = lapDev ? isDeviceOnline({ lastSeen: lapDev.last_seen, revoked: lapDev.revoked }) : false;
+  const lapLbl = document.getElementById('spa-laptop-status');
+  if (lapLbl) {
+    lapLbl.textContent = lapDev
+      ? (lapOnline ? 'Online' : formatLastSeenPlain(lapDev.last_seen, false).replace('Offline', 'Off'))
+      : 'Off, connect by signing in on your laptop';
+  }
+
+  const tStatus = loadLaptopTransferStatus();
+  const sentNum = document.getElementById('spa-laptop-sent-num');
+  if (sentNum) sentNum.textContent = `${tStatus.doneTodayCount || safeBoth} sent`;
+
+  await refreshSingleHomeBanner();
 }
 
 function rebuildGalleryRows() {
+  document.getElementById('spa-family-album-panel')?.classList.toggle('hidden', !familyAlbumMode);
+  if (familyAlbumMode) {
+    document.getElementById('spa-gallery-content')?.classList.add('hidden');
+    return;
+  }
+  if (appState.accountKey || appState.unlockedPassword) {
+    document.getElementById('spa-gallery-content')?.classList.remove('hidden');
+  }
+
   const filtered = filterPhotos(appState.decryptedPhotos, {
     search: searchTerm,
     favouritesOnly: favMode,
@@ -296,10 +321,9 @@ function updateSelectionBar() {
 }
 
 async function unlockPhotosSession(password) {
-  if (!runtimeReady) throw new Error('Security engine is still starting. Please wait a moment.');
+  if (!runtimeReady) throw new Error('Still starting up. Please wait a moment.');
   if (!password) throw new Error('Enter your password.');
 
-  // Derive accountKey ONCE on unlock (Argon2id MODERATE), never per photo/thumbnail/metadata
   let savedSalt = null;
   try {
     const rawSalt = localStorage.getItem('vaultline_account_salt_v3');
@@ -314,7 +338,7 @@ async function unlockPhotosSession(password) {
 
   appState.accountKey = accountKey;
   appState.sessionCacheKey = accountKey;
-  appState.unlockedPassword = password; // kept transiently for legacy VLT1/VLT2/VLTM read fallback only
+  appState.unlockedPassword = password;
   initWorkerPoolKey(accountKey);
   await saveBiometricPassword(password);
 
@@ -328,9 +352,7 @@ async function unlockPhotosSession(password) {
         meta = await perfTracker.timeStage('decrypt', () =>
           decryptMetadata(item.encryptedMetadataBlob, cred, appState.legacyKeyCache)
         );
-      } catch {
-        // fallback metadata
-      }
+      } catch {}
     }
     next.push({ ...item, ...meta });
   }
@@ -343,14 +365,13 @@ async function unlockPhotosSession(password) {
   hapticSuccess();
 }
 
-async function openPhotoViewer(photo, thumbRect) {
+async function openPhotoViewer(photo) {
   const modal = document.getElementById('spa-viewer');
   const img = document.getElementById('spa-viewer-img');
   const title = document.getElementById('spa-viewer-title');
   if (!modal || !img) return;
 
   viewerPhotoIndex = appState.decryptedPhotos.findIndex((p) => p.id === photo.id);
-  viewerThumbRect = thumbRect;
   if (title) title.textContent = photo.filename || 'Photo';
 
   const cachedUrl = galleryController?.activeUrls.get(photo.id);
@@ -363,18 +384,41 @@ async function openPhotoViewer(photo, thumbRect) {
         decryptBlobOffThread(photo.encryptedPhotoBlob, { accountKey: appState.accountKey, password: appState.unlockedPassword })
       );
       img.src = URL.createObjectURL(fullBlob);
-    } catch {
-      // keep thumbnail
-    }
+    } catch {}
   }
 }
 
-async function closePhotoViewer() {
+function closePhotoViewer() {
   const modal = document.getElementById('spa-viewer');
-  const img = document.getElementById('spa-viewer-img');
   if (!modal || modal.classList.contains('hidden')) return false;
   modal.classList.add('hidden');
   return true;
+}
+
+async function loadFamilyAlbumGrid() {
+  const grid = document.getElementById('spa-family-album-grid');
+  if (!grid) return;
+  const gid = familyController?.getActiveGroupId();
+  if (!gid) {
+    grid.textContent = 'Join a Family Group on the Devices tab to share a family album.';
+    return;
+  }
+  const res = await familyClient.listFamilyAlbumItems({ groupId: gid });
+  if (!res.ok) {
+    grid.textContent = res.message || 'Could not load Family Album.';
+    return;
+  }
+  if (!res.items?.length) {
+    grid.textContent = 'No shared family photos yet. Select photos in All and tap Add to Family Album.';
+    return;
+  }
+  grid.replaceChildren();
+  for (const it of res.items) {
+    const row = document.createElement('div');
+    row.className = 'v-row';
+    row.innerHTML = `<span>Shared photo (${formatBytes(it.size_bytes)})</span><span class="v-muted">${new Date(it.created_at).toLocaleDateString()}</span>`;
+    grid.appendChild(row);
+  }
 }
 
 function initPhotosView() {
@@ -411,7 +455,7 @@ function initPhotosView() {
           updateSelectionBar();
           return;
         }
-        openPhotoViewer(photo, tile.getBoundingClientRect());
+        openPhotoViewer(photo);
       });
       tile.addEventListener('contextmenu', (e) => {
         e.preventDefault();
@@ -436,9 +480,7 @@ function initPhotosView() {
           galleryController.activeUrls.set(photoId, url);
           imgEl.src = url;
         }
-      } catch {
-        // ignore decode error
-      }
+      } catch {}
     },
     preloadThumb: async (photoId) => {
       if (galleryController.activeUrls.has(photoId) || !appState.sessionCacheKey) return;
@@ -485,15 +527,24 @@ function initPhotosView() {
     document.getElementById('spa-filter-all')?.classList.toggle('v-btn--primary', active === 'all');
     document.getElementById('spa-filter-favs')?.classList.toggle('v-btn--primary', active === 'favs');
     document.getElementById('spa-filter-albums')?.classList.toggle('v-btn--primary', active === 'albums');
+    document.getElementById('spa-filter-family-album')?.classList.toggle('v-btn--primary', active === 'family');
   };
   document.getElementById('spa-filter-all')?.addEventListener('click', () => {
-    favMode = false; albumsMode = false; setFilterButtons('all'); rebuildGalleryRows();
+    favMode = false; albumsMode = false; familyAlbumMode = false; setFilterButtons('all'); rebuildGalleryRows();
   });
   document.getElementById('spa-filter-favs')?.addEventListener('click', () => {
-    favMode = true; albumsMode = false; setFilterButtons('favs'); rebuildGalleryRows();
+    favMode = true; albumsMode = false; familyAlbumMode = false; setFilterButtons('favs'); rebuildGalleryRows();
   });
   document.getElementById('spa-filter-albums')?.addEventListener('click', () => {
-    favMode = false; albumsMode = true; setFilterButtons('albums'); rebuildGalleryRows();
+    favMode = false; albumsMode = true; familyAlbumMode = false; setFilterButtons('albums'); rebuildGalleryRows();
+  });
+  document.getElementById('spa-filter-family-album')?.addEventListener('click', () => {
+    favMode = false; albumsMode = false; familyAlbumMode = true; setFilterButtons('family'); rebuildGalleryRows(); loadFamilyAlbumGrid();
+  });
+  document.getElementById('btn-refresh-family-album')?.addEventListener('click', () => loadFamilyAlbumGrid());
+
+  document.getElementById('photos-share-top-btn')?.addEventListener('click', () => {
+    showToast('Long-press any photo to select and share.');
   });
 
   document.getElementById('spa-gallery-retry')?.addEventListener('click', () => rebuildGalleryRows());
@@ -518,12 +569,13 @@ function initPhotosView() {
   document.getElementById('spa-sel-send-laptop')?.addEventListener('click', async () => {
     const ids = [...selectedIds];
     if (!ids.length) return;
-    const devicesState = JSON.parse(localStorage.getItem('vaultline_devices_server_v1') || 'null');
-    const hostDev = devicesState?.devices?.find((d) => d.type === 'host' && !d.revoked);
-    const online = hostDev ? isDeviceOnline(hostDev.lastSeen) : false;
+    const lapDev = findActivePersonalLaptop();
+    const online = lapDev ? isDeviceOnline({ lastSeen: lapDev.last_seen, revoked: lapDev.revoked }) : false;
     const res = await sendItemsToDestination({
       existingItemIds: ids,
       destination: getStorageDestination(),
+      familyLaptopId: activeFamilyLaptopId,
+      familyClient,
       hostOnline: online,
       queueStorage: appState.queueStorage,
     });
@@ -532,18 +584,44 @@ function initPhotosView() {
     hapticSuccess();
     showToast(res.message);
   });
-  document.getElementById('spa-sel-share')?.addEventListener('click', () => {
-    window.location.href = '/share.html';
+  document.getElementById('spa-sel-family-album')?.addEventListener('click', async () => {
+    const gid = familyController?.getActiveGroupId();
+    if (!gid) {
+      showToast('Join or create a Family Group in Devices > Family first.');
+      return;
+    }
+    let added = 0;
+    for (const id of selectedIds) {
+      const p = appState.decryptedPhotos.find((x) => x.id === id);
+      const r = await familyClient.addFamilyAlbumItem({
+        groupId: gid,
+        id: `alb-${id}`,
+        r2PreviewKey: `groups/${gid}/${id}.vlt3`,
+        sha256: p?.sha256 || id,
+        sizeBytes: p?.localSizeBytes || 0,
+      });
+      if (r.ok) added += 1;
+    }
+    selectedIds.clear();
+    updateSelectionBar();
+    hapticSuccess();
+    showToast(`Added ${added} to Family Album`);
+  });
+  document.getElementById('spa-sel-share')?.addEventListener('click', async () => {
+    if (navigator.share) {
+      await navigator.share({ title: 'Vaultline Photos', text: `${selectedIds.size} photos` }).catch(() => {});
+    } else {
+      showToast('Selected photos ready to share');
+    }
   });
 
-  // Viewer navigation
   document.getElementById('spa-viewer-close')?.addEventListener('click', () => closePhotoViewer());
   document.getElementById('spa-viewer-prev')?.addEventListener('click', () => {
-    if (viewerPhotoIndex > 0) openPhotoViewer(appState.decryptedPhotos[viewerPhotoIndex - 1], null);
+    if (viewerPhotoIndex > 0) openPhotoViewer(appState.decryptedPhotos[viewerPhotoIndex - 1]);
   });
   document.getElementById('spa-viewer-next')?.addEventListener('click', () => {
     if (viewerPhotoIndex >= 0 && viewerPhotoIndex < appState.decryptedPhotos.length - 1) {
-      openPhotoViewer(appState.decryptedPhotos[viewerPhotoIndex + 1], null);
+      openPhotoViewer(appState.decryptedPhotos[viewerPhotoIndex + 1]);
     }
   });
   document.getElementById('spa-viewer-fav')?.addEventListener('click', () => {
@@ -564,56 +642,48 @@ function initPhotosView() {
   });
 }
 
-function initDevicesView() {
-  const sendBtn = document.getElementById('spa-send-laptop-btn');
-  const pauseBtn = document.getElementById('spa-pause-laptop-btn');
-  const getBtn = document.getElementById('spa-get-laptop-btn');
-
-  function renderDevices() {
-    const devicesState = JSON.parse(localStorage.getItem('vaultline_devices_server_v1') || 'null');
-    const hostDev = devicesState?.devices?.find((d) => d.type === 'host' && !d.revoked);
-    const online = hostDev ? isDeviceOnline(hostDev.lastSeen) : false;
-    const status = loadLaptopTransferStatus();
-
-    const lbl = document.getElementById('spa-laptop-status');
-    if (lbl) lbl.textContent = online ? 'Your laptop is online and ready.' : 'Your laptop is offline. Photos will move over when it turns on.';
-
-    const lastSeenEl = document.getElementById('devices-laptop-lastseen');
-    if (lastSeenEl) lastSeenEl.textContent = hostDev ? formatLastSeenPlain(hostDev.lastSeen, online) : 'Not paired yet';
-
-    const sentEl = document.getElementById('spa-laptop-sent-num');
-    if (sentEl) sentEl.textContent = `${status.doneTodayCount || 0} sent`;
-
-    const arc = document.getElementById('spa-laptop-arc');
-    if (arc) {
-      const total = (status.waitingCount || 0) + (status.doneTodayCount || 0);
-      const pct = total > 0 ? Math.round(((status.doneTodayCount || 0) / total) * 100) : 100;
-      arc.style.strokeDashoffset = String(289 - (289 * pct) / 100);
-    }
-
-    const pairedListEl = document.getElementById('devices-paired-list');
-    const otherDevices = (devicesState?.devices || []).filter((d) => !d.revoked);
-    if (pairedListEl && otherDevices.length > 0) {
-      pairedListEl.textContent = `${otherDevices.length} paired device(s) active`;
-    }
-  }
-
-  sendBtn?.addEventListener('click', async () => {
-    const devicesState = JSON.parse(localStorage.getItem('vaultline_devices_server_v1') || 'null');
-    const hostDev = devicesState?.devices?.find((d) => d.type === 'host' && !d.revoked);
-    const online = hostDev ? isDeviceOnline(hostDev.lastSeen) : false;
+function initDevicesAndHomeActions(router) {
+  const triggerSendAll = async () => {
+    const lapDev = findActivePersonalLaptop();
+    const online = lapDev ? isDeviceOnline({ lastSeen: lapDev.last_seen, revoked: lapDev.revoked }) : false;
+    await familyClient.sendTransferCommand({ targetLaptopId: activeFamilyLaptopId, itemIds: [], hostOnline: online }).catch(() => {});
     const res = await requestTransferToLaptop({ itemIds: [], hostOnline: online });
     hapticSuccess();
     showToast(res.message);
-    renderDevices();
+    refreshHomeAndDevices();
+  };
+
+  document.getElementById('home-send-laptop-btn')?.addEventListener('click', triggerSendAll);
+  document.getElementById('spa-send-laptop-btn')?.addEventListener('click', triggerSendAll);
+  document.getElementById('spa-get-laptop-btn')?.addEventListener('click', () => {
+    showToast('Your laptop will upload requested originals when it is online.');
+  });
+  document.getElementById('spa-pause-laptop-btn')?.addEventListener('click', () => showToast('Transfers paused'));
+
+  document.getElementById('dest-personal-btn')?.addEventListener('click', () => {
+    setStorageDestination('personal');
+    showToast('Photos will move to your laptop');
+    refreshHomeAndDevices();
+  });
+  document.getElementById('dest-phone-btn')?.addEventListener('click', () => {
+    setStorageDestination('phone');
+    showToast('Keeping photos on this phone only');
+    refreshHomeAndDevices();
   });
 
-  getBtn?.addEventListener('click', () => {
-    showToast('Your laptop will upload requested originals when online.');
+  // Getting started checklist buttons
+  document.getElementById('gs-allow-photos')?.addEventListener('click', () => {
+    document.getElementById('spa-perm-modal')?.classList.remove('hidden');
   });
-
-  pauseBtn?.addEventListener('click', () => showToast('Transfers paused'));
-  renderDevices();
+  document.getElementById('gs-save-keys')?.addEventListener('click', () => {
+    document.getElementById('spa-onboarding-modal')?.classList.remove('hidden');
+  });
+  document.getElementById('gs-choose-dest')?.addEventListener('click', () => {
+    router.navigate('devices');
+  });
+  document.getElementById('home-status-pill')?.addEventListener('click', () => {
+    router.navigate('devices');
+  });
 }
 
 function initUploadModal() {
@@ -623,7 +693,7 @@ function initUploadModal() {
   const statusEl = document.getElementById('spa-upload-status');
 
   const openUpload = () => {
-    document.getElementById('upload-pw-wrap')?.classList.toggle('hidden', Boolean(appState.unlockedPassword));
+    document.getElementById('upload-pw-wrap')?.classList.toggle('hidden', Boolean(appState.unlockedPassword || appState.accountKey));
     modal?.classList.remove('hidden');
   };
 
@@ -634,11 +704,11 @@ function initUploadModal() {
   startBtn?.addEventListener('click', async () => {
     if (uploadBlockedByUpdate) {
       hapticWarning();
-      if (statusEl) statusEl.textContent = 'Please update Vaultline to keep your photos safe before uploading.';
+      if (statusEl) statusEl.textContent = 'Please update to keep your photos safe';
       return;
     }
     if (!runtimeReady) {
-      if (statusEl) statusEl.textContent = 'Encryption engine is still starting. Please wait.';
+      if (statusEl) statusEl.textContent = 'Still starting up. Please wait.';
       return;
     }
     const files = Array.from(fileInput?.files || []);
@@ -648,38 +718,39 @@ function initUploadModal() {
       return;
     }
     const pw = appState.unlockedPassword || document.getElementById('upload-pw-input')?.value || '';
-    if (!pw) {
+    if (!pw && !appState.accountKey) {
       hapticWarning();
-      if (statusEl) statusEl.textContent = 'Enter your vault password once to encrypt.';
+      if (statusEl) statusEl.textContent = 'Enter your password once to lock your photos.';
       return;
     }
 
     startBtn.disabled = true;
-    if (statusEl) statusEl.textContent = `Sending ${files.length} ${files.length === 1 ? 'file' : 'files'}...`;
+    if (statusEl) statusEl.textContent = `Moving ${files.length} ${files.length === 1 ? 'photo' : 'photos'} to the cloud...`;
 
     try {
-      const devicesState = JSON.parse(localStorage.getItem('vaultline_devices_server_v1') || 'null');
-      const hostDev = devicesState?.devices?.find((d) => d.type === 'host' && !d.revoked);
-      const online = hostDev ? isDeviceOnline(hostDev.lastSeen) : false;
+      if (!appState.accountKey && pw) await unlockPhotosSession(pw);
+      const lapDev = findActivePersonalLaptop();
+      const online = lapDev ? isDeviceOnline({ lastSeen: lapDev.last_seen, revoked: lapDev.revoked }) : false;
       const res = await sendItemsToDestination({
         files,
         password: pw,
         accountKey: appState.accountKey,
         destination: getStorageDestination(),
+        familyLaptopId: activeFamilyLaptopId,
+        familyClient,
         hostOnline: online,
         queueStorage: appState.queueStorage,
         onProgress: ({ current, total }) => {
-          if (statusEl) statusEl.textContent = `Sending ${current} of ${total}...`;
+          if (statusEl) statusEl.textContent = `Moving ${current} of ${total} to the cloud...`;
         },
       });
-      if (!appState.unlockedPassword) await unlockPhotosSession(pw);
       hapticSuccess();
-      if (statusEl) statusEl.textContent = res.message || 'Upload completed safely.';
+      if (statusEl) statusEl.textContent = res.message || 'Your photos are safe.';
       if (fileInput) fileInput.value = '';
-      await refreshHomeAndStorage();
+      await refreshHomeAndDevices();
     } catch {
       hapticWarning();
-      if (statusEl) statusEl.textContent = 'Upload failed. Check your connection and tap to retry.';
+      if (statusEl) statusEl.textContent = 'Some photos did not go through. Tap to try again.';
     } finally {
       startBtn.disabled = false;
     }
@@ -691,13 +762,10 @@ function initMediaAndAutoBackupUI() {
   const chkAuto = document.getElementById('chk-auto-backup');
   const chkWifi = document.getElementById('chk-auto-wifi');
   const chkCharge = document.getElementById('chk-auto-charge');
-  const statusEl = document.getElementById('home-autobackup-status');
-  const etaEl = document.getElementById('home-backup-eta');
 
   if (chkAuto) chkAuto.checked = settings.enabled;
   if (chkWifi) chkWifi.checked = settings.wifiOnly;
   if (chkCharge) chkCharge.checked = settings.chargingOnly;
-  if (statusEl) statusEl.textContent = formatAutoBackupStatusLine(settings);
 
   async function syncSchedule() {
     const next = {
@@ -708,20 +776,11 @@ function initMediaAndAutoBackupUI() {
     };
     saveAutoBackupSettings(next);
     await scheduleNativeAutoBackup(next);
-    if (statusEl) statusEl.textContent = formatAutoBackupStatusLine(next);
   }
 
   chkAuto?.addEventListener('change', syncSchedule);
   chkWifi?.addEventListener('change', syncSchedule);
   chkCharge?.addEventListener('change', syncSchedule);
-
-  getMediaPermissionStatus().then((perm) => {
-    document.getElementById('spa-partial-banner')?.classList.toggle('hidden', perm !== 'partial');
-  }).catch(() => {});
-
-  document.getElementById('btn-allow-all-photos')?.addEventListener('click', () => {
-    document.getElementById('spa-perm-modal')?.classList.remove('hidden');
-  });
 
   document.getElementById('btn-grant-media-perm')?.addEventListener('click', async () => {
     const res = await requestMediaPermissions();
@@ -733,32 +792,14 @@ function initMediaAndAutoBackupUI() {
       document.getElementById('btn-open-android-settings')?.classList.remove('hidden');
     } else {
       document.getElementById('spa-perm-modal')?.classList.add('hidden');
-      document.getElementById('spa-partial-banner')?.classList.toggle('hidden', res !== 'partial');
       await syncSchedule();
+      await refreshHomeAndDevices();
     }
   });
 
   document.getElementById('btn-open-android-settings')?.addEventListener('click', () => openAppAndroidSettings());
   document.getElementById('btn-close-perm-modal')?.addEventListener('click', () => {
     document.getElementById('spa-perm-modal')?.classList.add('hidden');
-  });
-
-  document.getElementById('btn-backup-everything')?.addEventListener('click', async () => {
-    const perm = await getMediaPermissionStatus();
-    if (perm === 'denied') {
-      document.getElementById('spa-perm-modal')?.classList.remove('hidden');
-      return;
-    }
-    const phoneItems = await listPhoneMedia({ limit: 500 });
-    const totalBytes = phoneItems.reduce((s, i) => s + Number(i.sizeBytes || 0), 0);
-    if (etaEl) {
-      etaEl.textContent = phoneItems.length
-        ? `${phoneItems.length} items • ${estimateBackupMinutes(totalBytes)}`
-        : 'Checking for new photos...';
-    }
-    await triggerNativeBackupNow();
-    hapticSuccess();
-    showToast('Backup started');
   });
 
   const brandList = document.getElementById('brand-battery-list');
@@ -802,7 +843,7 @@ function initFreeUpSpaceUI() {
     if (summaryEl) {
       summaryEl.textContent = list.length
         ? `Free up ${formatBytes(totalBytes)} by removing ${list.length} photos that are safely stored.`
-        : 'No verified photos to remove right now.';
+        : 'No verified two-copy photos to remove right now.';
     }
     if (reviewEl) {
       reviewEl.replaceChildren();
@@ -871,7 +912,89 @@ function initFreeUpSpaceUI() {
   });
 }
 
-function initStorageAndSettingsUI() {
+function initSettingsAndAuthUI() {
+  // Real Supabase Auth sign-in / sign-up / sign-out
+  const emailIn = document.getElementById('settings-auth-email');
+  const pwIn = document.getElementById('settings-auth-pw');
+  const authForm = document.getElementById('settings-auth-form');
+  const signedBar = document.getElementById('settings-signedin-bar');
+  const signedEmail = document.getElementById('settings-signedin-email');
+  const badge = document.getElementById('settings-account-badge');
+  const authMsg = document.getElementById('settings-auth-msg');
+
+  async function syncAuthUi() {
+    if (!supabase?.auth) return;
+    const { data } = await supabase.auth.getSession();
+    const user = data?.session?.user || null;
+    if (user) {
+      authForm?.classList.add('hidden');
+      signedBar?.classList.remove('hidden');
+      if (signedEmail) signedEmail.textContent = user.email || 'Signed in';
+      if (badge) { badge.textContent = 'Signed in'; badge.className = 'v-pill v-pill--success'; }
+      await familyClient.registerDevice({ id: getOrCreateThisDeviceId(), name: 'My Phone', type: 'phone' }).catch(() => {});
+    } else {
+      authForm?.classList.remove('hidden');
+      signedBar?.classList.add('hidden');
+      if (badge) { badge.textContent = 'Signed out'; badge.className = 'v-pill'; }
+    }
+  }
+
+  document.getElementById('settings-signin-btn')?.addEventListener('click', async () => {
+    if (!supabase?.auth) return;
+    const email = emailIn?.value?.trim() || '';
+    const password = pwIn?.value || '';
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) {
+      if (authMsg) authMsg.textContent = error.message;
+      return;
+    }
+    if (authMsg) authMsg.textContent = 'Signed in.';
+    if (password && !appState.accountKey) unlockPhotosSession(password).catch(() => {});
+    await syncAuthUi();
+    await refreshHomeAndDevices();
+  });
+
+  document.getElementById('settings-signup-btn')?.addEventListener('click', async () => {
+    if (!supabase?.auth) return;
+    const email = emailIn?.value?.trim() || '';
+    const password = pwIn?.value || '';
+    const { error } = await supabase.auth.signUp({ email, password });
+    if (authMsg) authMsg.textContent = error ? error.message : 'Account created. Check your email if confirmation is required, or sign in.';
+    await syncAuthUi();
+  });
+
+  document.getElementById('settings-signout-btn')?.addEventListener('click', async () => {
+    await supabase?.auth?.signOut().catch(() => {});
+    await syncAuthUi();
+    showToast('Signed out');
+  });
+
+  syncAuthUi().catch(() => {});
+
+  // Connection check under Settings > Advanced (Part 6)
+  document.getElementById('settings-conn-check-btn')?.addEventListener('click', async () => {
+    const out = document.getElementById('settings-conn-check-output');
+    if (out) out.textContent = 'Testing...';
+    const res = await familyClient.connectionCheck();
+    const line = (label, ok) => `${ok ? 'PASS' : 'FAIL'} · ${label}`;
+    if (out) {
+      out.textContent = [
+        line('Signed in', res.signedIn),
+        line('Reach the server', res.serverReachable),
+        line('Reach cloud storage', res.cloudStorageReachable),
+        line('Device registered', res.deviceRegistered),
+      ].join('\n');
+    }
+  });
+
+  document.getElementById('settings-check-keys-btn')?.addEventListener('click', () => {
+    const modal = document.getElementById('spa-onboarding-modal');
+    document.getElementById('onb-step-1')?.classList.add('hidden');
+    document.getElementById('onb-step-2')?.classList.add('hidden');
+    document.getElementById('onb-step-3')?.classList.remove('hidden');
+    modal?.classList.remove('hidden');
+  });
+
   document.getElementById('storage-clear-cache-btn')?.addEventListener('click', async () => {
     await thumbCache.clear();
     hapticSuccess();
@@ -890,37 +1013,7 @@ function initStorageAndSettingsUI() {
     hapticLight();
   });
 
-  for (const btn of document.querySelectorAll('#home-storage-choice [data-dest]')) {
-    btn.addEventListener('click', () => {
-      const dest = btn.dataset.dest;
-      setStorageDestination(dest);
-      try { localStorage.setItem(DEST_CHOSEN_KEY, '1'); } catch {}
-      document.getElementById('home-storage-choice')?.classList.add('hidden');
-      hapticLight();
-      if (dest === 'family') {
-        showToast('Destination set to Family laptop. Join or manage in Devices.');
-      } else if (dest === 'phone') {
-        showToast('Destination set to Kept on this phone.');
-      } else {
-        showToast('Destination set to Personal laptop.');
-      }
-    });
-  }
-  setStorageDestination(getStorageDestination());
-  try {
-    if (localStorage.getItem(DEST_CHOSEN_KEY) === '1') {
-      document.getElementById('home-storage-choice')?.classList.add('hidden');
-    }
-  } catch {}
-
-  document.getElementById('storage-change-dest-btn')?.addEventListener('click', () => {
-    try { localStorage.removeItem(DEST_CHOSEN_KEY); } catch {}
-    document.getElementById('home-storage-choice')?.classList.remove('hidden');
-    window.location.hash = '#/home';
-    hapticLight();
-  });
-
-  // Part 4: First big import (200 GB+) modal
+  // First big import (200 GB+) modal
   const bigImportModal = document.getElementById('spa-big-import-modal');
   const bigImportSummary = document.getElementById('big-import-summary');
   const bigImportAdvice = document.getElementById('big-import-advice');
@@ -938,30 +1031,23 @@ function initStorageAndSettingsUI() {
     }
     if (bigImportAdvice) bigImportAdvice.textContent = plan.advice;
     if (bigImportStatus) {
-      bigImportStatus.textContent = `USB: ${plan.options.usb.estimate} · Same Wi-Fi: ${plan.options.wifi.estimate} · Internet: ${plan.options.internet.estimate}`;
+      bigImportStatus.textContent = `USB: ${plan.options.usb.estimate} · Internet: ${plan.options.internet.estimate}`;
     }
   });
-  document.getElementById('btn-close-big-import')?.addEventListener('click', () => {
-    bigImportModal?.classList.add('hidden');
-  });
+  document.getElementById('btn-close-big-import')?.addEventListener('click', () => bigImportModal?.classList.add('hidden'));
   document.getElementById('btn-big-import-usb')?.addEventListener('click', () => {
-    if (bigImportStatus) bigImportStatus.textContent = 'Connect your phone to your laptop by USB, copy your DCIM folder, then tap Import from folder in the laptop app.';
-    hapticLight();
-  });
-  document.getElementById('btn-big-import-wifi')?.addEventListener('click', () => {
-    if (bigImportStatus) bigImportStatus.textContent = 'Keep both devices on the same Wi-Fi. Sending directly to your laptop without using cloud space.';
+    if (bigImportStatus) bigImportStatus.textContent = 'Connect your phone to your laptop by USB, copy your camera folder, then click Import from folder in the laptop app.';
     hapticLight();
   });
   document.getElementById('btn-big-import-internet')?.addEventListener('click', async () => {
-    if (bigImportStatus) bigImportStatus.textContent = 'Starting safe batched upload (pauses at 5 GB cloud waiting limit until your laptop collects them).';
+    if (bigImportStatus) bigImportStatus.textContent = 'Starting batched upload (pauses at 5 GB of waiting photos until your laptop collects them).';
     await triggerNativeBackupNow().catch(() => {});
     hapticSuccess();
   });
 
   document.getElementById('settings-send-feedback')?.addEventListener('click', () => {
-    const body = encodeURIComponent('Feedback for Vaultline Beta (no photo names or personal data attached):\n\n');
+    const body = encodeURIComponent('Feedback for Vaultline Beta (v0.1.0, no photo names or personal data):\n\n');
     window.location.href = `mailto:support@vaultline.app?subject=Vaultline%20Beta%20Feedback&body=${body}`;
-    showToast('Opening feedback email');
   });
 
   document.getElementById('settings-share-crash')?.addEventListener('click', async () => {
@@ -981,7 +1067,6 @@ function initStorageAndSettingsUI() {
     hapticLight();
   });
 
-  // Part 4: Export my data & Verify my backup
   document.getElementById('settings-export-data')?.addEventListener('click', () => {
     if (!appState.accountKey && !appState.unlockedPassword) {
       showToast('Unlock your photos first to export them.');
@@ -1000,7 +1085,6 @@ function initStorageAndSettingsUI() {
     showToast(res.checked > 0 ? `Verified ${res.passed} of ${res.checked} sample files.` : 'No backed-up files to verify yet.');
   });
 
-  // Part 6: Private crash reports opt-out toggle
   const chkCrash = document.getElementById('chk-crash-reports');
   if (chkCrash) {
     chkCrash.checked = isCrashReportingEnabled();
@@ -1010,23 +1094,6 @@ function initStorageAndSettingsUI() {
     });
   }
 
-  // Part 7: Update prompt check
-  document.getElementById('btn-update-app-now')?.addEventListener('click', () => {
-    window.open(PLAY_STORE_URL, '_blank', 'noopener');
-  });
-  try {
-    const minVer = localStorage.getItem('vaultline_min_supported_version') || '0.1.0';
-    const upd = evaluateAppUpdate({ minSupportedVersion: minVer });
-    uploadBlockedByUpdate = upd.blockUploads;
-    if (upd.status !== 'up_to_date') {
-      const b = document.getElementById('spa-update-banner');
-      const t = document.getElementById('spa-update-banner-text');
-      if (t) t.textContent = upd.title;
-      if (b) b.classList.remove('hidden');
-    }
-  } catch {}
-
-  // Part 8: Optional 2FA setup
   const twoFa = new TwoFactorController({ supabase });
   document.getElementById('settings-2fa-setup')?.addEventListener('click', async () => {
     try {
@@ -1056,7 +1123,7 @@ function initStorageAndSettingsUI() {
     } catch (err) {
       recordSafeError(err);
       hapticWarning();
-      showToast('Could not finish deletion. Tap to try again.');
+      showToast('Something went wrong on our side. Tap to try again, or send a report.');
     }
   });
 
@@ -1065,52 +1132,23 @@ function initStorageAndSettingsUI() {
     window.location.reload();
   });
 
-  // Part 4: 3-day / 30-day gentle Keys check reminder
-  const reminder = getKeysReminderBanner(getOnboardingTimestamps());
-  const reminderCard = document.getElementById('home-keys-reminder-card');
-  const reminderText = document.getElementById('home-keys-reminder-text');
-  if (reminder && reminderCard && reminderText) {
-    reminderText.textContent = reminder.message;
-    reminderCard.classList.remove('hidden');
-  }
-  document.getElementById('btn-keys-reminder-check')?.addEventListener('click', () => {
-    markKeysChecked();
-    reminderCard?.classList.add('hidden');
-    hapticSuccess();
-    showToast('Great, your Keys check is noted.');
-  });
-  document.getElementById('btn-keys-reminder-dismiss')?.addEventListener('click', () => {
-    reminderCard?.classList.add('hidden');
-  });
-
-  // Part 4: 3-screen First-Time Setup for family and friends
+  // First-time 3-screen setup
   const onbModal = document.getElementById('spa-onboarding-modal');
   const samplePhrase = [
     'amber', 'harbor', 'cedar', 'lantern', 'meadow', 'silver',
     'river', 'canyon', 'velvet', 'pebble', 'willow', 'sunrise',
   ];
   const onbPreview = document.getElementById('onb-keys-preview');
-  if (onbPreview) {
-    onbPreview.textContent = samplePhrase.map((w, i) => `${i + 1}. ${w}`).join('   ');
-  }
+  if (onbPreview) onbPreview.textContent = samplePhrase.map((w, i) => `${i + 1}. ${w}`).join('   ');
   const showOnbStep = (n) => {
     document.getElementById('onb-step-1')?.classList.toggle('hidden', n !== 1);
     document.getElementById('onb-step-2')?.classList.toggle('hidden', n !== 2);
     document.getElementById('onb-step-3')?.classList.toggle('hidden', n !== 3);
   };
   document.getElementById('onb-next-1')?.addEventListener('click', () => showOnbStep(2));
-  document.getElementById('onb-dest-personal')?.addEventListener('click', () => {
-    setStorageDestination('personal');
-    showToast('Selected: My own laptop');
-  });
-  document.getElementById('onb-dest-family')?.addEventListener('click', () => {
-    setStorageDestination('family');
-    showToast('Selected: Family laptop');
-  });
-  document.getElementById('onb-dest-phone')?.addEventListener('click', () => {
-    setStorageDestination('phone');
-    showToast('Selected: This phone only');
-  });
+  document.getElementById('onb-dest-personal')?.addEventListener('click', () => { setStorageDestination('personal'); showToast('Selected: My own laptop'); });
+  document.getElementById('onb-dest-family')?.addEventListener('click', () => { setStorageDestination('family'); showToast('Selected: Family laptop'); });
+  document.getElementById('onb-dest-phone')?.addEventListener('click', () => { setStorageDestination('phone'); showToast('Selected: This phone only'); });
   document.getElementById('onb-next-2')?.addEventListener('click', () => showOnbStep(3));
   document.getElementById('onb-finish-btn')?.addEventListener('click', () => {
     const a1 = document.getElementById('onb-word-1')?.value || '';
@@ -1125,19 +1163,16 @@ function initStorageAndSettingsUI() {
     markOnboardingComplete();
     onbModal?.classList.add('hidden');
     hapticSuccess();
-    showToast('You are all set.');
+    refreshHomeAndDevices();
   });
   document.getElementById('onb-skip-btn')?.addEventListener('click', () => {
     markOnboardingComplete();
     onbModal?.classList.add('hidden');
+    refreshHomeAndDevices();
   });
-  if (!isOnboardingComplete() && localStorage.getItem(DEST_CHOSEN_KEY) !== '1') {
-    onbModal?.classList.remove('hidden');
-  }
 }
 
 async function bootApp() {
-  // 1. Apply theme & render shell immediately (non-blocking)
   try { applyTheme(getSavedTheme()); } catch (e) { recordSafeError(e); }
   try { initNativeChrome(); } catch (e) { recordSafeError(e); }
 
@@ -1157,24 +1192,31 @@ async function bootApp() {
       }
       return false;
     },
-    onRouteChange: ({ route, subRoute }, prev) => {
+    onRouteChange: ({ route, subRoute }) => {
+      appState.activeTab = route;
       updateBottomNav(route);
       for (const name of TAB_ORDER) {
         document.getElementById(`view-${name}`)?.classList.toggle('hidden', name !== route);
       }
 
-      if (route === 'home' || route === 'storage') refreshHomeAndStorage();
+      if (route === 'home') refreshHomeAndDevices();
       if (route === 'photos') rebuildGalleryRows();
-      if (route === 'devices' && subRoute === 'family') {
-        document.getElementById('devices-family-panel')?.scrollIntoView({ behavior: 'smooth' });
+      if (route === 'devices') {
+        refreshHomeAndDevices();
+        if (subRoute === 'family' || subRoute === 'family-join') {
+          familyController?.switchDevicesSubpage('family');
+          if (subRoute === 'family-join') {
+            document.getElementById('family-group-join-panel')?.classList.remove('hidden');
+          }
+        }
       }
-      if (route === 'devices' && subRoute === 'family-join') {
-        document.getElementById('family-member-join-card')?.scrollIntoView({ behavior: 'smooth' });
+      if (route === 'settings' && subRoute === 'advanced') {
+        const det = document.getElementById('settings-advanced-details');
+        if (det) det.open = true;
       }
     },
   });
 
-  // 2. Attach all UI listeners synchronously before async runtime completes
   for (const btn of document.querySelectorAll('#spa-bottom-nav [data-route]')) {
     btn.addEventListener('click', () => {
       hapticLight();
@@ -1182,50 +1224,37 @@ async function bootApp() {
     });
   }
 
-  document.getElementById('home-float-search')?.addEventListener('click', () => {
-    hapticLight();
-    router.navigate('photos');
-    setTimeout(() => document.getElementById('spa-gallery-search')?.focus(), 80);
-  });
-  document.getElementById('home-float-devices')?.addEventListener('click', () => {
-    hapticLight();
-    router.navigate('devices');
-  });
-  document.getElementById('home-float-settings')?.addEventListener('click', () => {
-    hapticLight();
-    router.navigate('settings');
-  });
+  setStorageDestination(getStorageDestination());
 
-  for (const initFn of [initPhotosView, initDevicesView, initUploadModal, initMediaAndAutoBackupUI, initFreeUpSpaceUI, initStorageAndSettingsUI, initFamilyUi]) {
-    try { initFn(); } catch (e) { recordSafeError(e); }
+  try { initPhotosView(); } catch (e) { recordSafeError(e); }
+  try { initDevicesAndHomeActions(router); } catch (e) { recordSafeError(e); }
+  try { initUploadModal(); } catch (e) { recordSafeError(e); }
+  try { initMediaAndAutoBackupUI(); } catch (e) { recordSafeError(e); }
+  try { initFreeUpSpaceUI(); } catch (e) { recordSafeError(e); }
+  try { initSettingsAndAuthUI(); } catch (e) { recordSafeError(e); }
+  try {
+    familyController = initFamilyUi({
+      familyClient,
+      onDestinationChange: (dest, lapId) => setStorageDestination(dest, lapId),
+      onOpenFamilyAlbum: () => {
+        familyAlbumMode = true;
+        router.navigate('photos');
+        loadFamilyAlbumGrid();
+      },
+    });
+  } catch (e) {
+    recordSafeError(e);
   }
-  router.init();
 
-  // 3. Dismiss splash screen reliably (never hangs)
+  router.init();
   setTimeout(() => { hideSplashWhenReady().catch(() => {}); }, 800);
 
-  // 4. Initialize cryptography & IndexedDB without blocking navigation
-  const cryptoPill = document.getElementById('home-crypto-pill');
-  const cryptoPillText = document.getElementById('home-crypto-pill-text');
   try {
     await initSharedRuntime();
     runtimeReady = true;
-    if (cryptoPill && cryptoPillText) {
-      cryptoPill.className = 'v-pill v-pill--success';
-      cryptoPill.querySelector('.v-dot').className = 'v-dot v-dot--online';
-      cryptoPillText.textContent = 'Locked';
-    }
-    if (appState.unlockedPassword) {
-      unlockPhotosSession(appState.unlockedPassword).catch(() => {});
-    }
-    await refreshHomeAndStorage();
+    await refreshHomeAndDevices();
   } catch (err) {
     recordSafeError(err);
-    if (cryptoPill && cryptoPillText) {
-      cryptoPill.className = 'v-pill v-pill--danger';
-      cryptoPill.querySelector('.v-dot').className = 'v-dot v-dot--danger';
-      cryptoPillText.textContent = 'Needs retry';
-    }
     document.getElementById('spa-error-fallback')?.classList.remove('hidden');
   } finally {
     await hideSplashWhenReady().catch(() => {});

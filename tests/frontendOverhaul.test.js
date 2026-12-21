@@ -13,15 +13,15 @@ test('Overhaul Check 1: index.html has zero duplicate HTML IDs', () => {
   assert.deepEqual(duplicates, []);
 });
 
-test('Overhaul Check 2: 5 primary routes and repaired family routes resolve cleanly', () => {
+test('Overhaul Check 2: 4 primary routes and repaired family/legacy routes resolve cleanly', () => {
   assert.deepEqual(parseHashRoute('#/home'), { route: 'home', subRoute: '' });
   assert.deepEqual(parseHashRoute('#/photos'), { route: 'photos', subRoute: '' });
   assert.deepEqual(parseHashRoute('#/devices'), { route: 'devices', subRoute: '' });
-  assert.deepEqual(parseHashRoute('#/storage'), { route: 'storage', subRoute: '' });
+  assert.deepEqual(parseHashRoute('#/storage'), { route: 'settings', subRoute: 'advanced' });
   assert.deepEqual(parseHashRoute('#/settings'), { route: 'settings', subRoute: '' });
   assert.deepEqual(parseHashRoute('#/family'), { route: 'devices', subRoute: 'family' });
   assert.deepEqual(parseHashRoute('#/family/join'), { route: 'devices', subRoute: 'family-join' });
-  assert.deepEqual(parseHashRoute('#/laptop'), { route: 'devices', subRoute: 'laptop' });
+  assert.deepEqual(parseHashRoute('#/laptop'), { route: 'devices', subRoute: 'personal' });
   assert.deepEqual(parseHashRoute('#/keys'), { route: 'settings', subRoute: 'keys' });
 });
 

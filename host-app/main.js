@@ -1,6 +1,7 @@
 const { app, BrowserWindow, Tray, Menu, ipcMain, dialog, nativeImage, safeStorage, shell, powerMonitor, powerSaveBlocker } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
+const os = require('node:os');
 const { syncVaultItems } = require('./syncEngine.js');
 const { importFromFolder } = require('./importEngine.js');
 const { HostTransferManager } = require('./transferManager.js');
@@ -61,28 +62,85 @@ function loadEncryptedSession() {
   }
 }
 
+function getOrCreateLaptopDeviceId(config) {
+  if (config.deviceId) return config.deviceId;
+  config.deviceId = `laptop-${os.hostname().replace(/[^a-zA-Z0-9_-]/g, '') || 'pc'}-${Date.now().toString(36)}`;
+  saveConfig(config);
+  return config.deviceId;
+}
+
+function getFreeDiskBytes(folder) {
+  try {
+    if (fs.statfsSync && folder && fs.existsSync(folder)) {
+      const st = fs.statfsSync(folder);
+      return Number(st.bavail) * Number(st.bsize);
+    }
+  } catch {}
+  return null;
+}
+
+async function callHostEdgeRpc(action, payload = {}) {
+  const sess = loadEncryptedSession();
+  if (!sess?.accessToken) return { ok: false, error: 'Not signed in' };
+  const cfg = loadConfig();
+  const devId = getOrCreateLaptopDeviceId(cfg);
+  const res = await fetch(`${WORKER_URL}/api/rpc/${action}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${sess.accessToken}`,
+      'X-Device-Id': devId,
+    },
+    body: JSON.stringify(payload),
+  });
+  return res.json();
+}
+
 async function fetchCloudPendingItems(storageFolder) {
   const sess = loadEncryptedSession();
   if (!sess?.accessToken) return [];
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/vault_items?select=id,sha256,r2_key,storage_status,created_at&order=created_at.desc`, {
-    headers: {
-      apikey: SUPABASE_ANON_KEY,
-      Authorization: `Bearer ${sess.accessToken}`,
-    },
-  });
-  if (!res.ok) return [];
-  const rows = await res.json();
   const existingNames = new Set(listVaultItems(storageFolder).map((it) => path.basename(it.name)));
-  return (Array.isArray(rows) ? rows : [])
-    .filter((r) => r.r2_key && r.sha256 && !existingNames.has(`${r.id}.vlt2`))
-    .map((r) => ({
-      id: r.id,
-      filename: `${r.id}.vlt2`,
-      encryptedSha256: r.sha256,
-      dateTaken: r.created_at,
-      sizeBytes: 0,
-      downloadUrl: `${WORKER_URL}/object?key=${encodeURIComponent(r.r2_key)}`,
-    }));
+  const results = [];
+
+  // 1. Fetch from real live Edge/Supabase item index (own + active family laptop members)
+  try {
+    const rpcData = await callHostEdgeRpc('list_vault_items');
+    if (rpcData?.ok) {
+      for (const r of rpcData.ownItems || []) {
+        const ext = r.r2_key?.endsWith('.vlt3') ? '.vlt3' : '.vlt2';
+        const fname = `${r.id}${ext}`;
+        if (r.r2_key && r.sha256 && r.storage_status !== 'vault and host' && !existingNames.has(fname)) {
+          results.push({
+            id: r.id,
+            filename: fname,
+            encryptedSha256: r.sha256,
+            dateTaken: r.created_at,
+            sizeBytes: r.size_bytes || 0,
+            downloadUrl: `${WORKER_URL}/object?key=${encodeURIComponent(r.r2_key)}`,
+          });
+        }
+      }
+      for (const m of rpcData.memberEncryptedItems || []) {
+        const safeMember = String(m.user_name || 'Member').replace(/[^a-zA-Z0-9 _-]/g, '_').trim() || 'Member';
+        const memberDir = path.join(storageFolder, 'Family', safeMember);
+        fs.mkdirSync(memberDir, { recursive: true });
+        const ext = m.r2_key?.endsWith('.vlt3') ? '.vlt3' : '.vlt2';
+        const fname = `Family/${safeMember}/${m.id}${ext}`;
+        if (m.r2_key && m.sha256 && m.storage_status !== 'vault and host' && !existingNames.has(path.basename(fname))) {
+          results.push({
+            id: m.id,
+            filename: fname,
+            encryptedSha256: m.sha256,
+            dateTaken: m.created_at,
+            sizeBytes: m.size_bytes || 0,
+            lockedOnly: true,
+            downloadUrl: `${WORKER_URL}/object?key=${encodeURIComponent(m.r2_key)}`,
+          });
+        }
+      }
+    }
+  } catch {}
+  return results;
 }
 
 function getDefaultDesktopFolder() {
@@ -288,16 +346,19 @@ function ensureTransferManager() {
         }
       },
       downloadChunk: async (item, offset) => {
-        const headers = { Authorization: `Bearer ${WORKER_TOKEN}` };
+        const sess = loadEncryptedSession();
+        const token = sess?.accessToken || WORKER_TOKEN;
+        const headers = { Authorization: `Bearer ${token}` };
         if (offset > 0) headers.Range = `bytes=${offset}-`;
         const res = await fetch(item.downloadUrl, { headers });
         if (!res.ok) throw new Error(`Download failed (${res.status})`);
         const buf = new Uint8Array(await res.arrayBuffer());
         return { chunk: buf, done: true, total: offset + buf.length };
       },
-      confirmWithVault: async ({ itemId }) => {
+      confirmWithVault: async ({ itemId, sha256 }) => {
         const sess = loadEncryptedSession();
         if (!sess?.accessToken || !itemId) return;
+        await callHostEdgeRpc('confirm_vault_item', { item_id: itemId, verified_sha256: sha256 }).catch(() => {});
         await fetch(`${SUPABASE_URL}/rest/v1/vault_items?id=eq.${encodeURIComponent(itemId)}`, {
           method: 'PATCH',
           headers: {
@@ -347,6 +408,16 @@ async function triggerHostCheck(reason = 'manual') {
 
 function sendHeartbeat() {
   lastHeartbeatAt = new Date().toISOString();
+  const cfg = loadConfig();
+  if (cfg.loggedIn) {
+    const devId = getOrCreateLaptopDeviceId(cfg);
+    callHostEdgeRpc('register_device', {
+      id: devId,
+      name: `${os.hostname()} Laptop`,
+      type: 'laptop',
+      free_disk_bytes: getFreeDiskBytes(cfg.storageFolder),
+    }).catch(() => {});
+  }
   if (transferManager && mainWindow && !mainWindow.isDestroyed()) {
     const status = {
       ...transferManager.getStatus(),
@@ -426,7 +497,9 @@ ipcMain.handle('login-host', async (_event, { email, password }) => {
   const config = loadConfig();
   config.loggedIn = true;
   config.email = cleanEmail;
+  getOrCreateLaptopDeviceId(config);
   saveConfig(config);
+  sendHeartbeat();
   triggerHostCheck('login');
   return { ...config, items: listVaultItems(config.storageFolder) };
 });
@@ -657,28 +730,70 @@ ipcMain.handle('report-network-state', (_event, { online, metered = false }) => 
 
 const FAMILY_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 
-ipcMain.handle('generate-family-code', async (_event, { label = 'Family group', ttlMs = 15 * 60 * 1000 } = {}) => {
-  const mod = await import('libsodium-wrappers-sumo');
-  const sodium = mod.default;
-  await sodium.ready;
-
-  // Short 4-digit OTP (1000-9999) shared by the whole family group
-  const plainCode = String(1000 + sodium.randombytes_uniform(9000));
-  const hashedCode = sodium.to_hex(sodium.crypto_hash_sha256(new TextEncoder().encode(plainCode)));
-  const expiresAt = new Date(Date.now() + Number(ttlMs || 15 * 60 * 1000)).toISOString();
-
+ipcMain.handle('generate-family-code', async (_event, { ttlSeconds = 86400, maxUses = 10, quotaBytes = 50 * 1024 ** 3 } = {}) => {
   const config = loadConfig();
-  const invites = Array.isArray(config.familyInvites) ? config.familyInvites : [];
-  const entry = {
-    id: `inv-${Date.now()}`,
-    label: String(label || 'Family group').trim(),
-    hashedCode,
-    groupCode: true,
-    expiresAt,
-    createdAt: new Date().toISOString(),
-  };
-  config.familyInvites = [entry, ...invites].slice(0, 20);
+  const devId = getOrCreateLaptopDeviceId(config);
+  const freeBytes = getFreeDiskBytes(config.storageFolder);
+
+  await callHostEdgeRpc('register_device', {
+    id: devId,
+    name: `${os.hostname()} Laptop`,
+    type: 'laptop',
+    free_disk_bytes: freeBytes,
+  });
+
+  const ownerName = (config.email || 'Owner').split('@')[0];
+  const reg = await callHostEdgeRpc('register_family_laptop', {
+    device_id: devId,
+    name: `${ownerName}'s family laptop`,
+    owner_name: ownerName,
+    default_quota_bytes: quotaBytes,
+    free_disk_bytes: freeBytes,
+  });
+  if (!reg?.ok) {
+    return { error: reg?.message || 'Sign in on this laptop first.' };
+  }
+  config.familyLaptopId = reg.laptop_id;
   saveConfig(config);
 
-  return { plainCode, invite: entry, familyInvites: config.familyInvites };
+  const codeRes = await callHostEdgeRpc('create_laptop_code', {
+    laptop_id: reg.laptop_id,
+    device_id: devId,
+    ttl_seconds: Number(ttlSeconds || 86400),
+    max_uses: Number(maxUses || 10),
+  });
+  if (!codeRes?.ok) {
+    return { error: codeRes?.message || 'Could not generate laptop code.' };
+  }
+
+  const entry = {
+    id: `lap-${Date.now()}`,
+    label: `${maxUses} phones max`,
+    expiresAt: codeRes.expires_at,
+    createdAt: new Date().toISOString(),
+  };
+  config.familyInvites = [entry, ...(config.familyInvites || [])].slice(0, 10);
+  saveConfig(config);
+
+  return { plainCode: codeRes.code, invite: entry, laptopId: reg.laptop_id, familyInvites: config.familyInvites };
+});
+
+ipcMain.handle('get-family-laptop-state', async () => {
+  const config = loadConfig();
+  const freeDiskBytes = getFreeDiskBytes(config.storageFolder);
+  const st = await callHostEdgeRpc('get_my_family_state').catch(() => ({ ok: false }));
+  const owned = (st?.laptops || []).find((l) => l.my_status === 'owner') || null;
+  return { ok: Boolean(st?.ok), laptop: owned, freeDiskBytes };
+});
+
+ipcMain.handle('allow-family-phone', async (_event, { laptopId, memberUserId }) => {
+  return callHostEdgeRpc('approve_laptop_member', { laptop_id: laptopId, member_user_id: memberUserId });
+});
+
+ipcMain.handle('decline-family-phone', async (_event, { laptopId, memberUserId }) => {
+  return callHostEdgeRpc('decline_laptop_member', { laptop_id: laptopId, member_user_id: memberUserId });
+});
+
+ipcMain.handle('remove-family-phone', async (_event, { laptopId, memberUserId }) => {
+  return callHostEdgeRpc('remove_laptop_member', { laptop_id: laptopId, member_user_id: memberUserId });
 });

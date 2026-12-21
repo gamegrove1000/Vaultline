@@ -6,14 +6,13 @@ import { executeFreeUpSpace } from '../src/restoreAndFreeSpace.js';
 import { moveToTrash, restoreFromTrash } from '../src/cleanup.js';
 import { generateRecoveryAndMasterKey, recoveryPhraseToMasterKey, createKeyCheck, verifyMasterKey } from '../src/crypto.js';
 
-test('Simple App Check 2 & 3: 5-tab shell has Home, Photos, Devices, Storage, Settings and no Host jargon', () => {
+test('Simple App Check 2 & 3: 4-tab shell has Home, Photos, Devices, Settings and no Host jargon', () => {
   const homeHtml = fs.readFileSync('index.html', 'utf8');
   assert.match(homeHtml, /Upload photos/);
   assert.match(homeHtml, /Photos/);
   assert.match(homeHtml, /Devices/);
-  assert.match(homeHtml, /Storage/);
   assert.match(homeHtml, /Settings/);
-  assert.match(homeHtml, /Send all photos/);
+  assert.match(homeHtml, /Send to laptop/);
   assert.equal(/\bHost\b/i.test(homeHtml), false);
 });
 
@@ -59,8 +58,10 @@ test('Simple App Check 7 & 8: Reduce motion fallback exists and Advanced setting
   assert.match(baseCss, /prefers-reduced-motion:\s*reduce/);
 
   const laptopHtml = fs.readFileSync('devices.html', 'utf8');
-  assert.match(laptopHtml, /Settings &rsaquo; Advanced/);
-  assert.match(laptopHtml, /id="devices-list"/);
+  assert.match(laptopHtml, /index\.html#\/devices/);
+
+  const mainHtml = fs.readFileSync('index.html', 'utf8');
+  assert.match(mainHtml, /<summary[^>]*>Advanced<\/summary>/);
 
   const hostHtml = fs.readFileSync('host-app/index.html', 'utf8');
   assert.match(hostHtml, /<summary[^>]*>Advanced<\/summary>/);

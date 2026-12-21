@@ -171,19 +171,29 @@
         </div>
       </div>
 
-      <!-- Family Code Generator (Link All Family Phones) -->
+      <!-- Family Laptop Code Generator (LAP-XXXX-YYYY) -->
       <div class="box">
-        <h2>Family group code (4-digit OTP)</h2>
+        <h2>Family Laptop (LAP- code)</h2>
         <p class="meta" style="margin:0.35rem 0 0.7rem;">
-          Share one 4-digit code so your whole family can join this laptop. Their photos stay locked in <code>Family/&lt;name&gt;/</code> — you store them but cannot see them.
+          Generate a LAP- code here, then enter it on each family member's phone under <strong>Devices &rarr; Family &rarr; Join a family laptop</strong>. You store their photos locked in <code>Family/&lt;name&gt;/</code> and can never see them.
         </p>
-        <input id="family-member-name" type="text" placeholder="Group name (e.g. Our Family)" />
+        <p id="family-free-disk" class="meta" style="margin:0 0 0.5rem;"></p>
         <select id="family-code-ttl">
-          <option value="900000" selected>Code lasts 15 minutes</option>
-          <option value="86400000">Code lasts 24 hours</option>
-          <option value="604800000">Code lasts 7 days</option>
+          <option value="86400" selected>Valid 24 hours</option>
+          <option value="604800">Valid 7 days</option>
         </select>
-        <button id="family-gen-code-btn" type="button">Get 4-digit family code</button>
+        <select id="family-max-phones">
+          <option value="5">Up to 5 phones</option>
+          <option value="10" selected>Up to 10 phones</option>
+          <option value="25">Up to 25 phones</option>
+        </select>
+        <select id="family-default-limit">
+          <option value="10737418240">10 GB per person</option>
+          <option value="53687091200" selected>50 GB per person</option>
+          <option value="107374182400">100 GB per person</option>
+          <option value="unlimited">Unlimited</option>
+        </select>
+        <button id="family-gen-code-btn" type="button">Generate code</button>
 
         <div id="family-code-panel" class="hidden" style="margin-top:0.9rem; padding:1rem; border-radius:18px; background:var(--bg-elevated); text-align:center;">
           <div id="family-code-text" class="code-display"></div>
@@ -192,7 +202,9 @@
           <button id="family-copy-btn" class="secondary" type="button">Copy code</button>
         </div>
 
-        <div id="family-invites-list" style="margin-top:0.75rem;"></div>
+        <div id="family-pending-phones" style="margin-top:0.8rem;"></div>
+        <div id="family-connected-phones" style="margin-top:0.6rem;"></div>
+        <div id="family-invites-list" style="margin-top:0.6rem;"></div>
       </div>
 
       <details class="box">

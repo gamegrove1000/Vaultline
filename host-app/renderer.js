@@ -344,9 +344,16 @@ window.addEventListener('offline', () => {
 });
 
 familyGenBtn?.addEventListener('click', async () => {
-  const label = familyNameInput?.value?.trim() || 'Family member';
-  const ttlMs = Number(familyTtlSelect?.value || 900000);
-  const res = await window.vaultHost.generateFamilyCode({ label, ttlMs });
+  const ttlSeconds = Number(familyTtlSelect?.value || 86400);
+  const maxUses = Number(document.getElementById('family-max-phones')?.value || 10);
+  const limitRaw = document.getElementById('family-default-limit')?.value || '53687091200';
+  const quotaBytes = limitRaw === 'unlimited' ? null : Number(limitRaw);
+
+  const res = await window.vaultHost.generateFamilyCode({ ttlSeconds, maxUses, quotaBytes });
+  if (res?.error) {
+    alert(res.error);
+    return;
+  }
   if (!res?.plainCode) return;
   activeFamilyCode = res.plainCode;
   familyCodePanel?.classList.remove('hidden');
@@ -358,13 +365,85 @@ familyGenBtn?.addEventListener('click', async () => {
   const tick = () => {
     if (!familyCodeTimer) return;
     const rem = Math.max(0, new Date(res.invite.expiresAt).getTime() - Date.now());
-    const mins = Math.floor(rem / 60000);
-    const secs = Math.floor((rem % 60000) / 1000);
-    familyCodeTimer.textContent = rem > 0 ? `Expires in ${mins}m ${secs}s — enter on phone under Devices → Family` : 'Code expired';
+    const hrs = Math.floor(rem / 3600000);
+    const mins = Math.floor((rem % 3600000) / 60000);
+    familyCodeTimer.textContent = rem > 0 ? `Expires in ${hrs}h ${mins}m — enter on each phone under Devices → Family → Join a family laptop` : 'Code expired';
   };
   tick();
-  familyTimerHandle = setInterval(tick, 1000);
+  familyTimerHandle = setInterval(tick, 10000);
+  refreshLaptopMembers();
 });
+
+async function refreshLaptopMembers() {
+  if (!window.vaultHost.getFamilyLaptopState) return;
+  const st = await window.vaultHost.getFamilyLaptopState();
+  const diskEl = document.getElementById('family-free-disk');
+  if (diskEl && typeof st?.freeDiskBytes === 'number') {
+    diskEl.textContent = `Free disk space on this laptop: ${formatBytes(st.freeDiskBytes)}`;
+  }
+  const pendingEl = document.getElementById('family-pending-phones');
+  const connEl = document.getElementById('family-connected-phones');
+  const lap = st?.laptop;
+  if (!lap) return;
+
+  if (pendingEl) {
+    pendingEl.replaceChildren();
+    for (const m of (lap.members || []).filter((x) => x.status === 'pending')) {
+      const row = document.createElement('div');
+      row.className = 'item-row';
+      const lbl = document.createElement('strong');
+      lbl.textContent = `${m.display_name} wants to connect. Allow?`;
+      const actions = document.createElement('div');
+      actions.style.cssText = 'display:flex; gap:6px;';
+      const allowBtn = document.createElement('button');
+      allowBtn.type = 'button';
+      allowBtn.style.margin = '0';
+      allowBtn.textContent = 'Allow';
+      allowBtn.onclick = async () => {
+        await window.vaultHost.allowFamilyPhone({ laptopId: lap.id, memberUserId: m.user_id });
+        refreshLaptopMembers();
+      };
+      const decBtn = document.createElement('button');
+      decBtn.type = 'button';
+      decBtn.className = 'secondary';
+      decBtn.style.margin = '0';
+      decBtn.textContent = 'Decline';
+      decBtn.onclick = async () => {
+        await window.vaultHost.declineFamilyPhone({ laptopId: lap.id, memberUserId: m.user_id });
+        refreshLaptopMembers();
+      };
+      actions.append(allowBtn, decBtn);
+      row.append(lbl, actions);
+      pendingEl.appendChild(row);
+    }
+  }
+
+  if (connEl) {
+    connEl.replaceChildren();
+    for (const m of (lap.members || []).filter((x) => x.status === 'active')) {
+      const row = document.createElement('div');
+      row.className = 'item-row';
+      const daysIdle = m.last_backup_at ? Math.floor((Date.now() - new Date(m.last_backup_at).getTime()) / 86400000) : 999;
+      const idleWarn = daysIdle >= 7 ? ' • Has not backed up in 7+ days' : '';
+      const quotaStr = m.quota_bytes ? formatBytes(m.quota_bytes) : 'Unlimited';
+      const lbl = document.createElement('span');
+      lbl.textContent = `${m.display_name}: ${formatBytes(m.used_bytes || 0)} / ${quotaStr}${idleWarn}`;
+      const remBtn = document.createElement('button');
+      remBtn.type = 'button';
+      remBtn.className = 'secondary';
+      remBtn.style.margin = '0';
+      remBtn.textContent = 'Remove';
+      remBtn.onclick = async () => {
+        await window.vaultHost.removeFamilyPhone({ laptopId: lap.id, memberUserId: m.user_id });
+        refreshLaptopMembers();
+      };
+      row.append(lbl, remBtn);
+      connEl.appendChild(row);
+    }
+  }
+}
+
+setInterval(() => refreshLaptopMembers().catch(() => {}), 10000);
 
 familyCopyBtn?.addEventListener('click', async () => {
   if (!activeFamilyCode) return;

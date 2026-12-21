@@ -20,4 +20,8 @@ contextBridge.exposeInMainWorld('vaultHost', {
   importFromFolder: () => ipcRenderer.invoke('import-from-folder'),
   onImportProgress: (cb) => ipcRenderer.on('import-progress', (_e, data) => cb(data)),
   generateFamilyCode: (payload) => ipcRenderer.invoke('generate-family-code', payload),
+  getFamilyLaptopState: () => ipcRenderer.invoke('get-family-laptop-state'),
+  allowFamilyPhone: (payload) => ipcRenderer.invoke('allow-family-phone', payload),
+  declineFamilyPhone: (payload) => ipcRenderer.invoke('decline-family-phone', payload),
+  removeFamilyPhone: (payload) => ipcRenderer.invoke('remove-family-phone', payload),
 });

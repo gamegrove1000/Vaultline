@@ -1,29 +1,16 @@
+import QRCode from 'qrcode';
+import { Capacitor } from '@capacitor/core';
 import {
-  FamilyHubService,
+  RealFamilyClient,
   FAMILY_QUOTA_PRESETS,
-  INVITE_TTL_OPTIONS_MS,
+  GROUP_TTL_SECONDS,
+  formatCodeLive,
   formatMemberBackupStatus,
-} from './familyHub.js';
+  getOrCreateMemberBoxKeypair,
+  generateGroupKey,
+  wrapGroupKeyForMember,
+} from './familyBackend.js';
 import { showToast } from './uiFeedback.js';
-
-function renderSimpleQrSvg(text) {
-  // Deterministic geometric SVG pattern representing the invite code for easy scanning/visual confirmation
-  let hash = 0;
-  for (let i = 0; i < text.length; i += 1) {
-    hash = (hash * 31 + text.charCodeAt(i)) >>> 0;
-  }
-  const cells = [];
-  for (let r = 0; r < 9; r += 1) {
-    for (let c = 0; c < 9; c += 1) {
-      const isCorner = (r < 3 && c < 3) || (r < 3 && c > 5) || (r > 5 && c < 3);
-      const on = isCorner || (((hash >> ((r * 9 + c) % 24)) + r + c) % 2 === 0);
-      if (on) {
-        cells.push(`<rect x="${c * 12}" y="${r * 12}" width="11" height="11" fill="#141210" rx="2"/>`);
-      }
-    }
-  }
-  return `<svg viewBox="0 0 108 108" width="120" height="120" aria-label="Invite QR">${cells.join('')}</svg>`;
-}
 
 function formatBytesPlain(bytes) {
   if (bytes === null || bytes === undefined) return 'Unlimited';
@@ -31,13 +18,70 @@ function formatBytesPlain(bytes) {
   return `${Math.max(0, Math.round(bytes / (1024 ** 2)))} MB`;
 }
 
-export function initFamilyUi({ ownerId = 'owner-local', ownerName = 'Param' } = {}) {
-  const service = new FamilyHubService();
-  const hub = service.createHub({ ownerId, ownerName });
+async function renderQrInto(el, text) {
+  if (!el) return;
+  try {
+    const svg = await QRCode.toString(text, { type: 'svg', margin: 1, width: 120 });
+    el.innerHTML = svg;
+  } catch {
+    el.textContent = text;
+  }
+}
 
-  const defaultQuotaEl = document.getElementById('family-default-quota');
+function getLocalGroupKeyMap() {
+  try {
+    return JSON.parse(localStorage.getItem('vaultline_group_raw_keys_v1') || '{}');
+  } catch {
+    return {};
+  }
+}
+
+function saveLocalGroupKey(groupId, rawKeyB64) {
+  try {
+    const map = getLocalGroupKeyMap();
+    map[groupId] = rawKeyB64;
+    localStorage.setItem('vaultline_group_raw_keys_v1', JSON.stringify(map));
+  } catch {
+    // ignore
+  }
+}
+
+export function initFamilyUi({ familyClient = new RealFamilyClient(), onDestinationChange = () => {}, onOpenFamilyAlbum = () => {} } = {}) {
+  const isMobileNative = Capacitor.isNativePlatform() || /Android|iPhone|iPad/i.test(navigator.userAgent || '');
+
+  // Personal vs Family two-tab switcher
+  const tabPersonal = document.getElementById('devices-tab-personal');
+  const tabFamily = document.getElementById('devices-tab-family');
+  const pagePersonal = document.getElementById('devices-page-personal');
+  const pageFamily = document.getElementById('devices-page-family');
+
+  function switchDevicesSubpage(which) {
+    const isFam = which === 'family';
+    tabPersonal?.classList.toggle('v-btn--primary', !isFam);
+    tabPersonal?.classList.toggle('v-btn--ghost', isFam);
+    tabFamily?.classList.toggle('v-btn--primary', isFam);
+    tabFamily?.classList.toggle('v-btn--ghost', !isFam);
+    pagePersonal?.classList.toggle('hidden', isFam);
+    pageFamily?.classList.toggle('hidden', !isFam);
+    if (isFam) refreshFamilyState();
+  }
+
+  tabPersonal?.addEventListener('click', () => switchDevicesSubpage('personal'));
+  tabFamily?.addEventListener('click', () => switchDevicesSubpage('family'));
+
+  // ==================== CARD 1: FAMILY GROUP (FAM-) ====================
+  const btnOpenCreateGroup = document.getElementById('btn-open-create-group');
+  const btnOpenJoinGroup = document.getElementById('btn-open-join-group');
+  const createGroupPanel = document.getElementById('family-group-create-panel');
+  const joinGroupPanel = document.getElementById('family-group-join-panel');
+  const activeGroupPanel = document.getElementById('family-group-active-panel');
+  const groupBadge = document.getElementById('family-group-badge');
+
   const inviteNameEl = document.getElementById('family-invite-name');
   const inviteTtlEl = document.getElementById('family-invite-ttl');
+  const maxUsesEl = document.getElementById('family-group-max-uses');
+  const chkApproval = document.getElementById('chk-group-require-approval');
+  const approvalRiskNote = document.getElementById('group-approval-risk-note');
   const makeCodeBtn = document.getElementById('family-make-code-btn');
   const newCodeBtn = document.getElementById('family-new-code-btn');
   const codeBox = document.getElementById('family-code-box');
@@ -47,180 +91,484 @@ export function initFamilyUi({ ownerId = 'owner-local', ownerName = 'Param' } = 
   const copyBtn = document.getElementById('family-copy-code-btn');
   const shareBtn = document.getElementById('family-share-code-btn');
 
-  const pendingListEl = document.getElementById('family-pending-list');
-  const membersListEl = document.getElementById('family-members-list');
-
   const joinCodeInput = document.getElementById('family-join-code-input');
+  const pasteGroupBtn = document.getElementById('family-paste-group-code');
+  const scanGroupQrBtn = document.getElementById('family-scan-group-qr');
+  const groupYourNameEl = document.getElementById('family-group-your-name');
   const joinSubmitBtn = document.getElementById('family-join-submit-btn');
   const joinStatusEl = document.getElementById('family-join-status');
-  const leaveActionsEl = document.getElementById('family-leave-actions');
+
+  const activeGroupTitle = document.getElementById('family-group-active-title');
+  const chkAutoShare = document.getElementById('chk-family-auto-share');
+  const pendingListEl = document.getElementById('family-pending-list');
+  const membersListEl = document.getElementById('family-members-list');
+  const leaveGroupBtn = document.getElementById('family-group-leave-btn');
+  const viewAlbumBtn = document.getElementById('btn-view-family-album');
+
+  // ==================== CARD 2: FAMILY LAPTOP (LAP-) ====================
+  const btnOpenJoinLaptop = document.getElementById('btn-open-join-laptop');
+  const btnSetupLaptopWeb = document.getElementById('btn-setup-family-laptop-web');
+  const joinLaptopPanel = document.getElementById('family-laptop-join-panel');
+  const ownerLaptopSetup = document.getElementById('family-laptop-owner-setup');
+  const activeLaptopPanel = document.getElementById('family-laptop-active-panel');
+  const laptopBadge = document.getElementById('family-laptop-badge');
+
+  const laptopCodeInput = document.getElementById('family-laptop-code-input');
+  const pasteLaptopBtn = document.getElementById('family-paste-laptop-code');
+  const laptopYourNameEl = document.getElementById('family-laptop-your-name');
+  const laptopJoinBtn = document.getElementById('family-laptop-join-btn');
+  const laptopJoinStatus = document.getElementById('family-laptop-join-status');
+
+  const defaultQuotaEl = document.getElementById('family-default-quota');
+  const laptopMakeCodeBtn = document.getElementById('family-laptop-make-code-btn');
+  const laptopCodeDisplay = document.getElementById('family-laptop-code-display');
+
+  const laptopStatusTitle = document.getElementById('family-laptop-status-title');
+  const laptopUsageLine = document.getElementById('family-laptop-usage-line');
+  const laptopPendingList = document.getElementById('family-laptop-pending-list');
+  const laptopMembersList = document.getElementById('family-laptop-members-list');
   const downloadBackBtn = document.getElementById('family-download-back-btn');
   const leave30dBtn = document.getElementById('family-leave-30d-btn');
 
-  let currentCode = '';
-  let countdownTimer = null;
-
-  function renderLists() {
-    const allMembers = [...service.members.values()];
-    const pending = allMembers.filter((m) => m.status === 'pending');
-    const active = allMembers.filter((m) => m.status === 'active' || m.status === 'paused');
-
-    if (pendingListEl) {
-      pendingListEl.replaceChildren();
-      if (!pending.length) {
-        pendingListEl.textContent = 'No one waiting right now.';
-      } else {
-        for (const m of pending) {
-          const row = document.createElement('div');
-          row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;';
-          const label = document.createElement('span');
-          label.textContent = `${m.memberName} wants to join`;
-          const actions = document.createElement('div');
-          actions.style.cssText = 'display:flex; gap:6px;';
-          const appBtn = document.createElement('button');
-          appBtn.className = 'v-btn v-btn--primary';
-          appBtn.textContent = 'Approve';
-          appBtn.onclick = () => {
-            service.approveMember({ hubId: hub.id, ownerId, memberRecordId: m.id });
-            showToast(`${m.memberName} approved.`);
-            renderLists();
-          };
-          const decBtn = document.createElement('button');
-          decBtn.className = 'v-btn';
-          decBtn.textContent = 'Decline';
-          decBtn.onclick = () => {
-            service.declineMember({ hubId: hub.id, ownerId, memberRecordId: m.id });
-            renderLists();
-          };
-          actions.append(appBtn, decBtn);
-          row.append(label, actions);
-          pendingListEl.appendChild(row);
-        }
-      }
-    }
-
-    if (membersListEl) {
-      membersListEl.replaceChildren();
-      if (!active.length) {
-        membersListEl.textContent = 'No family members yet.';
-      } else {
-        for (const m of active) {
-          const row = document.createElement('div');
-          row.style.cssText = 'padding:10px 0; border-bottom:1px solid rgba(255,255,255,0.08); display:flex; flex-direction:column; gap:6px;';
-          const top = document.createElement('div');
-          top.innerHTML = `<strong>${m.memberName}</strong> &middot; ${formatBytesPlain(m.usedBytes)} of ${formatBytesPlain(m.quotaBytes)}`;
-          const sub = document.createElement('span');
-          sub.style.cssText = 'font-size:0.88rem; color:var(--text-muted);';
-          sub.textContent = m.status === 'paused' ? 'Paused' : formatMemberBackupStatus(m.lastBackupAt);
-          const btns = document.createElement('div');
-          btns.style.cssText = 'display:flex; gap:6px; flex-wrap:wrap;';
-          const limitBtn = document.createElement('button');
-          limitBtn.className = 'v-btn';
-          limitBtn.textContent = 'Change limit';
-          limitBtn.onclick = () => {
-            const order = [FAMILY_QUOTA_PRESETS['10gb'], FAMILY_QUOTA_PRESETS['50gb'], FAMILY_QUOTA_PRESETS['100gb'], null];
-            const idx = order.indexOf(m.quotaBytes);
-            m.quotaBytes = order[(idx + 1) % order.length];
-            showToast(`Limit updated to ${formatBytesPlain(m.quotaBytes)}.`);
-            renderLists();
-          };
-          const pauseBtn = document.createElement('button');
-          pauseBtn.className = 'v-btn';
-          pauseBtn.textContent = m.status === 'paused' ? 'Resume' : 'Pause';
-          pauseBtn.onclick = () => {
-            m.status = m.status === 'paused' ? 'active' : 'paused';
-            renderLists();
-          };
-          const remBtn = document.createElement('button');
-          remBtn.className = 'v-btn';
-          remBtn.textContent = 'Remove';
-          remBtn.onclick = () => {
-            service.removeMember({ hubId: hub.id, ownerId, memberRecordId: m.id });
-            showToast(`${m.memberName} removed. Locked files kept for 30 days.`);
-            renderLists();
-          };
-          btns.append(limitBtn, pauseBtn, remBtn);
-          row.append(top, sub, btns);
-          membersListEl.appendChild(row);
-        }
-      }
-    }
+  // Show "Set up a family laptop" ONLY on desktop/laptop browsers (hidden on mobile phones!)
+  if (!isMobileNative && btnSetupLaptopWeb) {
+    btnSetupLaptopWeb.classList.remove('hidden');
   }
 
-  async function generateAndShowCode() {
-    const label = inviteNameEl?.value?.trim() || 'Our Family';
-    const ttlKey = inviteTtlEl?.value || '15m';
-    const ttlMs = INVITE_TTL_OPTIONS_MS[ttlKey] || INVITE_TTL_OPTIONS_MS['15m'];
-    const { invite, plainCode } = await service.createInvite({ hubId: hub.id, ownerId, label, ttlMs, groupCode: true });
-    currentCode = plainCode;
+  let currentGroupId = null;
+  let currentGroupCode = '';
+  let currentLaptopId = null;
+  let countdownTimer = null;
+  let latestState = { groups: [], laptops: [] };
 
-    if (codeBox) codeBox.classList.remove('hidden');
-    if (codeValEl) codeValEl.textContent = plainCode;
-    if (codeQrEl) codeQrEl.innerHTML = renderSimpleQrSvg(plainCode);
+  btnOpenCreateGroup?.addEventListener('click', () => {
+    createGroupPanel?.classList.toggle('hidden');
+    joinGroupPanel?.classList.add('hidden');
+  });
+  btnOpenJoinGroup?.addEventListener('click', () => {
+    joinGroupPanel?.classList.toggle('hidden');
+    createGroupPanel?.classList.add('hidden');
+  });
+  chkApproval?.addEventListener('change', () => {
+    approvalRiskNote?.classList.toggle('hidden', Boolean(chkApproval.checked));
+  });
+
+  // Live auto-formatting while typing or pasting codes
+  joinCodeInput?.addEventListener('input', () => {
+    joinCodeInput.value = formatCodeLive(joinCodeInput.value);
+  });
+  laptopCodeInput?.addEventListener('input', () => {
+    laptopCodeInput.value = formatCodeLive(laptopCodeInput.value);
+  });
+
+  pasteGroupBtn?.addEventListener('click', async () => {
+    try {
+      const txt = await navigator.clipboard.readText();
+      if (joinCodeInput) joinCodeInput.value = formatCodeLive(txt);
+    } catch {
+      showToast('Long-press the code box to paste.');
+    }
+  });
+  pasteLaptopBtn?.addEventListener('click', async () => {
+    try {
+      const txt = await navigator.clipboard.readText();
+      if (laptopCodeInput) laptopCodeInput.value = formatCodeLive(txt);
+    } catch {
+      showToast('Long-press the code box to paste.');
+    }
+  });
+  scanGroupQrBtn?.addEventListener('click', () => {
+    showToast('Point your phone camera QR scanner at the FAM- code, or paste the code directly.');
+  });
+
+  async function issueGroupCode(existingGroupId = null) {
+    const kp = await getOrCreateMemberBoxKeypair();
+    let groupId = existingGroupId || currentGroupId;
+    if (!groupId) {
+      const groupKey = await generateGroupKey();
+      const mod = await import('libsodium-wrappers-sumo');
+      const sodium = mod.default;
+      await sodium.ready;
+      const rawKeyB64 = sodium.to_base64(groupKey);
+      const wrappedForSelf = await wrapGroupKeyForMember(groupKey, kp.publicKeyB64);
+
+      const created = await familyClient.createFamilyGroup({
+        name: inviteNameEl?.value?.trim() || 'Our Family',
+        ownerName: 'Owner',
+        requireApproval: chkApproval ? chkApproval.checked : true,
+        publicKey: kp.publicKeyB64,
+        wrappedGroupKey: wrappedForSelf,
+      });
+      if (!created.ok) {
+        showToast(created.message || 'Sign in under Settings first.');
+        return;
+      }
+      groupId = created.group_id;
+      currentGroupId = groupId;
+      saveLocalGroupKey(groupId, rawKeyB64);
+    }
+
+    const ttlSec = GROUP_TTL_SECONDS[inviteTtlEl?.value || '7d'] || GROUP_TTL_SECONDS['7d'];
+    const maxUses = Number(maxUsesEl?.value || 10);
+    const codeRes = await familyClient.createGroupCode({ groupId, ttlSeconds: ttlSec, maxUses });
+    if (!codeRes.ok) {
+      showToast(codeRes.message || 'Could not create group code.');
+      return;
+    }
+
+    currentGroupCode = codeRes.code;
+    codeBox?.classList.remove('hidden');
+    if (codeValEl) codeValEl.textContent = currentGroupCode;
+    await renderQrInto(codeQrEl, currentGroupCode);
 
     if (countdownTimer) clearInterval(countdownTimer);
     const updateCountdown = () => {
       if (!codeCountdownEl) return;
-      const remMs = Math.max(0, new Date(invite.expiresAt).getTime() - Date.now());
-      const mins = Math.floor(remMs / 60000);
-      const secs = Math.floor((remMs % 60000) / 1000);
-      codeCountdownEl.textContent = remMs > 0 ? `Expires in ${mins}m ${secs}s` : 'Code expired';
+      const remMs = Math.max(0, new Date(codeRes.expires_at).getTime() - Date.now());
+      const hrs = Math.floor(remMs / 3600000);
+      const mins = Math.floor((remMs % 3600000) / 60000);
+      codeCountdownEl.textContent = remMs > 0 ? `Expires in ${hrs}h ${mins}m` : 'This code has expired.';
     };
     updateCountdown();
-    countdownTimer = setInterval(updateCountdown, 1000);
+    countdownTimer = setInterval(updateCountdown, 15000);
+    await refreshFamilyState();
   }
 
-  defaultQuotaEl?.addEventListener('change', () => {
-    hub.defaultQuotaBytes = FAMILY_QUOTA_PRESETS[defaultQuotaEl.value] ?? null;
-  });
-
-  makeCodeBtn?.addEventListener('click', generateAndShowCode);
-  newCodeBtn?.addEventListener('click', generateAndShowCode);
+  makeCodeBtn?.addEventListener('click', () => issueGroupCode(null));
+  newCodeBtn?.addEventListener('click', () => issueGroupCode(currentGroupId));
 
   copyBtn?.addEventListener('click', async () => {
-    if (!currentCode) return;
+    if (!currentGroupCode) return;
     try {
-      await navigator.clipboard.writeText(currentCode);
-      showToast('Code copied.');
+      await navigator.clipboard.writeText(currentGroupCode);
+      showToast('Family code copied');
     } catch {
-      showToast(currentCode);
+      showToast(currentGroupCode);
     }
   });
 
   shareBtn?.addEventListener('click', async () => {
-    if (!currentCode) return;
-    const text = `Join ${ownerName}'s Vaultline family storage with code: ${currentCode}`;
+    if (!currentGroupCode) return;
+    const text = `Join our family on Vaultline. Open Vaultline, go to Devices > Family > Join a family group and enter: ${currentGroupCode}`;
     if (navigator.share) {
       try { await navigator.share({ text }); return; } catch { /* ignore */ }
     }
-    showToast(text);
+    try { await navigator.clipboard.writeText(text); } catch {}
+    showToast('Invite message copied to share on WhatsApp');
   });
 
   joinSubmitBtn?.addEventListener('click', async () => {
-    const code = joinCodeInput?.value?.trim();
-    if (!code) return;
-    try {
-      const res = await service.redeemInvite({
-        code,
-        memberId: 'member-local',
-        memberName: 'Family Member',
-      });
-      if (joinStatusEl) joinStatusEl.textContent = res.message;
-      leaveActionsEl?.classList.remove('hidden');
-      renderLists();
-    } catch (err) {
-      if (joinStatusEl) joinStatusEl.textContent = err.message;
+    const rawCode = joinCodeInput?.value || '';
+    if (!rawCode.trim()) {
+      if (joinStatusEl) joinStatusEl.textContent = 'That code did not work. Check it and try again.';
+      return;
+    }
+    const kp = await getOrCreateMemberBoxKeypair();
+    const res = await familyClient.redeemGroupCode({
+      code: rawCode,
+      displayName: groupYourNameEl?.value?.trim() || 'Family member',
+      publicKey: kp.publicKeyB64,
+    });
+    if (joinStatusEl) joinStatusEl.textContent = res.message || '';
+    showToast(res.message || (res.ok ? "You're in" : 'That code did not work. Check it and try again.'));
+    if (res.ok) await refreshFamilyState();
+  });
+
+  chkAutoShare?.addEventListener('change', async () => {
+    if (!currentGroupId) return;
+    await familyClient.setAutoShareNewPhotos({ groupId: currentGroupId, autoShareNew: chkAutoShare.checked });
+    showToast(chkAutoShare.checked ? 'Auto-sharing new photos with family' : 'Auto-share turned off');
+  });
+
+  leaveGroupBtn?.addEventListener('click', async () => {
+    if (!currentGroupId) return;
+    const res = await familyClient.leaveGroup({ groupId: currentGroupId });
+    if (res.ok) {
+      currentGroupId = null;
+      showToast('You left the family group. Your own photos stay safe with you.');
+      await refreshFamilyState();
     }
   });
 
+  viewAlbumBtn?.addEventListener('click', () => onOpenFamilyAlbum(currentGroupId));
+
+  // ==================== FAMILY LAPTOP ACTIONS ====================
+  btnOpenJoinLaptop?.addEventListener('click', () => {
+    joinLaptopPanel?.classList.toggle('hidden');
+    ownerLaptopSetup?.classList.add('hidden');
+  });
+  btnSetupLaptopWeb?.addEventListener('click', () => {
+    ownerLaptopSetup?.classList.toggle('hidden');
+    joinLaptopPanel?.classList.add('hidden');
+  });
+
+  laptopMakeCodeBtn?.addEventListener('click', async () => {
+    const devId = `web-laptop-${navigator.platform || 'pc'}`.replace(/[^a-zA-Z0-9_-]/g, '');
+    await familyClient.registerDevice({ id: devId, name: 'Browser Family Laptop', type: 'laptop' });
+    const quotaKey = defaultQuotaEl?.value || '50gb';
+    const reg = await familyClient.registerFamilyLaptop({
+      deviceId: devId,
+      name: 'Family Laptop',
+      ownerName: 'Owner',
+      defaultQuotaBytes: FAMILY_QUOTA_PRESETS[quotaKey],
+    });
+    if (!reg.ok) {
+      showToast(reg.message || 'Sign in first.');
+      return;
+    }
+    currentLaptopId = reg.laptop_id;
+    const codeRes = await familyClient.createLaptopCode({ laptopId: reg.laptop_id, deviceId: devId });
+    if (codeRes.ok && laptopCodeDisplay) {
+      laptopCodeDisplay.textContent = codeRes.code;
+      await refreshFamilyState();
+    } else {
+      showToast(codeRes.message || 'Could not generate laptop code.');
+    }
+  });
+
+  laptopJoinBtn?.addEventListener('click', async () => {
+    const rawCode = laptopCodeInput?.value || '';
+    if (!rawCode.trim()) {
+      if (laptopJoinStatus) laptopJoinStatus.textContent = 'That code did not work. Check it and try again.';
+      return;
+    }
+    const res = await familyClient.redeemLaptopCode({
+      code: rawCode,
+      displayName: laptopYourNameEl?.value?.trim() || 'Family phone',
+    });
+    if (laptopJoinStatus) laptopJoinStatus.textContent = res.message || '';
+    showToast(res.message || 'That code did not work. Check it and try again.');
+    if (res.ok) await refreshFamilyState();
+  });
+
   downloadBackBtn?.addEventListener('click', () => {
-    showToast('Downloading your photos back to this phone.');
+    showToast('Request sent. The family laptop will upload your locked originals for download when it is on.');
   });
 
-  leave30dBtn?.addEventListener('click', () => {
-    showToast('You left the family laptop. Your photos stay locked for 30 days.');
+  leave30dBtn?.addEventListener('click', async () => {
+    if (!currentLaptopId) return;
+    const res = await familyClient.leaveFamilyLaptop({ laptopId: currentLaptopId });
+    if (res.ok) {
+      currentLaptopId = null;
+      onDestinationChange('personal');
+      showToast('Disconnected from family laptop. Your locked files are kept for 30 days.');
+      await refreshFamilyState();
+    }
   });
 
-  renderLists();
-  return service;
+  async function refreshFamilyState() {
+    const state = await familyClient.getMyFamilyState();
+    if (!state.ok) return;
+    latestState = state;
+
+    // Render Card 1: Family Group
+    const grp = state.groups?.[0] || null;
+    if (grp) {
+      currentGroupId = grp.id;
+      activeGroupPanel?.classList.remove('hidden');
+      if (groupBadge) {
+        groupBadge.textContent =
+          grp.my_status === 'pending' ? `Waiting for ${grp.owner_name}`
+          : grp.my_status === 'declined' ? 'Declined'
+          : "You're in";
+      }
+      if (activeGroupTitle) activeGroupTitle.textContent = `${grp.name} (${grp.album_count || 0} shared)`;
+      if (chkAutoShare) chkAutoShare.checked = Boolean(grp.my_auto_share_new);
+
+      if (grp.my_status === 'declined' && joinStatusEl) {
+        joinStatusEl.textContent = `${grp.owner_name} said no. You can ask again.`;
+      }
+
+      const pending = (grp.members || []).filter((m) => m.status === 'pending');
+      const active = (grp.members || []).filter((m) => m.status === 'active');
+
+      if (pendingListEl) {
+        pendingListEl.replaceChildren();
+        if (!pending.length) {
+          pendingListEl.textContent = 'No one waiting right now.';
+        } else {
+          for (const m of pending) {
+            const row = document.createElement('div');
+            row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:6px;';
+            const lbl = document.createElement('span');
+            lbl.textContent = `${m.display_name} wants to join`;
+            const btns = document.createElement('div');
+            btns.style.cssText = 'display:flex; gap:6px;';
+            if (grp.my_role === 'owner') {
+              const appBtn = document.createElement('button');
+              appBtn.className = 'v-btn v-btn--primary v-btn--sm';
+              appBtn.textContent = 'Approve';
+              appBtn.onclick = async () => {
+                let wrappedKey = null;
+                if (m.public_key) {
+                  const rawB64 = getLocalGroupKeyMap()[grp.id];
+                  if (rawB64) {
+                    const mod = await import('libsodium-wrappers-sumo');
+                    const sodium = mod.default;
+                    await sodium.ready;
+                    wrappedKey = await wrapGroupKeyForMember(sodium.from_base64(rawB64), m.public_key);
+                  }
+                }
+                await familyClient.approveGroupMember({ groupId: grp.id, memberUserId: m.user_id, wrappedGroupKey: wrappedKey });
+                showToast(`${m.display_name} approved`);
+                refreshFamilyState();
+              };
+              const decBtn = document.createElement('button');
+              decBtn.className = 'v-btn v-btn--sm';
+              decBtn.textContent = 'Decline';
+              decBtn.onclick = async () => {
+                await familyClient.declineGroupMember({ groupId: grp.id, memberUserId: m.user_id });
+                refreshFamilyState();
+              };
+              btns.append(appBtn, decBtn);
+            }
+            row.append(lbl, btns);
+            pendingListEl.appendChild(row);
+          }
+        }
+      }
+
+      if (membersListEl) {
+        membersListEl.replaceChildren();
+        for (const m of active) {
+          const row = document.createElement('div');
+          row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:8px; padding:4px 0;';
+          const lbl = document.createElement('span');
+          lbl.textContent = `${m.display_name}${m.role === 'owner' ? ' (owner)' : ''}`;
+          row.appendChild(lbl);
+          if (grp.my_role === 'owner' && m.role !== 'owner') {
+            const remBtn = document.createElement('button');
+            remBtn.className = 'v-btn v-btn--sm';
+            remBtn.textContent = 'Remove';
+            remBtn.onclick = async () => {
+              // Rotate group key for remaining active members
+              const rotatedKey = await generateGroupKey();
+              const mod = await import('libsodium-wrappers-sumo');
+              const sodium = mod.default;
+              await sodium.ready;
+              saveLocalGroupKey(grp.id, sodium.to_base64(rotatedKey));
+              const rotatedWrapped = {};
+              for (const peer of active) {
+                if (peer.user_id !== m.user_id && peer.public_key) {
+                  rotatedWrapped[peer.user_id] = await wrapGroupKeyForMember(rotatedKey, peer.public_key);
+                }
+              }
+              await familyClient.removeGroupMember({ groupId: grp.id, memberUserId: m.user_id, rotatedWrappedKeys: rotatedWrapped });
+              showToast(`${m.display_name} removed and group key rotated`);
+              refreshFamilyState();
+            };
+            row.appendChild(remBtn);
+          }
+          membersListEl.appendChild(row);
+        }
+      }
+    } else {
+      activeGroupPanel?.classList.add('hidden');
+      if (groupBadge) groupBadge.textContent = 'Shared album';
+    }
+
+    // Render Card 2: Family Laptop
+    const lap = state.laptops?.[0] || null;
+    if (lap) {
+      currentLaptopId = lap.id;
+      activeLaptopPanel?.classList.remove('hidden');
+      const online = lap.last_heartbeat && Date.now() - new Date(lap.last_heartbeat).getTime() <= 120000;
+      if (laptopStatusTitle) {
+        laptopStatusTitle.textContent = `${lap.name} (${online ? 'Online' : 'Off — photos wait safely in cloud'})`;
+      }
+      if (lap.my_status === 'active') {
+        if (laptopBadge) laptopBadge.textContent = 'Connected';
+        onDestinationChange('family', lap.id);
+        if (laptopUsageLine) {
+          laptopUsageLine.textContent = `${formatBytesPlain(lap.my_used_bytes)} of ${formatBytesPlain(lap.my_quota_bytes)} used · ${formatMemberBackupStatus(lap.my_last_backup_at)}`;
+        }
+      } else if (lap.my_status === 'pending') {
+        if (laptopBadge) laptopBadge.textContent = `Waiting for ${lap.owner_name}`;
+      } else if (lap.my_status === 'declined') {
+        if (laptopBadge) laptopBadge.textContent = 'Declined';
+        if (laptopJoinStatus) laptopJoinStatus.textContent = `${lap.owner_name} said no. You can ask again.`;
+      } else if (lap.my_status === 'owner') {
+        if (laptopBadge) laptopBadge.textContent = 'Your family laptop';
+        if (laptopUsageLine && typeof lap.free_disk_bytes === 'number') {
+          laptopUsageLine.textContent = `Free disk space: ${formatBytesPlain(lap.free_disk_bytes)}`;
+        }
+      }
+
+      if (laptopPendingList && lap.my_status === 'owner') {
+        laptopPendingList.replaceChildren();
+        for (const pm of (lap.members || []).filter((m) => m.status === 'pending')) {
+          const row = document.createElement('div');
+          row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:6px;';
+          row.innerHTML = `<span>${pm.display_name} wants to connect. Allow?</span>`;
+          const btns = document.createElement('div');
+          btns.style.cssText = 'display:flex; gap:6px;';
+          const allowBtn = document.createElement('button');
+          allowBtn.className = 'v-btn v-btn--primary v-btn--sm';
+          allowBtn.textContent = 'Allow';
+          allowBtn.onclick = async () => {
+            await familyClient.approveLaptopMember({ laptopId: lap.id, memberUserId: pm.user_id });
+            refreshFamilyState();
+          };
+          const decBtn = document.createElement('button');
+          decBtn.className = 'v-btn v-btn--sm';
+          decBtn.textContent = 'Decline';
+          decBtn.onclick = async () => {
+            await familyClient.declineLaptopMember({ laptopId: lap.id, memberUserId: pm.user_id });
+            refreshFamilyState();
+          };
+          btns.append(allowBtn, decBtn);
+          row.appendChild(btns);
+          laptopPendingList.appendChild(row);
+        }
+      }
+
+      if (laptopMembersList && lap.my_status === 'owner') {
+        laptopMembersList.replaceChildren();
+        for (const am of (lap.members || []).filter((m) => m.status === 'active')) {
+          const row = document.createElement('div');
+          row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:8px; padding:4px 0;';
+          row.innerHTML = `<span>${am.display_name} · ${formatBytesPlain(am.used_bytes)} / ${formatBytesPlain(am.quota_bytes)} · ${formatMemberBackupStatus(am.last_backup_at)}</span>`;
+          const rem = document.createElement('button');
+          rem.className = 'v-btn v-btn--sm';
+          rem.textContent = 'Remove';
+          rem.onclick = async () => {
+            await familyClient.removeLaptopMember({ laptopId: lap.id, memberUserId: am.user_id });
+            showToast(`${am.display_name} removed. Files kept 30 days.`);
+            refreshFamilyState();
+          };
+          row.appendChild(rem);
+          laptopMembersList.appendChild(row);
+        }
+      }
+    } else {
+      activeLaptopPanel?.classList.add('hidden');
+    }
+  }
+
+  // 10-second polling fallback + Supabase Realtime subscription when available
+  setInterval(() => {
+    if (!pageFamily?.classList.contains('hidden')) {
+      refreshFamilyState().catch(() => {});
+    }
+  }, 10000);
+
+  if (familyClient.supabase?.channel) {
+    try {
+      familyClient.supabase
+        .channel('vaultline-family-live')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'family_group_members' }, () => refreshFamilyState())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'family_laptop_members' }, () => refreshFamilyState())
+        .subscribe();
+    } catch {
+      // 10-second polling handles updates reliably
+    }
+  }
+
+  return {
+    switchDevicesSubpage,
+    refreshFamilyState,
+    getActiveGroupId: () => currentGroupId,
+    getActiveFamilyLaptopId: () => currentLaptopId,
+    getLatestState: () => latestState,
+  };
 }
