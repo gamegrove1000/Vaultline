@@ -145,6 +145,10 @@
   - Simplified `devices.html` & `src/devices.js` into a clean **Laptop** screen with a soft progress ring, big **Send all photos to laptop**, **Send selected photos to laptop**, **Get photos from laptop**, and **Pause** buttons, while keeping all technical tools safely hidden under **Settings > Advanced**.
   - Simplified `host-app/index.html` & `host-app/renderer.js` into a clean single-window Laptop app (`"All photos are on this laptop"` / `"Getting your photos..."` circle, **Get photos from cloud now**, **Open my photos folder**, **Free up laptop space**, and email+password sign-in without QR/6-digit codes on the main path).
 
+- **Final Checks (Simple App) Complete:**
+  - Added `tests/simpleApp.test.js` and `SIMPLE_APP_TEST.md` (8/8 checks PASS).
+  - Kept all safety logic (`src/restoreAndFreeSpace.js`, `src/crypto.js`, `src/cleanup.js`, `host-app/transferManager.js`) intact underneath.
+
 ## What Is Next
-- **Final Checks:** Run all 8 checks, write `SIMPLE_APP_TEST.md`, build Android APK, and install on phone.
+- Test the complete simple app on your phone: sign up, upload 5 test photos, check **My photos** and **Keys**, and test **Send photos to laptop** with the laptop app running.
 - Create the Cloudflare Worker for presigned R2 upload/download URLs, wire up multi-image R2 upload, and add the second photo-viewing page (`decrypt.html`).

@@ -258,10 +258,10 @@ test('Final Check 6: Drive under 5% free space pauses downloads with clear messa
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('Final Check 8: No decorative animation files remain and DESIGN.md states No decorative motion', () => {
+test('Final Check 8: Unused heavy canvas/motion files removed and DESIGN.md documents Motion One + reduced-motion', () => {
   assert.equal(fs.existsSync('src/nightSky.js'), false);
   assert.equal(fs.existsSync('src/motion.js'), false);
   assert.equal(fs.existsSync('src/styles/motion.css'), false);
   const designDoc = fs.readFileSync('DESIGN.md', 'utf8');
-  assert.match(designDoc, /No decorative motion/i);
+  assert.match(designDoc, /prefers-reduced-motion/i);
 });
