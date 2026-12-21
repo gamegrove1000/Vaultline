@@ -38,6 +38,7 @@ import { initFamilyUi } from './familyUi.js';
 import { sendItemsToDestination } from './shareSender.js';
 import { deleteAccountAndAllData, buildSanitizedCrashReport } from './accountDeletion.js';
 import { perfTracker } from './perfMonitor.js';
+import { buildBigImportPlan } from './bigImport.js';
 import { supabase } from './supabaseClient.js';
 import {
   isOnboardingComplete,
@@ -901,6 +902,44 @@ function initStorageAndSettingsUI() {
     hapticLight();
   });
 
+  // Part 4: First big import (200 GB+) modal
+  const bigImportModal = document.getElementById('spa-big-import-modal');
+  const bigImportSummary = document.getElementById('big-import-summary');
+  const bigImportAdvice = document.getElementById('big-import-advice');
+  const bigImportStatus = document.getElementById('big-import-status');
+
+  document.getElementById('storage-open-big-import')?.addEventListener('click', async () => {
+    bigImportModal?.classList.remove('hidden');
+    const items = await listPhoneMedia({ limit: 500 }).catch(() => []);
+    const videos = items.filter((i) => i.mediaType === 'video').length;
+    const photos = Math.max(0, items.length - videos);
+    const totalBytes = items.reduce((s, i) => s + Number(i.sizeBytes || 0), 0);
+    const plan = buildBigImportPlan({ photoCount: photos, videoCount: videos, totalBytes });
+    if (bigImportSummary) {
+      bigImportSummary.textContent = `${plan.photoCount} photos, ${plan.videoCount} videos (${formatBytes(plan.totalBytes)})`;
+    }
+    if (bigImportAdvice) bigImportAdvice.textContent = plan.advice;
+    if (bigImportStatus) {
+      bigImportStatus.textContent = `USB: ${plan.options.usb.estimate} · Same Wi-Fi: ${plan.options.wifi.estimate} · Internet: ${plan.options.internet.estimate}`;
+    }
+  });
+  document.getElementById('btn-close-big-import')?.addEventListener('click', () => {
+    bigImportModal?.classList.add('hidden');
+  });
+  document.getElementById('btn-big-import-usb')?.addEventListener('click', () => {
+    if (bigImportStatus) bigImportStatus.textContent = 'Connect your phone to your laptop by USB, copy your DCIM folder, then tap Import from folder in the laptop app.';
+    hapticLight();
+  });
+  document.getElementById('btn-big-import-wifi')?.addEventListener('click', () => {
+    if (bigImportStatus) bigImportStatus.textContent = 'Keep both devices on the same Wi-Fi. Sending directly to your laptop without using cloud space.';
+    hapticLight();
+  });
+  document.getElementById('btn-big-import-internet')?.addEventListener('click', async () => {
+    if (bigImportStatus) bigImportStatus.textContent = 'Starting safe batched upload (pauses at 5 GB cloud waiting limit until your laptop collects them).';
+    await triggerNativeBackupNow().catch(() => {});
+    hapticSuccess();
+  });
+
   document.getElementById('settings-send-feedback')?.addEventListener('click', () => {
     const body = encodeURIComponent('Feedback for Vaultline Beta (no photo names or personal data attached):\n\n');
     window.location.href = `mailto:support@vaultline.app?subject=Vaultline%20Beta%20Feedback&body=${body}`;
@@ -1030,7 +1069,7 @@ async function bootApp() {
 
   const router = new SpaRouter({
     onCloseOverlay: () => {
-      for (const id of ['spa-upload-modal', 'spa-perm-modal', 'spa-battery-modal', 'spa-free-space-modal', 'spa-onboarding-modal', 'spa-error-fallback']) {
+      for (const id of ['spa-upload-modal', 'spa-perm-modal', 'spa-battery-modal', 'spa-free-space-modal', 'spa-onboarding-modal', 'spa-big-import-modal', 'spa-error-fallback']) {
         const el = document.getElementById(id);
         if (el && !el.classList.contains('hidden')) {
           el.classList.add('hidden');

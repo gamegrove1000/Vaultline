@@ -394,6 +394,7 @@
           </div>
           <p class="v-muted" style="margin:0;">Vaultline never deletes a phone photo until it verifies at least two safe copies elsewhere.</p>
           <button id="storage-open-free-space" class="v-btn v-btn--primary" type="button">Free up phone space</button>
+          <button id="storage-open-big-import" class="v-btn" type="button">First big import (200 GB+)</button>
           <button id="storage-change-dest-btn" class="v-btn" type="button">Change storage destination</button>
           <button id="storage-clear-cache-btn" class="v-btn" type="button">Clear local thumbnail cache</button>
         </div>
@@ -593,6 +594,22 @@
           <button id="onb-finish-btn" class="v-btn v-btn--primary" type="button" style="width:100%;">Confirm &amp; Start</button>
           <button id="onb-skip-btn" class="v-btn v-btn--ghost v-btn--sm" type="button" style="width:100%;">I already saved my Keys</button>
         </div>
+      </div>
+    </div>
+
+    <!-- First Big Import (200 GB+) Sheet -->
+    <div id="spa-big-import-modal" class="v-modal-backdrop hidden">
+      <div class="v-sheet" style="display:flex; flex-direction:column; gap:10px;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h2 class="v-display-md">First big import</h2>
+          <button id="btn-close-big-import" class="v-btn v-btn--sm" type="button">Close</button>
+        </div>
+        <p id="big-import-summary" style="margin:0; font-weight:700;">Scanning your library...</p>
+        <p id="big-import-advice" class="v-muted" style="margin:0; font-size:0.86rem;">This is a lot. The fastest way is to connect your phone to your laptop.</p>
+        <button id="btn-big-import-usb" class="v-btn v-btn--primary" type="button" style="width:100%;">Use a USB cable</button>
+        <button id="btn-big-import-wifi" class="v-btn" type="button" style="width:100%;">Use the same Wi-Fi</button>
+        <button id="btn-big-import-internet" class="v-btn" type="button" style="width:100%;">Upload over the internet</button>
+        <p id="big-import-status" class="v-muted" style="margin:0; font-size:0.84rem;"></p>
       </div>
     </div>
 

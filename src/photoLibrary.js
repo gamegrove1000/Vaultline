@@ -43,6 +43,30 @@ export async function readMediaChunk({ id, mediaType = 'image', offset = 0, leng
   return PhotoLibrary.readChunk({ id, mediaType, offset, length });
 }
 
+export async function getNativeThumbnailBlob({ id, mediaType = 'image', size = 320 }) {
+  if (!Capacitor.isNativePlatform()) return null;
+  const res = await PhotoLibrary.getNativeThumbnail({ id, mediaType, size });
+  if (!res?.path) return null;
+  const url = Capacitor.convertFileSrc(res.path);
+  const resp = await fetch(url);
+  return resp.ok ? resp.blob() : null;
+}
+
+export async function hashMediaFileNative({ id, mediaType = 'image' }) {
+  if (!Capacitor.isNativePlatform()) return null;
+  return PhotoLibrary.hashMediaFile({ id, mediaType });
+}
+
+export async function readMediaChunkBinary({ id, mediaType = 'image', offset = 0, length = 4 * 1024 * 1024 }) {
+  if (!Capacitor.isNativePlatform()) return { bytes: new Uint8Array(0), bytesRead: 0, eof: true };
+  const res = await PhotoLibrary.stageChunkBinary({ id, mediaType, offset, length });
+  if (!res?.path || !res.bytesRead) return { bytes: new Uint8Array(0), bytesRead: 0, eof: true };
+  const url = Capacitor.convertFileSrc(res.path);
+  const resp = await fetch(url);
+  const buf = await resp.arrayBuffer();
+  return { bytes: new Uint8Array(buf), bytesRead: res.bytesRead, eof: Boolean(res.eof) };
+}
+
 export async function requestNativeDeletePhotos(ids) {
   if (!Capacitor.isNativePlatform()) {
     return { deleted: true, cancelled: false };

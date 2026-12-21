@@ -6,11 +6,14 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Base64
+import android.util.Size
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
@@ -24,7 +27,10 @@ import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
+import java.io.File
+import java.io.FileOutputStream
 import java.io.InputStream
+import java.security.MessageDigest
 
 @CapacitorPlugin(
     name = "PhotoLibrary",
@@ -311,5 +317,133 @@ class PhotoLibraryPlugin : Plugin() {
         val chargingOnly = prefs.getBoolean("chargingOnly", false)
         AutoBackupWorker.enqueueImmediate(context, wifiOnly, chargingOnly)
         call.resolve()
+    }
+
+    /**
+     * Native fast thumbnail via MediaStore.loadThumbnail (photos) or MediaMetadataRetriever (videos).
+     * Writes a small JPEG to cacheDir and returns its file path so WebView loads raw binary (no base64).
+     */
+    @PluginMethod
+    fun getNativeThumbnail(call: PluginCall) {
+        val idStr = call.getString("id") ?: return call.reject("Missing id")
+        val mediaType = call.getString("mediaType", "image") ?: "image"
+        val sizePx = call.getInt("size", 320) ?: 320
+        val baseUri = if (mediaType == "video") MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val uri = ContentUris.withAppendedId(baseUri, idStr.toLong())
+
+        try {
+            val bmp: Bitmap? = if (mediaType == "video") {
+                val retriever = MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(context, uri)
+                    retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                } finally {
+                    retriever.release()
+                }
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                context.contentResolver.loadThumbnail(uri, Size(sizePx, sizePx), null)
+            } else {
+                @Suppress("DEPRECATION")
+                MediaStore.Images.Thumbnails.getThumbnail(
+                    context.contentResolver,
+                    idStr.toLong(),
+                    MediaStore.Images.Thumbnails.MINI_KIND,
+                    null
+                )
+            }
+
+            if (bmp == null) return call.reject("Could not generate thumbnail")
+            val dir = File(context.cacheDir, "vl_thumbs").apply { mkdirs() }
+            val outFile = File(dir, "thumb_${idStr}.jpg")
+            FileOutputStream(outFile).use { fos ->
+                bmp.compress(Bitmap.CompressFormat.JPEG, 78, fos)
+            }
+            bmp.recycle()
+
+            val res = JSObject()
+            res.put("path", outFile.absolutePath)
+            res.put("sizeBytes", outFile.length())
+            call.resolve(res)
+        } catch (e: Exception) {
+            call.reject("Native thumbnail failed", e)
+        }
+    }
+
+    /**
+     * Computes full SHA-256 natively in 256 KB streaming chunks without sending bytes through WebView.
+     */
+    @PluginMethod
+    fun hashMediaFile(call: PluginCall) {
+        val idStr = call.getString("id") ?: return call.reject("Missing id")
+        val mediaType = call.getString("mediaType", "image") ?: "image"
+        val baseUri = if (mediaType == "video") MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val uri = ContentUris.withAppendedId(baseUri, idStr.toLong())
+
+        try {
+            val digest = MessageDigest.getInstance("SHA-256")
+            var totalBytes = 0L
+            val buf = ByteArray(256 * 1024)
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                while (true) {
+                    val n = stream.read(buf)
+                    if (n <= 0) break
+                    digest.update(buf, 0, n)
+                    totalBytes += n
+                }
+            } ?: return call.reject("Cannot open file")
+
+            val hex = digest.digest().joinToString("") { "%02x".format(it) }
+            val res = JSObject()
+            res.put("sha256", hex)
+            res.put("sizeBytes", totalBytes)
+            call.resolve(res)
+        } catch (e: Exception) {
+            call.reject("Native hash failed", e)
+        }
+    }
+
+    /**
+     * Stages a binary chunk (4-8 MB) to cacheDir so WebView fetches raw ArrayBuffer (no base64).
+     */
+    @PluginMethod
+    fun stageChunkBinary(call: PluginCall) {
+        val idStr = call.getString("id") ?: return call.reject("Missing id")
+        val mediaType = call.getString("mediaType", "image") ?: "image"
+        val offset = (call.getInt("offset", 0) ?: 0).toLong()
+        val length = call.getInt("length", 4 * 1024 * 1024) ?: (4 * 1024 * 1024)
+        val baseUri = if (mediaType == "video") MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val uri = ContentUris.withAppendedId(baseUri, idStr.toLong())
+
+        try {
+            val dir = File(context.cacheDir, "vl_chunks").apply { mkdirs() }
+            val outFile = File(dir, "chunk_${idStr}_${offset}.bin")
+            var written = 0
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                var remaining = offset
+                while (remaining > 0) {
+                    val skipped = stream.skip(remaining)
+                    if (skipped <= 0) break
+                    remaining -= skipped
+                }
+                FileOutputStream(outFile).use { fos ->
+                    val buf = ByteArray(256 * 1024)
+                    while (written < length) {
+                        val toRead = minOf(buf.size, length - written)
+                        val n = stream.read(buf, 0, toRead)
+                        if (n <= 0) break
+                        fos.write(buf, 0, n)
+                        written += n
+                    }
+                }
+            } ?: return call.reject("Cannot open file")
+
+            val res = JSObject()
+            res.put("path", outFile.absolutePath)
+            res.put("bytesRead", written)
+            res.put("eof", written < length)
+            call.resolve(res)
+        } catch (e: Exception) {
+            call.reject("Binary chunk stage failed", e)
+        }
     }
 }
