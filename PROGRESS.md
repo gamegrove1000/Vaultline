@@ -133,6 +133,10 @@
   - Installed `motion` (Motion One) for smooth 60fps spring animations.
   - Updated `src/styles/tokens.css`, `src/styles/base.css`, and `DESIGN.md` with warm deep dark surfaces (`#0C0B0A`), warm amber/soft gold accent (`#E8AD48`), `Fraunces` headings, `Nunito` body (`17px+`), `56px` pill buttons, `26px` soft rounded cards, gentle shadows, and `2px` rounded icons.
 
+- **Part 2 (Simple Home Screen) Complete:**
+  - Replaced `index.html` with a calm, effortless Home screen (`src/home.js`) showing only a warm greeting, 3 big round buttons (**Upload photos**, **My photos**, **Keys**), one calm **Laptop** card, and a gentle **Free up phone space** suggestion when safe.
+  - Preserved the full gallery as `gallery.html` and added `src/smoothMotion.js` (Motion One springs, haptics, reduced-motion support).
+
 ## What Is Next
-- **Parts 2–6 & Final Checks:** Simple Home screen, 3 main actions (Upload, My photos, Keys), simple Laptop screen & clean Laptop app, 3-step no-code setup, 60fps Motion One animations, and `SIMPLE_APP_TEST.md`.
+- **Parts 3–6 & Final Checks:** Polish the 3 main actions (`gallery.html`, `account.html`), simple Laptop screen & clean Laptop app, 3-step no-code setup, and `SIMPLE_APP_TEST.md`.
 - Create the Cloudflare Worker for presigned R2 upload/download URLs, wire up multi-image R2 upload, and add the second photo-viewing page (`decrypt.html`).
