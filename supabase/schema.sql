@@ -65,3 +65,79 @@ create policy "Users manage own fetch requests"
   on fetch_requests for all
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
+
+-- Family Storage (Hub) Tables with strict Row-Level Security
+create table if not exists hubs (
+  id text primary key,
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  owner_name text not null,
+  name text not null,
+  default_quota_bytes bigint,
+  has_backup_drive boolean not null default false,
+  last_heartbeat timestamptz,
+  created_at timestamptz not null default now()
+);
+
+alter table hubs enable row level security;
+create policy "Owners manage own hubs"
+  on hubs for all
+  using (auth.uid() = owner_id)
+  with check (auth.uid() = owner_id);
+
+create table if not exists hub_members (
+  id text primary key,
+  hub_id text not null references hubs(id) on delete cascade,
+  member_id uuid not null references auth.users(id) on delete cascade,
+  member_name text not null,
+  status text not null check (status in ('pending', 'active', 'paused', 'removed')),
+  quota_bytes bigint,
+  used_bytes bigint not null default 0,
+  last_backup_at timestamptz,
+  removed_at timestamptz,
+  created_at timestamptz not null default now(),
+  unique (hub_id, member_id)
+);
+
+alter table hub_members enable row level security;
+create policy "Members read own membership"
+  on hub_members for select
+  using (auth.uid() = member_id);
+create policy "Members can request join or leave"
+  on hub_members for insert
+  with check (auth.uid() = member_id and status = 'pending');
+create policy "Hub owners manage their hub members"
+  on hub_members for all
+  using (exists (select 1 from hubs h where h.id = hub_members.hub_id and h.owner_id = auth.uid()))
+  with check (exists (select 1 from hubs h where h.id = hub_members.hub_id and h.owner_id = auth.uid()));
+
+create table if not exists hub_invites (
+  id text primary key,
+  hub_id text not null references hubs(id) on delete cascade,
+  label text not null,
+  hashed_code text not null,
+  expires_at timestamptz not null,
+  used_at timestamptz,
+  attempts integer not null default 0,
+  revoked boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+alter table hub_invites enable row level security;
+create policy "Hub owners manage own invites"
+  on hub_invites for all
+  using (exists (select 1 from hubs h where h.id = hub_invites.hub_id and h.owner_id = auth.uid()))
+  with check (exists (select 1 from hubs h where h.id = hub_invites.hub_id and h.owner_id = auth.uid()));
+
+-- Hub owner's device can read ONLY encrypted vault_items of active members (never vault_accounts/keys)
+create policy "Hub owners read active member encrypted blobs only"
+  on vault_items for select
+  using (
+    exists (
+      select 1
+      from hub_members hm
+      join hubs h on h.id = hm.hub_id
+      where hm.member_id = vault_items.user_id
+        and hm.status = 'active'
+        and h.owner_id = auth.uid()
+    )
+  );

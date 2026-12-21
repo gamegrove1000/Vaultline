@@ -8,6 +8,7 @@ export const DEFAULT_NOTIFICATION_PREFS = {
   backupFinished: true,
   integrityProblem: true,
   requestedAvailable: true,
+  familyEvents: true,
 };
 
 export class NotificationCenter {
@@ -64,5 +65,29 @@ export class NotificationCenter {
     }
 
     return triggered;
+  }
+
+  async notifyFamilyOwner(eventType, details = {}) {
+    const messages = {
+      joinRequest: `${details.memberName || 'Someone'} wants to join your family laptop.`,
+      memberInactive7Days: `${details.memberName || 'A family member'} hasn't backed up in 7 days.`,
+      laptopAlmostFull: 'Your family laptop is almost full.',
+      laptopOffline3Days: 'Your family laptop has been off for 3 days.',
+    };
+    const msg = messages[eventType];
+    if (!msg) return false;
+    return this.notify('familyEvents', msg);
+  }
+
+  async notifyFamilyMember(eventType, details = {}) {
+    const messages = {
+      approved: `${details.ownerName || 'The owner'} approved you. Your photos are moving to the family laptop.`,
+      laptopOffline3Days: 'The family laptop has been off for 3 days.',
+      familyStorageFull: `The family laptop is full. Ask ${details.ownerName || 'the owner'} to make more room.`,
+      removed: 'You were removed from the family laptop. Your locked photos stay for 30 days so you can download them.',
+    };
+    const msg = messages[eventType];
+    if (!msg) return false;
+    return this.notify('familyEvents', msg);
   }
 }

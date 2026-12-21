@@ -47,8 +47,9 @@ import {
   estimateBackupMinutes,
   formatAutoBackupStatusLine,
 } from './autoBackup.js';
+import { initFamilyUi } from './familyUi.js';
 
-const TAB_ORDER = ['home', 'photos', 'laptop', 'keys', 'more'];
+const TAB_ORDER = ['home', 'photos', 'laptop', 'keys', 'family', 'more'];
 const authLimiter = new RateLimiter({ maxAttempts: 5, windowMs: 15 * 60 * 1000, lockoutMs: 15 * 60 * 1000 });
 const thumbCache = new EncryptedThumbCache();
 
@@ -477,6 +478,7 @@ async function loadLazyMoreScreen(subRoute) {
 async function bootApp() {
   await initNativeChrome();
   await initSharedRuntime();
+  initFamilyUi();
   initFriendlyInteractions();
 
   const router = new SpaRouter({

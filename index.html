@@ -238,6 +238,8 @@
         <button id="spa-send-laptop-btn" class="v-btn v-btn--primary" type="button" style="width:100%;">Send all photos to laptop</button>
         <button id="spa-get-laptop-btn" class="v-btn" type="button" style="width:100%;">Get photos from laptop</button>
         <button id="spa-pause-laptop-btn" class="v-btn" type="button" style="width:100%;">Pause</button>
+        <button id="spa-family-open-btn" class="v-btn" type="button" style="width:100%;" onclick="location.hash='#/family'">Family</button>
+        <button id="spa-family-join-open-btn" class="v-btn" type="button" style="width:100%;" onclick="location.hash='#/family/join'">Store on a family laptop</button>
 
         <details class="v-card">
           <summary style="cursor:pointer; font-weight:700;">Settings &rsaquo; Advanced</summary>
@@ -247,6 +249,72 @@
             <button class="v-btn" type="button" onclick="location.hash='#/more/memories'">Memories</button>
           </div>
         </details>
+      </section>
+
+      <!-- FAMILY STORAGE SCREEN -->
+      <section id="view-family" class="spa-view hidden">
+        <div style="display:flex; align-items:center; justify-content:space-between;">
+          <h1 class="v-display-xl">Family storage</h1>
+          <button class="v-btn" type="button" style="min-height:48px;" onclick="location.hash='#/laptop'">Back</button>
+        </div>
+        <p style="color:var(--text-muted); margin:0;">You store these photos, but they stay locked. Only each person can see their own photos.</p>
+
+        <div id="family-hub-status-card" class="v-card" style="display:flex; flex-direction:column; gap:8px;">
+          <strong id="family-hub-online-text">Family laptop is on</strong>
+          <span id="family-hub-space-text" style="color:var(--text-muted); font-size:0.95rem;">Checking free space...</span>
+          <span id="family-hub-backup-warning" style="color:#E5A94C; font-size:0.95rem;">If this laptop breaks, your family could lose photos. Add a backup drive.</span>
+          <label style="font-size:0.92rem; color:var(--text-muted);">Default space per family member
+            <select id="family-default-quota" class="v-btn" style="width:100%; margin-top:6px;">
+              <option value="10gb">10 GB</option>
+              <option value="50gb" selected>50 GB</option>
+              <option value="100gb">100 GB</option>
+              <option value="unlimited">Unlimited</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="v-card" style="display:flex; flex-direction:column; gap:10px;">
+          <h2 class="v-display-md" style="margin:0;">Add family member</h2>
+          <input id="family-invite-name" type="text" placeholder="Name (e.g. Mom)" style="padding:14px 16px; border-radius:20px; background:rgba(255,255,255,0.06); color:var(--text-main); border:1px solid rgba(255,255,255,0.12);" />
+          <select id="family-invite-ttl" class="v-btn" style="width:100%;">
+            <option value="15m" selected>Code lasts 15 minutes</option>
+            <option value="24h">Code lasts 24 hours</option>
+            <option value="7d">Code lasts 7 days</option>
+          </select>
+          <button id="family-make-code-btn" class="v-btn v-btn--primary" type="button">Add family member</button>
+          <div id="family-code-box" class="hidden" style="text-align:center; padding:12px; border-radius:20px; background:rgba(255,255,255,0.04);">
+            <div id="family-code-value" class="v-display-md" style="letter-spacing:0.12em;"></div>
+            <p id="family-code-countdown" style="color:var(--text-muted); margin:6px 0;"></p>
+            <div id="family-code-qr" style="margin:10px auto; width:132px; height:132px; background:#fff; padding:6px; border-radius:12px;"></div>
+            <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+              <button id="family-copy-code-btn" class="v-btn" type="button">Copy</button>
+              <button id="family-share-code-btn" class="v-btn" type="button">Share</button>
+              <button id="family-new-code-btn" class="v-btn" type="button">Make a new code</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="family-pending-card" class="v-card" style="display:flex; flex-direction:column; gap:10px;">
+          <h2 class="v-display-md" style="margin:0;">Waiting to join</h2>
+          <div id="family-pending-list" style="color:var(--text-muted);">No one waiting right now.</div>
+        </div>
+
+        <div id="family-members-card" class="v-card" style="display:flex; flex-direction:column; gap:10px;">
+          <h2 class="v-display-md" style="margin:0;">Family members</h2>
+          <div id="family-members-list" style="color:var(--text-muted);">No family members yet.</div>
+        </div>
+
+        <div id="family-member-join-card" class="v-card" style="display:flex; flex-direction:column; gap:10px;">
+          <h2 class="v-display-md" style="margin:0;">Store on a family laptop</h2>
+          <p style="margin:0; color:var(--text-muted);">Your photos stay locked with your own key. The laptop owner can store them but cannot see them.</p>
+          <input id="family-join-code-input" type="text" placeholder="Enter code (e.g. VLT-4F7K-92QM)" style="padding:14px 16px; border-radius:20px; background:rgba(255,255,255,0.06); color:var(--text-main); border:1px solid rgba(255,255,255,0.12);" />
+          <button id="family-join-submit-btn" class="v-btn v-btn--primary" type="button">Join</button>
+          <p id="family-join-status" style="margin:0; color:var(--text-muted);"></p>
+          <div id="family-leave-actions" class="hidden" style="display:flex; flex-direction:column; gap:8px; margin-top:6px;">
+            <button id="family-download-back-btn" class="v-btn" type="button">Download everything back</button>
+            <button id="family-leave-30d-btn" class="v-btn" type="button">Leave and keep my photos on the laptop for 30 days</button>
+          </div>
+        </div>
       </section>
 
       <!-- TAB 4: KEYS -->
