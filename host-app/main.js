@@ -657,27 +657,23 @@ ipcMain.handle('report-network-state', (_event, { online, metered = false }) => 
 
 const FAMILY_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 
-ipcMain.handle('generate-family-code', async (_event, { label = 'Family member', ttlMs = 15 * 60 * 1000 } = {}) => {
+ipcMain.handle('generate-family-code', async (_event, { label = 'Family group', ttlMs = 15 * 60 * 1000 } = {}) => {
   const mod = await import('libsodium-wrappers-sumo');
   const sodium = mod.default;
   await sodium.ready;
 
-  const bytes = sodium.randombytes_buf(8);
-  let raw = '';
-  for (let i = 0; i < 8; i += 1) {
-    raw += FAMILY_ALPHABET[bytes[i] % FAMILY_ALPHABET.length];
-  }
-  const plainCode = `VLT-${raw.slice(0, 4)}-${raw.slice(4, 8)}`;
-  const normalized = plainCode.replace(/[^A-Z0-9]/g, '');
-  const hashedCode = sodium.to_hex(sodium.crypto_hash_sha256(new TextEncoder().encode(normalized)));
+  // Short 4-digit OTP (1000-9999) shared by the whole family group
+  const plainCode = String(1000 + sodium.randombytes_uniform(9000));
+  const hashedCode = sodium.to_hex(sodium.crypto_hash_sha256(new TextEncoder().encode(plainCode)));
   const expiresAt = new Date(Date.now() + Number(ttlMs || 15 * 60 * 1000)).toISOString();
 
   const config = loadConfig();
   const invites = Array.isArray(config.familyInvites) ? config.familyInvites : [];
   const entry = {
     id: `inv-${Date.now()}`,
-    label: String(label || 'Family member').trim(),
+    label: String(label || 'Family group').trim(),
     hashedCode,
+    groupCode: true,
     expiresAt,
     createdAt: new Date().toISOString(),
   };

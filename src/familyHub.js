@@ -21,12 +21,9 @@ export const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
 export async function generateFamilyCode() {
   await sodium.ready;
-  const bytes = sodium.randombytes_buf(8);
-  let raw = '';
-  for (let i = 0; i < 8; i += 1) {
-    raw += CODE_ALPHABET[bytes[i] % CODE_ALPHABET.length];
-  }
-  return `VLT-${raw.slice(0, 4)}-${raw.slice(4, 8)}`;
+  // Cryptographically secure 4-digit OTP (1000-9999), easy for the whole family to type
+  const num = 1000 + sodium.randombytes_uniform(9000);
+  return String(num);
 }
 
 export async function hashFamilyCode(code) {
@@ -73,7 +70,7 @@ export class FamilyHubService {
     return hub;
   }
 
-  async createInvite({ hubId, ownerId, label, ttlMs = INVITE_TTL_OPTIONS_MS['15m'], nowMs = Date.now() }) {
+  async createInvite({ hubId, ownerId, label = 'Family group', ttlMs = INVITE_TTL_OPTIONS_MS['15m'], groupCode = true, nowMs = Date.now() }) {
     const hub = this.hubs.get(hubId);
     if (!hub || hub.ownerId !== ownerId) throw new Error('Only the family laptop owner can make a code.');
     const code = await generateFamilyCode();
@@ -81,10 +78,12 @@ export class FamilyHubService {
     const invite = {
       id: `inv-${nowMs}-${Math.random().toString(36).slice(2, 6)}`,
       hubId,
-      label: String(label || 'Family member').trim(),
+      label: String(label || 'Family group').trim(),
       hashedCode,
+      groupCode: Boolean(groupCode),
       expiresAt: new Date(nowMs + ttlMs).toISOString(),
       usedAt: null,
+      usedBy: new Set(),
       attempts: 0,
       revoked: false,
     };
@@ -135,14 +134,20 @@ export class FamilyHubService {
     if (matchingInvite.revoked) {
       throw new Error('This code was locked after too many wrong tries.');
     }
-    if (matchingInvite.usedAt) {
+    if (!matchingInvite.groupCode && matchingInvite.usedAt) {
       throw new Error('This code was already used.');
+    }
+    if (matchingInvite.usedBy?.has(memberId)) {
+      throw new Error('You already requested to join with this code.');
     }
     if (nowMs > new Date(matchingInvite.expiresAt).getTime()) {
       throw new Error('This code has expired. Ask for a new one.');
     }
 
-    matchingInvite.usedAt = new Date(nowMs).toISOString();
+    if (!matchingInvite.groupCode) {
+      matchingInvite.usedAt = new Date(nowMs).toISOString();
+    }
+    matchingInvite.usedBy?.add(memberId);
     const hub = this.hubs.get(matchingInvite.hubId);
 
     const memberRecord = {

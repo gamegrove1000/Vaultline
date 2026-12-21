@@ -148,10 +148,10 @@ export function initFamilyUi({ ownerId = 'owner-local', ownerName = 'Param' } = 
   }
 
   async function generateAndShowCode() {
-    const label = inviteNameEl?.value?.trim() || 'Family member';
+    const label = inviteNameEl?.value?.trim() || 'Our Family';
     const ttlKey = inviteTtlEl?.value || '15m';
     const ttlMs = INVITE_TTL_OPTIONS_MS[ttlKey] || INVITE_TTL_OPTIONS_MS['15m'];
-    const { invite, plainCode } = await service.createInvite({ hubId: hub.id, ownerId, label, ttlMs });
+    const { invite, plainCode } = await service.createInvite({ hubId: hub.id, ownerId, label, ttlMs, groupCode: true });
     currentCode = plainCode;
 
     if (codeBox) codeBox.classList.remove('hidden');

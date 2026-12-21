@@ -20,21 +20,25 @@ const {
   scanMemberFolderForMissingFiles,
 } = require('../host-app/familySync.js');
 
-test('Family Check 1 & 2: Create code, join, approve, store in locked folder; code is single-use', async () => {
+test('Family Check 1 & 2: Create 4-digit OTP code, whole family joins with same code, owner approves, store in locked folder', async () => {
   const svc = new FamilyHubService();
   const hub = svc.createHub({ ownerId: 'owner-1', ownerName: 'Param' });
-  const { plainCode } = await svc.createInvite({ hubId: hub.id, ownerId: 'owner-1', label: 'Mom' });
+  const { plainCode } = await svc.createInvite({ hubId: hub.id, ownerId: 'owner-1', label: 'Our Family' });
 
-  // Format check: VLT-XXXX-YYYY without confusing 0/O/1/I/L
-  assert.match(plainCode, /^VLT-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}$/);
+  // Format check: short 4-digit OTP like 4318 or 5623
+  assert.match(plainCode, /^\d{4}$/);
 
   const joinRes = await svc.redeemInvite({ code: plainCode, memberId: 'mom-1', memberName: 'Mom' });
   assert.equal(joinRes.status, 'pending');
 
-  // Second try with same code fails
+  // Another family member can join the same family laptop using the same 4-digit code
+  const dadJoin = await svc.redeemInvite({ code: plainCode, memberId: 'dad-2', memberName: 'Dad', deviceId: 'd2', ip: '2.2.2.2' });
+  assert.equal(dadJoin.status, 'pending');
+
+  // Same member cannot spam duplicate requests with the same code
   await assert.rejects(
-    () => svc.redeemInvite({ code: plainCode, memberId: 'other-2', memberName: 'Other', deviceId: 'd2', ip: '2.2.2.2' }),
-    /already used/i
+    () => svc.redeemInvite({ code: plainCode, memberId: 'mom-1', memberName: 'Mom' }),
+    /already requested/i
   );
 
   const approved = svc.approveMember({ hubId: hub.id, ownerId: 'owner-1', memberRecordId: joinRes.memberRecord.id });
