@@ -34,21 +34,8 @@ export function animateScreenEntrance(selector = '.v-stagger') {
   if (typeof document === 'undefined') return;
   const els = [...document.querySelectorAll(selector)];
   if (!els.length) return;
-
-  if (prefersReducedMotion()) {
-    animate(els, { opacity: [0, 1] }, { duration: 0.15 });
-    return;
-  }
-
-  animate(
-    els,
-    { opacity: [0, 1], y: [14, 0] },
-    {
-      duration: 0.45,
-      delay: stagger(0.06),
-      easing: [0.22, 1, 0.36, 1],
-    }
-  );
+  // Lightweight 60fps opacity reveal without heavy layout/spring stagger
+  animate(els, { opacity: [0.6, 1] }, { duration: 0.16 });
 }
 
 export function animateCountNumber(el, target, suffix = '') {

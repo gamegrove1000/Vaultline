@@ -23,8 +23,29 @@ import { initFriendlyInteractions, animateScreenEntrance } from './smoothMotion.
 initFriendlyInteractions();
 animateScreenEntrance('.v-stagger');
 
-document.getElementById('get-from-laptop-btn')?.addEventListener('click', () => {
-  showToast('Checking your laptop for photos...');
+document.getElementById('get-from-laptop-btn')?.addEventListener('click', async () => {
+  const state = await store.loadState();
+  const hostDev = state.devices.find((d) => d.type === 'host' && !d.revoked);
+  const hostOnline = hostDev ? isDeviceOnline(hostDev.lastSeen) : false;
+  const items = await queueStorage.getAllVaultItems();
+  const laptopOnly = items.filter((i) => i.storageStatus === ITEM_STATUSES.HOST_ONLY);
+
+  if (!hostOnline) {
+    const msg = 'Your laptop is off. Turn on the Vaultline Laptop app on your computer to fetch photos.';
+    const onlineEl = document.getElementById('laptop-online-label');
+    const curEl = document.getElementById('tr-current-line');
+    if (onlineEl) onlineEl.textContent = 'Your laptop is off';
+    if (curEl) curEl.textContent = msg;
+    showToast(msg);
+    return;
+  }
+
+  if (laptopOnly.length === 0) {
+    showToast('All your photos are already viewable on your phone.');
+    return;
+  }
+
+  showToast(`Getting ${laptopOnly.length} photo(s) from your laptop...`);
 });
 
 const LOCAL_DEVICE_KEY = 'vaultline_this_device_v1';

@@ -1,30 +1,32 @@
 :root {
-  color-scheme: dark;
+  color-scheme: light dark;
 
-  /* Black & Warm Charcoal Surfaces */
-  --bg-void: #090908;
-  --bg-surface: #121210;
-  --bg-elevated: #1b1a17;
+  /* Rich Olive Green Background & Cream/Beige Cards */
+  --bg-void: #283421;
+  --bg-surface: #f4ece1;
+  --bg-elevated: #e7dccb;
 
-  /* Creme Beige Text */
-  --text-primary: #efe6d5;
-  --text-muted: #c4b9a5;
-  --text-faint: #8a806e;
+  /* Crisp Black Text on Cream/Beige Cards */
+  --text-primary: #171513;
+  --text-muted: #5a5347;
+  --text-faint: #7d7567;
+  --text-on-green: #f7f1e7;
+  --text-muted-on-green: #d8d3c8;
 
-  /* Deep Red & Olive Green Accents */
-  --brass: #9e2a2b;
-  --brass-soft: #b83637;
-  --brass-dim: rgba(158, 42, 43, 0.35);
-  --border-hairline: rgba(239, 230, 213, 0.12);
-  --border-active: rgba(158, 42, 43, 0.65);
-  --glass-bg: rgba(18, 18, 16, 0.84);
-  --glass-bg-elevated: rgba(27, 26, 23, 0.9);
-  --glass-specular: inset 0 1px 0 rgba(239, 230, 213, 0.08);
-  --glass-blur: blur(20px);
+  /* Deep Red Accent */
+  --brass: #8f2426;
+  --brass-soft: #a82d2f;
+  --brass-dim: rgba(143, 36, 38, 0.22);
+  --border-hairline: rgba(23, 21, 19, 0.12);
+  --border-active: rgba(143, 36, 38, 0.55);
+  --glass-bg: #f4ece1;
+  --glass-bg-elevated: #e7dccb;
+  --glass-specular: none;
+  --glass-blur: none;
 
   /* Semantic */
-  --danger: #c94c4c;
-  --success: #6b7f4e;
+  --danger: #9e2a2b;
+  --success: #4a6337;
 
   /* Modern Flagship Typography */
   --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
@@ -35,8 +37,8 @@
   --radius-sharp: 16px;
   --radius-card: 22px;
   --radius-pill: 999px;
-  --shadow-soft: 0 8px 28px rgba(0, 0, 0, 0.5);
-  --shadow-float: 0 18px 44px rgba(0, 0, 0, 0.72);
+  --shadow-soft: 0 6px 20px rgba(0, 0, 0, 0.22);
+  --shadow-float: 0 14px 32px rgba(0, 0, 0, 0.34);
 
   /* Spacing */
   --sp-1: 8px;
