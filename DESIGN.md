@@ -1,25 +1,18 @@
 # Vaultline Design System
 
-**Direction:** Warm, calm, welcoming, and effortless for everyday people (parents and grandparents) — no technical jargon, no sharp edges, no cold terminal aesthetic.
+**Direction:** One cohesive, warm, native-feeling photo app with zero jarring reloads.
 
-## Colour Tokens
-- **Surfaces:** `#0C0B0A` (warm deep base), `#151311` (soft card surface), `#1E1B18` (elevated interactive surface)
-- **Text:** `#F6F2EB` (warm off-white), `#B8B0A4` (warm muted), `#847D72` (soft secondary)
-- **Accent:** `#E8AD48` (warm amber) and `#F4C46B` (soft gold) for primary pill buttons and highlights
-- **Semantic:** `#E06C62` (warm coral-red — gentle warning), `#82B386` (soft sage — safe/done)
+## Unified Colour Palette
+- **Backgrounds:** `#0E0D0C` (deep warm dark base), `#181614` (card surface), `#221F1C` (elevated interactive surface & bottom bar)
+- **Text:** `#F5EFE6` (soft cream primary), `#B5ADA0` (warm muted), `#7D7569` (faint secondary)
+- **One Warm Accent:** `#E5A94C` (warm amber-gold — primary buttons, active tabs, progress rings)
+- **Semantic:** `#7AA36E` (safe / online), `#D45D56` (warning / error)
 
-## Typography
-- **Headings:** `Fraunces` (warm, expressive serif, weights 400–600)
-- **Body & Buttons:** `Nunito` (rounded, friendly sans-serif, minimum `17px` body, high contrast)
+## Two-Font System (Bundled Offline WOFF2)
+- **Headings:** `Fraunces` (weights 500, 700) — bundled locally via `@fontsource/fraunces` (`font-display: swap`).
+- **Body & UI:** `Plus Jakarta Sans` (weights 400, 600, 700) — bundled locally via `@fontsource/plus-jakarta-sans` (`font-display: swap`).
 
-## Shapes, Touch Targets & Spacing
-- **Buttons:** Fully rounded pill shapes (`999px`), minimum `56px` height, generous padding, thumb-friendly placement.
-- **Cards:** Soft `26px` rounded corners with gentle shadows (`0 12px 32px rgba(0, 0, 0, 0.45)`).
-- **Icons:** Friendly, slightly thicker (`2px` stroke) rounded icons.
-- **Plain Language:** Never show technical words (Host, vault, hash, pairing, queue, sync log, encrypted) on main screens.
-
-## Motion
-- Smooth, relaxing 60fps spring animations powered by Motion One (`motion`) and CSS transforms.
-- Soft press-in squish (`scale: 0.96`) with light haptic feedback on Android.
-- Subtle CSS-only floating ambient glows (paused in background, max 4 shapes).
-- Full `prefers-reduced-motion` support switching to simple fades.
+## Shapes, Spacing & Native Feel
+- **Cards:** `20px` radius (`--radius-card`), `0 8px 24px rgba(0,0,0,0.42)` soft shadow.
+- **Buttons & Tags:** Pill (`999px`), minimum `48px` tap target (`52px` buttons), `user-select: none`, no tap highlight flash.
+- **Motion:** 60fps `transform` & `opacity` only via Motion One (`motion`): 250ms tab cross-fade + 12px slide, shared-element photo open/close, 0.96 button press squish, first-visit card stagger, upload cloud pulse + drawn checkmark, skeleton shimmer, and `prefers-reduced-motion` simple fades.

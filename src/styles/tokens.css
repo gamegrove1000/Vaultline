@@ -1,44 +1,38 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
 
-  /* Rich Olive Green Background & Cream/Beige Cards */
-  --bg-void: #283421;
-  --bg-surface: #f4ece1;
-  --bg-elevated: #e7dccb;
+  /* One Unified Deep Warm Dark Palette */
+  --bg-void: #0e0d0c;
+  --bg-surface: #181614;
+  --bg-elevated: #221f1c;
 
-  /* Crisp Black Text on Cream/Beige Cards */
-  --text-primary: #171513;
-  --text-muted: #5a5347;
-  --text-faint: #7d7567;
-  --text-on-green: #f7f1e7;
-  --text-muted-on-green: #d8d3c8;
+  /* Soft Cream Text */
+  --text-primary: #f5efe6;
+  --text-muted: #b5ada0;
+  --text-faint: #7d7569;
 
-  /* Deep Red Accent */
-  --brass: #8f2426;
-  --brass-soft: #a82d2f;
-  --brass-dim: rgba(143, 36, 38, 0.22);
-  --border-hairline: rgba(23, 21, 19, 0.12);
-  --border-active: rgba(143, 36, 38, 0.55);
-  --glass-bg: #f4ece1;
-  --glass-bg-elevated: #e7dccb;
-  --glass-specular: none;
-  --glass-blur: none;
+  /* One Warm Accent */
+  --brass: #e5a94c;
+  --brass-soft: #f0be6e;
+  --brass-dim: rgba(229, 169, 76, 0.25);
+  --border-hairline: rgba(245, 239, 230, 0.1);
+  --border-active: rgba(229, 169, 76, 0.55);
 
   /* Semantic */
-  --danger: #9e2a2b;
-  --success: #4a6337;
+  --danger: #d45d56;
+  --success: #7aa36e;
 
-  /* Modern Flagship Typography */
-  --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  /* Offline Bundled Two-Font System */
+  --font-display: 'Fraunces', Georgia, serif;
   --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   --font-mono: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
 
-  /* Clean Native Radii */
-  --radius-sharp: 16px;
-  --radius-card: 22px;
+  /* Unified Shape & Shadows */
+  --radius-sharp: 14px;
+  --radius-card: 20px;
   --radius-pill: 999px;
-  --shadow-soft: 0 6px 20px rgba(0, 0, 0, 0.22);
-  --shadow-float: 0 14px 32px rgba(0, 0, 0, 0.34);
+  --shadow-soft: 0 8px 24px rgba(0, 0, 0, 0.42);
+  --shadow-float: 0 16px 40px rgba(0, 0, 0, 0.65);
 
   /* Spacing */
   --sp-1: 8px;

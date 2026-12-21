@@ -1,41 +1,93 @@
 import { animate, stagger } from 'motion';
+import { hapticLight } from './nativeBridge.js';
 
 export function prefersReducedMotion() {
   return typeof window !== 'undefined' &&
     window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
 }
 
-export function triggerLightHaptic() {
-  try {
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      navigator.vibrate(12);
-    }
-  } catch {
-    // ignore on unsupported devices
-  }
-}
-
 export function initFriendlyInteractions() {
   if (typeof document === 'undefined') return;
 
-  document.addEventListener('pointerdown', (e) => {
-    const btn = e.target.closest?.('.v-btn');
-    if (!btn || btn.disabled) return;
-    triggerLightHaptic();
-  });
-
-  // Pause CSS ambient background shapes when app is in background
-  document.addEventListener('visibilitychange', () => {
-    document.body.classList.toggle('app-paused', document.hidden);
-  });
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      const btn = e.target.closest?.('.v-btn, .v-tag, .tile-btn, .quick-chip, .v-bottom-nav button, .v-bottom-nav a');
+      if (!btn || btn.disabled) return;
+      hapticLight();
+    },
+    { passive: true }
+  );
 }
 
-export function animateScreenEntrance(selector = '.v-stagger') {
-  if (typeof document === 'undefined') return;
-  const els = [...document.querySelectorAll(selector)];
-  if (!els.length) return;
-  // Lightweight 60fps opacity reveal without heavy layout/spring stagger
-  animate(els, { opacity: [0.6, 1] }, { duration: 0.16 });
+/**
+ * Tab switch: soft 250ms cross-fade with 12px slide (transform + opacity only).
+ */
+export function animateTabTransition(el, direction = 1) {
+  if (!el) return;
+  if (prefersReducedMotion()) {
+    animate(el, { opacity: [0, 1] }, { duration: 0.14 });
+    return;
+  }
+  animate(
+    el,
+    { opacity: [0, 1], x: [direction * 12, 0] },
+    { duration: 0.25, easing: [0.22, 1, 0.36, 1] }
+  );
+}
+
+/**
+ * Cards & lists float up & fade in with a small stagger ONLY the first time they appear.
+ */
+export function animateCardsFirstTime(container) {
+  if (!container || container.dataset.entered === '1') return;
+  container.dataset.entered = '1';
+  const cards = [...container.querySelectorAll('.v-stagger')];
+  if (!cards.length) return;
+
+  if (prefersReducedMotion()) {
+    animate(cards, { opacity: [0, 1] }, { duration: 0.15 });
+    return;
+  }
+  animate(
+    cards,
+    { opacity: [0, 1], y: [12, 0] },
+    { duration: 0.32, delay: stagger(0.045), easing: [0.22, 1, 0.36, 1] }
+  );
+}
+
+/**
+ * Shared-element style photo open: grows smoothly from thumbnail rect into full screen.
+ */
+export function animatePhotoOpen(imgEl, thumbRect) {
+  if (!imgEl || prefersReducedMotion() || !thumbRect) return;
+  const cx = window.innerWidth / 2;
+  const cy = window.innerHeight / 2;
+  const tx = thumbRect.left + thumbRect.width / 2 - cx;
+  const ty = thumbRect.top + thumbRect.height / 2 - cy;
+  const scale = Math.max(0.2, Math.min(0.85, thumbRect.width / Math.max(1, window.innerWidth)));
+  animate(
+    imgEl,
+    { opacity: [0.5, 1], x: [tx, 0], y: [ty, 0], scale: [scale, 1] },
+    { duration: 0.26, easing: [0.22, 1, 0.36, 1] }
+  );
+}
+
+/**
+ * Shared-element style photo close: shrinks back toward thumbnail rect.
+ */
+export async function animatePhotoClose(imgEl, thumbRect) {
+  if (!imgEl || prefersReducedMotion() || !thumbRect) return;
+  const cx = window.innerWidth / 2;
+  const cy = window.innerHeight / 2;
+  const tx = thumbRect.left + thumbRect.width / 2 - cx;
+  const ty = thumbRect.top + thumbRect.height / 2 - cy;
+  const scale = Math.max(0.2, Math.min(0.85, thumbRect.width / Math.max(1, window.innerWidth)));
+  await animate(
+    imgEl,
+    { opacity: [1, 0], x: [0, tx], y: [0, ty], scale: [1, scale] },
+    { duration: 0.2, easing: [0.22, 1, 0.36, 1] }
+  ).finished;
 }
 
 export function animateCountNumber(el, target, suffix = '') {
@@ -46,7 +98,7 @@ export function animateCountNumber(el, target, suffix = '') {
     return;
   }
   const start = performance.now();
-  const dur = 450;
+  const dur = 420;
   function tick(now) {
     const t = Math.min(1, (now - start) / dur);
     const eased = 1 - Math.pow(1 - t, 3);
@@ -65,6 +117,16 @@ export function animateSuccessCheck(pathEl) {
   animate(
     pathEl,
     { strokeDashoffset: [48, 0] },
-    { duration: 0.45, easing: [0.22, 1, 0.36, 1] }
+    { duration: 0.4, easing: [0.22, 1, 0.36, 1] }
   );
+}
+
+export function animateCloudPulse(el) {
+  if (!el || prefersReducedMotion()) return;
+  animate(el, { scale: [1, 1.08, 1] }, { duration: 0.45, easing: [0.22, 1, 0.36, 1] });
+}
+
+export function animateScreenEntrance(selector = '.v-stagger') {
+  if (typeof document === 'undefined') return;
+  animateCardsFirstTime(document.body);
 }

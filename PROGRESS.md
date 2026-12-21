@@ -149,6 +149,14 @@
   - Added `tests/simpleApp.test.js` and `SIMPLE_APP_TEST.md` (8/8 checks PASS).
   - Kept all safety logic (`src/restoreAndFreeSpace.js`, `src/crypto.js`, `src/cleanup.js`, `host-app/transferManager.js`) intact underneath.
 
+- **SPA, Offline Fonts, Native Polish & Performance Overhaul Complete:**
+  - **Part 1 (SPA):** Converted `index.html` into a unified Single-Page App with `src/spaRouter.js`, `src/appState.js` (shared `libsodium` + `supabase` + session unlock), permanent `#spa-bottom-nav`, scroll restoration, and Android hardware back-button handling.
+  - **Part 2 (60fps Motion):** Added `animateTabTransition`, `animateCardsFirstTime`, shared-element `animatePhotoOpen` / `animatePhotoClose`, `animateCloudPulse`, `animateSuccessCheck`, `animateCountNumber`, and `v-skeleton` shimmer (`src/smoothMotion.js`).
+  - **Part 3 (Native Android Feel):** Added `@capacitor/haptics`, `@capacitor/status-bar`, `@capacitor/splash-screen`, `@capacitor/app` (`src/nativeBridge.js`), `#0E0D0C` splash/status/nav bar theme (`styles.xml`, `capacitor.config.json`), disabled WebView rubber-band/tap-flash/text-select, and enforced `>=48px` tap targets.
+  - **Part 4 (Offline WOFF2 Fonts & One Cohesive Palette):** Replaced Google Fonts `@import` with bundled `@fontsource/fraunces` & `@fontsource/plus-jakarta-sans` (`src/styles/base.css`), unified palette (`#0E0D0C`, `#181614`, `#F5EFE6`, `#E5A94C`), updated `DESIGN.md`.
+  - **Part 5 (Web Worker & 5,000-Photo Virtual Scroll):** Added `src/decryptWorker.js`, `src/workerDecryptClient.js`, and `VirtualGalleryController` (`src/spaGallery.js`) with `IntersectionObserver`, `decoding="async"`, object URL revocation, and 20-ahead preloading.
+  - **Part 6 & Final Checks:** Wrote `tests/spaPolish.test.js` & `POLISH_REPORT.md` (all **74 automated tests pass**) and built the Release APK.
+
 ## What Is Next
-- Test the complete simple app on your phone: sign up, upload 5 test photos, check **My photos** and **Keys**, and test **Send photos to laptop** with the laptop app running.
+- Install the Release APK (`android/app/build/outputs/apk/release/app-release-unsigned.apk` or signed release APK) on your phone and test switching tabs, offline fonts, and photo opening.
 - Create the Cloudflare Worker for presigned R2 upload/download URLs, wire up multi-image R2 upload, and add the second photo-viewing page (`decrypt.html`).

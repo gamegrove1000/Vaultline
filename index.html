@@ -2,17 +2,19 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
     <title>Vaultline</title>
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="stylesheet" href="/src/styles/base.css" />
     <style>
-      .home-shell {
+      .spa-shell {
         width: 100%;
-        max-width: 480px;
+        max-width: 500px;
         min-height: 100dvh;
         margin: 0 auto;
-        padding: calc(18px + env(safe-area-inset-top)) 16px calc(98px + env(safe-area-inset-bottom));
+        padding: 16px 16px calc(98px + env(safe-area-inset-bottom));
+      }
+      .spa-view {
         display: flex;
         flex-direction: column;
         gap: 16px;
@@ -22,51 +24,6 @@
         align-items: center;
         justify-content: space-between;
         gap: 12px;
-        padding: 4px 2px;
-      }
-      .hero-photos-card {
-        display: flex;
-        flex-direction: column;
-        gap: 14px;
-        background: linear-gradient(160deg, #f8f2e8 0%, #ebe0ce 100%);
-        border: 1px solid rgba(23, 21, 19, 0.12);
-        cursor: pointer;
-        transition: transform 120ms ease-out;
-      }
-      .hero-photos-card:active {
-        transform: scale(0.985);
-      }
-      .hero-top {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-      }
-      .chip-row {
-        display: flex;
-        gap: 8px;
-        flex-wrap: wrap;
-      }
-      .quick-chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        padding: 10px 16px;
-        border-radius: 999px;
-        background: #e4d8c5;
-        border: 1px solid rgba(23, 21, 19, 0.1);
-        color: var(--text-primary);
-        text-decoration: none;
-        font-size: 0.92rem;
-        font-weight: 700;
-        transition: transform 120ms ease-out;
-      }
-      .quick-chip:active {
-        transform: scale(0.95);
-      }
-      .quick-chip--accent {
-        background: var(--brass);
-        color: #efe6d5;
-        border-color: var(--brass);
       }
       .action-grid {
         display: grid;
@@ -80,114 +37,237 @@
         justify-content: space-between;
         min-height: 112px;
         padding: 18px;
-        border-radius: 22px;
+        border-radius: var(--radius-card);
         border: 1px solid var(--border-hairline);
         background: var(--bg-surface);
         color: var(--text-primary);
-        text-decoration: none;
         font-weight: 700;
-        font-size: 1.02rem;
+        font-size: 1rem;
+        cursor: pointer;
+        user-select: none;
+        -webkit-user-select: none;
         box-shadow: var(--shadow-soft);
-        transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease;
+        transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
       }
-      .tile-btn:active {
-        transform: scale(0.96);
-      }
+      .tile-btn:active { transform: scale(0.96); }
       .tile-btn--primary {
         background: var(--brass);
-        color: #efe6d5;
+        color: #1a140a;
         border-color: var(--brass);
       }
-      .laptop-card {
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
+      .gallery-viewport {
+        position: relative;
+        height: calc(100dvh - 230px);
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
       }
-      .hidden { display: none !important; }
+      .viewer-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 90;
+        background: #000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        touch-action: pinch-zoom;
+      }
+      .viewer-overlay img {
+        max-width: 100vw;
+        max-height: 100dvh;
+        object-fit: contain;
+      }
     </style>
   </head>
   <body>
-    <main class="home-shell">
-      <header class="home-header v-stagger">
-        <div>
-          <h1 id="home-greeting-text" class="v-display-xl" style="font-size: 1.85rem; font-weight: 700;">Good afternoon</h1>
-          <p style="margin: 2px 0 0; color: var(--text-muted-on-green); font-size: 0.92rem;">Only you can see your photos</p>
-        </div>
-        <span class="v-tag" style="background: #f4ece1; color: #283421;">
-          <span class="v-status-dot v-status-dot--online"></span>
-          Private
-        </span>
-      </header>
-
-      <!-- Interactive My Photos Hero Card -->
-      <section id="home-photos-card" class="v-card hero-photos-card v-stagger">
-        <div class="hero-top">
+    <main class="spa-shell">
+      <!-- TAB 1: HOME -->
+      <section id="view-home" class="spa-view">
+        <header class="home-header v-stagger">
           <div>
-            <h2 class="v-display-md" style="font-weight: 700;">My photos</h2>
-            <p id="home-photo-count" style="margin: 2px 0 0; color: var(--text-muted); font-size: 0.95rem;">Tap to browse or pick a view</p>
+            <h1 id="home-greeting-text" class="v-display-xl">Good afternoon</h1>
+            <p style="margin:2px 0 0; color:var(--text-muted); font-size:0.92rem;">Only you can see your photos</p>
           </div>
-          <svg class="v-icon" viewBox="0 0 24 24" style="color: var(--brass); width: 26px; height: 26px;"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+          <span class="v-tag v-tag--success">
+            <span class="v-status-dot v-status-dot--online"></span>
+            Private
+          </span>
+        </header>
+
+        <section class="v-card v-stagger" style="display:flex; flex-direction:column; gap:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div>
+              <h2 class="v-display-md">My photos</h2>
+              <p id="home-photo-count" style="margin:2px 0 0; color:var(--text-muted); font-size:0.92rem;">Tap to browse</p>
+            </div>
+            <img src="/logo.svg" alt="" width="34" height="34" style="border-radius:10px;" />
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="v-btn v-btn--primary" type="button" style="min-height:48px; padding:10px 18px;" onclick="location.hash='#/photos'">My photos</button>
+            <button class="v-btn" type="button" style="min-height:48px; padding:10px 18px;" onclick="location.hash='#/photos'">Favourites</button>
+          </div>
+        </section>
+
+        <section class="action-grid v-stagger">
+          <button id="home-open-upload" class="tile-btn tile-btn--primary" type="button">
+            <svg class="v-icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span>Upload photos</span>
+          </button>
+          <button class="tile-btn" type="button" onclick="location.hash='#/keys'">
+            <svg class="v-icon" viewBox="0 0 24 24" style="color:var(--brass);"><circle cx="7.5" cy="15.5" r="5.5"/><path d="M21 2l-9.6 9.6"/></svg>
+            <span>Keys</span>
+          </button>
+        </section>
+
+        <section class="v-card v-stagger" style="display:flex; flex-direction:column; gap:12px;">
+          <div style="display:flex; align-items:center; justify-content:space-between;">
+            <h2 class="v-display-md">Laptop</h2>
+            <span id="home-laptop-dot" class="v-status-dot"></span>
+          </div>
+          <p id="home-laptop-line" style="margin:0; color:var(--text-muted); font-size:0.95rem;">Checking your laptop...</p>
+          <button class="v-btn" type="button" style="width:100%;" onclick="location.hash='#/laptop'">Send photos to laptop</button>
+        </section>
+
+        <section id="home-space-card" class="v-card hidden v-stagger" style="display:flex; align-items:center; justify-content:space-between; gap:12px;">
+          <div>
+            <strong>Free up phone space</strong>
+            <div style="color:var(--text-muted); font-size:0.9rem;">Clear photos safe on your laptop</div>
+          </div>
+          <button class="v-btn" type="button" style="min-height:48px;" onclick="location.hash='#/photos'">Open</button>
+        </section>
+      </section>
+
+      <!-- TAB 2: MY PHOTOS -->
+      <section id="view-photos" class="spa-view hidden">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <input id="spa-search-input" class="line-input" type="text" placeholder="Search photos..." style="border-radius:999px; min-height:48px;" />
+          <button class="v-btn v-btn--primary" type="button" style="min-height:48px; padding:10px 16px;" onclick="document.getElementById('home-open-upload').click()">Upload</button>
         </div>
-        <div id="home-photos-options" class="chip-row">
-          <a href="/gallery.html" class="quick-chip quick-chip--accent">All photos</a>
-          <a href="/gallery.html?filter=fav" class="quick-chip">Favourites</a>
-          <a href="/gallery.html?action=upload" class="quick-chip">Add new</a>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button id="spa-chip-all" class="v-tag v-tag--brass" type="button" style="border:none; cursor:pointer; min-height:48px; padding:8px 16px;">All photos</button>
+          <button id="spa-chip-fav" class="v-tag" type="button" style="border:none; cursor:pointer; min-height:48px; padding:8px 16px;">Favourites</button>
+          <button class="v-tag" type="button" style="border:none; cursor:pointer; min-height:48px; padding:8px 16px;" onclick="location.hash='#/more/cleanup'">Trash</button>
+        </div>
+
+        <div id="spa-unlock-card" class="v-card" style="display:flex; flex-direction:column; gap:12px;">
+          <h2 class="v-display-md">Your photos are locked</h2>
+          <input id="spa-unlock-pw" class="line-input" type="password" placeholder="Enter password" />
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button id="spa-unlock-btn" class="v-btn v-btn--primary" type="button" style="flex:1;">Unlock</button>
+            <button id="spa-bio-btn" class="v-btn hidden" type="button" style="flex:1;">Fingerprint</button>
+          </div>
+        </div>
+
+        <div id="spa-gallery-content" class="hidden">
+          <div id="spa-gallery-empty" class="v-empty-state hidden">
+            <p class="v-display-md">No photos yet</p>
+            <p style="color:var(--text-muted); margin:0;">Tap Upload to save your first photos.</p>
+          </div>
+          <div id="spa-gallery-viewport" class="gallery-viewport">
+            <div id="spa-gallery-spacer" style="position:relative; width:100%;"></div>
+          </div>
+        </div>
+
+        <div id="spa-selection-bar" class="v-card hidden" style="position:fixed; left:16px; right:16px; bottom:90px; z-index:45; display:flex; justify-content:space-between; align-items:center;">
+          <span id="spa-sel-count">0 selected</span>
+          <button class="v-btn v-btn--primary" type="button" style="min-height:48px;" onclick="location.hash='#/laptop'">Send to laptop</button>
         </div>
       </section>
 
-      <!-- Big Tactile 2-Column Actions -->
-      <section class="action-grid v-stagger">
-        <a href="/gallery.html?action=upload" class="tile-btn tile-btn--primary">
-          <svg class="v-icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-          <span>Upload photos</span>
-        </a>
-        <a href="/account.html#keys" class="tile-btn">
-          <svg class="v-icon" viewBox="0 0 24 24" style="color: var(--brass);"><circle cx="7.5" cy="15.5" r="5.5"/><path d="M21 2l-9.6 9.6"/><path d="M15.5 7.5l3 3L22 7l-3-3"/></svg>
-          <span>Keys</span>
-        </a>
+      <!-- TAB 3: LAPTOP -->
+      <section id="view-laptop" class="spa-view hidden">
+        <h1 class="v-display-xl">Laptop</h1>
+        <p id="spa-laptop-status" style="color:var(--text-muted); margin:0;">Checking your laptop...</p>
+
+        <div class="v-card v-stagger" style="display:flex; flex-direction:column; align-items:center; gap:10px; text-align:center;">
+          <svg width="110" height="110" viewBox="0 0 110 110">
+            <circle cx="55" cy="55" r="46" fill="none" stroke="rgba(245,239,230,0.12)" stroke-width="6" />
+            <circle id="spa-laptop-arc" cx="55" cy="55" r="46" fill="none" stroke="#E5A94C" stroke-width="6" stroke-linecap="round" stroke-dasharray="289" stroke-dashoffset="289" transform="rotate(-90 55 55)" />
+          </svg>
+          <div id="spa-laptop-sent-num" class="v-display-md">0 photos sent</div>
+        </div>
+
+        <button id="spa-send-laptop-btn" class="v-btn v-btn--primary" type="button" style="width:100%;">Send all photos to laptop</button>
+        <button id="spa-get-laptop-btn" class="v-btn" type="button" style="width:100%;">Get photos from laptop</button>
+        <button id="spa-pause-laptop-btn" class="v-btn" type="button" style="width:100%;">Pause</button>
+
+        <details class="v-card">
+          <summary style="cursor:pointer; font-weight:700;">Settings &rsaquo; Advanced</summary>
+          <div style="margin-top:14px; display:flex; flex-direction:column; gap:10px;">
+            <button id="spa-clear-cache-btn" class="v-btn" type="button">Clear preview cache</button>
+            <button class="v-btn" type="button" onclick="location.hash='#/more/files'">Files</button>
+            <button class="v-btn" type="button" onclick="location.hash='#/more/memories'">Memories</button>
+          </div>
+        </details>
       </section>
 
-      <!-- Calm Laptop Card -->
-      <section class="v-card laptop-card v-stagger">
+      <!-- TAB 4: KEYS -->
+      <section id="view-keys" class="spa-view hidden">
+        <h1 class="v-display-xl">Your keys</h1>
+        <div class="v-card v-stagger" style="display:flex; flex-direction:column; gap:12px;">
+          <p style="margin:0; color:var(--text-muted);">These words are the only way to get your photos back if you forget your password. Write them down and keep them somewhere safe.</p>
+          <a href="/account.html" class="v-btn v-btn--primary" style="width:100%;">Open Account &amp; Keys</a>
+        </div>
+      </section>
+
+      <!-- LAZY SECONDARY SCREENS -->
+      <section id="view-more" class="spa-view hidden">
         <div style="display:flex; align-items:center; justify-content:space-between;">
-          <h2 class="v-display-md" style="font-size: 1.2rem; font-weight: 700;">Laptop</h2>
-          <span id="home-laptop-dot" class="v-status-dot"></span>
+          <h1 class="v-display-xl">More</h1>
+          <button class="v-btn" type="button" style="min-height:48px;" onclick="location.hash='#/photos'">Back</button>
         </div>
-        <p id="home-laptop-line" style="margin: 0; color: var(--text-muted); font-size: 0.95rem;">Checking your laptop...</p>
-        <a id="home-send-laptop-btn" href="/devices.html" class="v-btn" style="width:100%;">
-          Send photos to laptop
-        </a>
-      </section>
-
-      <!-- Gentle Space Card (only shown when safe) -->
-      <section id="home-space-card" class="v-card hidden v-stagger" style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
-        <div>
-          <strong style="display:block;">Free up phone space</strong>
-          <span style="color: var(--text-muted); font-size: 0.9rem;">Clear photos already safe on your laptop</span>
-        </div>
-        <a href="/gallery.html?action=free-space" class="v-btn" style="min-height: 46px; padding: 10px 18px;">Open</a>
+        <div id="spa-more-body" class="v-card">Loading...</div>
       </section>
     </main>
 
-    <nav class="v-bottom-nav">
-      <a href="/index.html" class="active">
+    <!-- Upload Modal -->
+    <div id="spa-upload-modal" class="hidden" style="position:fixed; inset:0; z-index:75; background:var(--bg-void); padding:calc(20px + env(safe-area-inset-top)) 16px 40px; overflow-y:auto;">
+      <div class="v-card" style="max-width:480px; margin:0 auto; display:flex; flex-direction:column; gap:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h2 class="v-display-md">Upload photos</h2>
+          <button id="spa-close-upload" class="v-btn" type="button" style="min-height:48px; padding:8px 16px;">Close</button>
+        </div>
+        <input id="spa-upload-input" class="line-input" type="file" accept="image/*,video/*" multiple />
+        <div id="upload-pw-wrap" class="hidden">
+          <input id="spa-upload-pw" class="line-input" type="password" placeholder="Enter password once" />
+        </div>
+        <button id="spa-upload-start-btn" class="v-btn v-btn--primary" type="button" style="width:100%;">Upload</button>
+        <div style="display:flex; align-items:center; gap:12px;">
+          <svg id="spa-upload-cloud" width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#E5A94C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/>
+            <path id="spa-upload-check" d="M9 13l2 2 4-4" stroke="#7AA36E" stroke-dasharray="48" stroke-dashoffset="48"/>
+          </svg>
+          <p id="spa-upload-status" style="margin:0; color:var(--text-muted);"></p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Full-Screen Photo Viewer -->
+    <div id="spa-viewer" class="viewer-overlay hidden">
+      <button id="spa-viewer-close" class="v-btn" type="button" style="position:fixed; top:calc(16px + env(safe-area-inset-top)); right:16px; z-index:95; min-height:48px;">Close</button>
+      <img id="spa-viewer-img" alt="Photo" />
+    </div>
+
+    <!-- Permanent Bottom Navigation Bar (Never Reloads) -->
+    <nav id="spa-bottom-nav" class="v-bottom-nav">
+      <button type="button" data-route="home" class="active">
         <svg class="v-icon" viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 10v10h14V10"/></svg>
         Home
-      </a>
-      <a href="/gallery.html">
+      </button>
+      <button type="button" data-route="photos">
         <svg class="v-icon" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
         My photos
-      </a>
-      <a href="/devices.html">
+      </button>
+      <button type="button" data-route="laptop">
         <svg class="v-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><line x1="2" y1="20" x2="22" y2="20"/></svg>
         Laptop
-      </a>
-      <a href="/account.html">
+      </button>
+      <button type="button" data-route="keys">
         <svg class="v-icon" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="M21 2l-9.6 9.6"/></svg>
         Keys
-      </a>
+      </button>
     </nav>
 
-    <script type="module" src="/src/home.js"></script>
+    <script type="module" src="/src/appShell.js"></script>
   </body>
 </html>

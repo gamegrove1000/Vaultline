@@ -1,5 +1,12 @@
 {
   "appId": "com.vaultline.app",
   "appName": "Vaultline",
-  "webDir": "dist"
+  "webDir": "dist",
+  "plugins": {
+    "SplashScreen": {
+      "launchAutoHide": false,
+      "backgroundColor": "#0E0D0C",
+      "showSpinner": false
+    }
+  }
 }
