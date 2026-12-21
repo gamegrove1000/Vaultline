@@ -1,24 +1,29 @@
 :root {
+  color-scheme: dark;
+
   /* Surfaces */
   --bg-void: #000000;
-  --bg-surface: #0A0A09;
-  --bg-elevated: #121210;
+  --bg-surface: #090908;
+  --bg-elevated: #111110;
 
-  /* Text */
-  --text-primary: #ECE8DF;
-  --text-muted: #9E9A90;
-  --text-faint: #68645C;
+  /* Text (WCAG AA+ contrast on jet black) */
+  --text-primary: #F0ECE3;
+  --text-muted: #A4A096;
+  --text-faint: #706C64;
 
-  /* Accent & Frosted White Borders */
+  /* Accent & Frosted Glass Hairlines */
   --brass: #C9A96A;
-  --brass-dim: #6E5D3A;
-  --border-hairline: rgba(255, 255, 255, 0.16);
-  --border-active: rgba(255, 255, 255, 0.42);
-  --glass-bg: rgba(255, 255, 255, 0.035);
+  --brass-dim: #7A6740;
+  --border-hairline: rgba(255, 255, 255, 0.14);
+  --border-active: rgba(255, 255, 255, 0.36);
+  --glass-bg: rgba(255, 255, 255, 0.032);
+  --glass-bg-elevated: rgba(255, 255, 255, 0.056);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.11);
+  --glass-blur: blur(22px) saturate(135%);
 
   /* Semantic */
-  --danger: #B5483F;
-  --success: #7C9A7E;
+  --danger: #C25349;
+  --success: #82A384;
 
   /* Typography */
   --font-display: 'Cormorant Garamond', Georgia, serif;
@@ -28,7 +33,7 @@
   /* Shape */
   --radius-sharp: 18px;
   --radius-pill: 999px;
-  --shadow-float: 0 20px 48px rgba(0, 0, 0, 0.72);
+  --shadow-float: 0 24px 56px rgba(0, 0, 0, 0.84);
 
   /* 8px Spacing Scale */
   --sp-1: 8px;
