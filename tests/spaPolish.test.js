@@ -22,7 +22,6 @@ test('SPA Check 1 & 2: Single-page shell has permanent bottom nav and hash route
 test('SPA Check 3: Offline WOFF2 fonts bundled and no Google Fonts @import', () => {
   const baseCss = fs.readFileSync('src/styles/base.css', 'utf8');
   assert.equal(/fonts\.googleapis\.com/i.test(baseCss), false);
-  assert.match(baseCss, /@fontsource\/fraunces/);
   assert.match(baseCss, /@fontsource\/plus-jakarta-sans/);
 });
 

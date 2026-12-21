@@ -2,77 +2,65 @@
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  /* Dark Theme: Deep Charcoal & Warm Black */
-  --bg-void: #0c0b0a;
-  --bg-surface: #151311;
-  --bg-elevated: #1f1c19;
-  --bg-nav: rgba(18, 16, 14, 0.92);
+  /* Moonlit x ChatGPT Dark: Deep Obsidian & Soft Slate */
+  --bg-void: #0d0d0f;
+  --bg-surface: #161619;
+  --bg-elevated: #202024;
+  --bg-nav: #161619;
 
-  /* Warm Off-White Text */
-  --text-primary: #f5efe6;
-  --text-muted: #b0a79a;
-  --text-faint: #787065;
+  /* Crisp Moonlight Text */
+  --text-primary: #ececf1;
+  --text-muted: #9b9ba6;
+  --text-faint: #676773;
 
-  /* Muted Champagne Brass Accent */
-  --brass: #d9a753;
-  --brass-soft: #ecc176;
-  --brass-ink: #171209;
-  --brass-dim: rgba(217, 167, 83, 0.16);
-  --border-hairline: rgba(245, 239, 230, 0.09);
-  --border-active: rgba(217, 167, 83, 0.48);
+  /* Soft Moonlight Silver / Champagne Accent */
+  --brass: #e5e5ea;
+  --brass-soft: #ffffff;
+  --brass-ink: #0d0d0f;
+  --brass-dim: rgba(236, 236, 241, 0.1);
+  --accent-warm: #d4b886;
+  --border-hairline: rgba(255, 255, 255, 0.08);
+  --border-active: rgba(255, 255, 255, 0.24);
 
   /* Semantic */
-  --danger: #d45d56;
-  --danger-dim: rgba(212, 93, 86, 0.16);
-  --success: #79a56d;
-  --success-dim: rgba(121, 165, 109, 0.16);
+  --danger: #e06c65;
+  --danger-dim: rgba(224, 108, 101, 0.14);
+  --success: #6bc48d;
+  --success-dim: rgba(107, 196, 141, 0.14);
 
-  /* Bundled Offline Two-Font System */
-  --font-display: 'Fraunces', Georgia, serif;
+  /* Clean Modern Typography */
+  --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
 
-  /* Shape & Elevation */
+  /* Shape (Zero heavy GPU shadows for 120fps Android scrolling) */
   --radius-sm: 12px;
-  --radius-card: 20px;
+  --radius-card: 18px;
   --radius-pill: 999px;
-  --shadow-soft: 0 4px 18px rgba(0, 0, 0, 0.34);
-  --shadow-float: 0 14px 36px rgba(0, 0, 0, 0.56);
-
-  /* 8px Spacing Scale */
-  --sp-1: 8px;
-  --sp-2: 16px;
-  --sp-3: 24px;
-  --sp-4: 32px;
 }
 
 :root[data-theme='light'] {
   color-scheme: light;
 
-  /* Light Theme: Warm Alabaster & Subtle Cream */
-  --bg-void: #faf7f2;
-  --bg-surface: #ffffff;
-  --bg-elevated: #f2ece3;
-  --bg-nav: rgba(255, 255, 255, 0.94);
+  /* ChatGPT Light: Crisp Paper White & Soft Mist */
+  --bg-void: #ffffff;
+  --bg-surface: #f7f7f8;
+  --bg-elevated: #ececf0;
+  --bg-nav: #f7f7f8;
 
-  /* Deep Espresso Text */
-  --text-primary: #171512;
-  --text-muted: #5c564e;
-  --text-faint: #8c8478;
+  --text-primary: #0d0d0f;
+  --text-muted: #5e5e68;
+  --text-faint: #8e8e98;
 
-  /* Refined Warm Brass Accent */
-  --brass: #a37425;
-  --brass-soft: #b98630;
+  --brass: #0d0d0f;
+  --brass-soft: #27272c;
   --brass-ink: #ffffff;
-  --brass-dim: rgba(163, 116, 37, 0.12);
-  --border-hairline: rgba(23, 21, 18, 0.09);
-  --border-active: rgba(163, 116, 37, 0.45);
+  --brass-dim: rgba(13, 13, 15, 0.08);
+  --accent-warm: #9a7b46;
+  --border-hairline: rgba(13, 13, 15, 0.08);
+  --border-active: rgba(13, 13, 15, 0.24);
 
-  /* Semantic */
-  --danger: #b8423b;
-  --danger-dim: rgba(184, 66, 59, 0.1);
-  --success: #4d7a42;
-  --success-dim: rgba(77, 122, 66, 0.12);
-
-  --shadow-soft: 0 4px 16px rgba(23, 21, 18, 0.06);
-  --shadow-float: 0 14px 32px rgba(23, 21, 18, 0.12);
+  --danger: #c9453e;
+  --danger-dim: rgba(201, 69, 62, 0.1);
+  --success: #2f855a;
+  --success-dim: rgba(47, 133, 90, 0.1);
 }

@@ -3,7 +3,6 @@ import { applyTheme, getSavedTheme } from './theme.js';
 import { initSharedRuntime, appState } from './appState.js';
 import { SpaRouter } from './spaRouter.js';
 import { initNativeChrome, hideSplashWhenReady, hapticLight, hapticSuccess, hapticWarning } from './nativeBridge.js';
-import { animateTabTransition, animatePhotoOpen, animatePhotoClose } from './smoothMotion.js';
 import { ITEM_STATUSES } from './itemStatus.js';
 import { isDeviceOnline } from './deviceCrypto.js';
 import { requestTransferToLaptop, loadLaptopTransferStatus, formatLastSeenPlain } from './transferCommands.js';
@@ -245,7 +244,6 @@ async function openPhotoViewer(photo, thumbRect) {
   const cachedUrl = galleryController?.activeUrls.get(photo.id);
   if (cachedUrl) img.src = cachedUrl;
   modal.classList.remove('hidden');
-  animatePhotoOpen(img, thumbRect);
 
   if (photo.encryptedPhotoBlob && appState.unlockedPassword) {
     try {
@@ -261,7 +259,6 @@ async function closePhotoViewer() {
   const modal = document.getElementById('spa-viewer');
   const img = document.getElementById('spa-viewer-img');
   if (!modal || modal.classList.contains('hidden')) return false;
-  await animatePhotoClose(img, viewerThumbRect);
   modal.classList.add('hidden');
   return true;
 }
@@ -795,16 +792,9 @@ async function bootApp() {
     },
     onRouteChange: ({ route, subRoute }, prev) => {
       updateBottomNav(route);
-      const prevIdx = TAB_ORDER.indexOf(prev?.route || 'home');
-      const nextIdx = TAB_ORDER.indexOf(route);
-      const dir = nextIdx >= prevIdx ? 1 : -1;
-
       for (const name of TAB_ORDER) {
         document.getElementById(`view-${name}`)?.classList.toggle('hidden', name !== route);
       }
-
-      const activeView = document.getElementById(`view-${route}`);
-      animateTabTransition(activeView, dir);
 
       if (route === 'home' || route === 'storage') refreshHomeAndStorage();
       if (route === 'photos') rebuildGalleryRows();
