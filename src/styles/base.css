@@ -107,7 +107,7 @@ html, body {
 .v-btn--primary {
   background: var(--brass);
   border-color: var(--brass);
-  color: #1A140A;
+  color: #efe6d5;
 }
 
 .v-btn--primary:hover {

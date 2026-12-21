@@ -184,13 +184,14 @@ async function ensureThisDevice() {
 
 async function renderDevicesList() {
   const state = await store.loadState();
-  if (!state.devices.length) {
-    devicesListEl.textContent = 'No paired devices.';
+  const hostsOnly = state.devices.filter((d) => d.type === 'host');
+  if (!hostsOnly.length) {
+    devicesListEl.textContent = '';
     return;
   }
 
   const frag = document.createDocumentFragment();
-  for (const dev of state.devices) {
+  for (const dev of hostsOnly) {
     const card = document.createElement('div');
     card.className = 'v-card';
 
