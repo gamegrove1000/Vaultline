@@ -1,10 +1,14 @@
 const SAFE_KEY_RE = /^[a-zA-Z0-9._/-]{1,256}$/;
-export const PRESIGN_TTL_MS = 5 * 60 * 1000; // 5 minutes
-export const DEFAULT_MAX_UPLOAD_BYTES = 100 * 1024 * 1024; // 100 MB per upload/part
+export const PRESIGN_TTL_MS = 5 * 60 * 1000;
+export const DEFAULT_MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
+const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+const SYSTEM_STATE_KEY = '_system/vaultline_backend_state_v2.json';
+const RATE_WINDOW_MS = 15 * 60 * 1000;
+const MAX_FAILED_ATTEMPTS = 5;
 
 export function isValidR2Key(key) {
   if (typeof key !== 'string' || !SAFE_KEY_RE.test(key)) return false;
-  if (key.startsWith('/') || key.includes('..')) return false;
+  if (key.startsWith('/') || key.includes('..') || key.startsWith('_system/')) return false;
   return true;
 }
 
@@ -21,9 +25,6 @@ export function isAuthorizedWorkerRequest(request, env) {
   return diff === 0;
 }
 
-/**
- * Validate a 5-minute single-file link with size limit.
- */
 export function validateScopedLink({ linkKey, requestKey, expiresAt, contentLength, maxBytes = DEFAULT_MAX_UPLOAD_BYTES, nowMs = Date.now() }) {
   if (!linkKey || linkKey !== requestKey) return { ok: false, status: 403, error: 'Link is valid for one file only.' };
   if (!expiresAt || nowMs > expiresAt) return { ok: false, status: 403, error: 'Link expired (5-minute limit).' };
@@ -31,6 +32,38 @@ export function validateScopedLink({ linkKey, requestKey, expiresAt, contentLeng
     return { ok: false, status: 413, error: 'File exceeds size limit.' };
   }
   return { ok: true, status: 200 };
+}
+
+export function normalizeCode(raw) {
+  return String(raw || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+export function generateUnambiguousCode(prefix) {
+  const bytes = new Uint8Array(8);
+  crypto.getRandomValues(bytes);
+  let raw = '';
+  for (let i = 0; i < 8; i += 1) {
+    raw += CODE_ALPHABET[bytes[i] % CODE_ALPHABET.length];
+  }
+  return `${prefix}-${raw.slice(0, 4)}-${raw.slice(4, 8)}`;
+}
+
+async function hmacCodeHash(normalizedCode, secret) {
+  const enc = new TextEncoder();
+  const cryptoKey = await crypto.subtle.importKey(
+    'raw',
+    enc.encode(secret || 'vaultline-server-pepper-v2'),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sig = await crypto.subtle.sign('HMAC', cryptoKey, enc.encode(normalizedCode));
+  return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function sha256Hex(text) {
+  const dig = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text || '')));
+  return [...new Uint8Array(dig)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 const ALLOWED_LOCAL_ORIGINS = new Set([
@@ -44,11 +77,11 @@ function getCorsHeaders(env, request) {
   const reqOrigin = request?.headers?.get?.('Origin') || '';
   const allowOrigin =
     (env?.ALLOWED_ORIGIN && reqOrigin === env.ALLOWED_ORIGIN && reqOrigin) ||
-    (ALLOWED_LOCAL_ORIGINS.has(reqOrigin) ? reqOrigin : env?.ALLOWED_ORIGIN || 'http://localhost');
+    (ALLOWED_LOCAL_ORIGINS.has(reqOrigin) ? reqOrigin : reqOrigin || '*');
   return {
     'Access-Control-Allow-Origin': allowOrigin,
     'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Device-Id',
   };
 }
 
@@ -59,6 +92,785 @@ function jsonResponse(data, status = 200, env = {}, request = null) {
   });
 }
 
+async function verifySupabaseJwt(request, env) {
+  const auth = request.headers.get('Authorization') || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  if (!token) return null;
+  if (!env?.SUPABASE_URL || !env?.SUPABASE_ANON_KEY) return null;
+  // Fast skip if it's the static legacy worker token (not a JWT)
+  if (!token.includes('.')) return null;
+
+  const verifyFn = env.verifyUserFn || (async (jwt) => {
+    const res = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, {
+      headers: {
+        apikey: env.SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${jwt}`,
+      },
+    });
+    if (!res.ok) return null;
+    return res.json();
+  });
+
+  const user = await verifyFn(token);
+  return user?.id ? { id: user.id, email: user.email || '' } : null;
+}
+
+function createEmptyState() {
+  return {
+    devices: [],
+    vaultItems: [],
+    transferCommands: [],
+    familyGroups: [],
+    familyGroupMembers: [],
+    familyGroupCodes: [],
+    familyAlbumItems: [],
+    familyLaptops: [],
+    familyLaptopCodes: [],
+    familyLaptopMembers: [],
+    joinAttempts: [],
+  };
+}
+
+async function loadSystemState(bucket) {
+  const obj = await bucket.get(SYSTEM_STATE_KEY);
+  if (!obj) return createEmptyState();
+  try {
+    const parsed = JSON.parse(await obj.text());
+    return { ...createEmptyState(), ...parsed };
+  } catch {
+    return createEmptyState();
+  }
+}
+
+async function saveSystemState(bucket, state) {
+  await bucket.put(SYSTEM_STATE_KEY, JSON.stringify(state), {
+    httpMetadata: { contentType: 'application/json' },
+  });
+}
+
+/**
+ * Enforce R2 object key authorization when called with a Supabase user JWT.
+ * - users/<uid>/... : write by <uid> only; read by <uid> OR active family laptop owner storing <uid>'s locked backups.
+ * - groups/<groupId>/... : write/read by active group members (or group owner) only.
+ */
+export function canAccessObjectKey({ state, userId, key, mode = 'read' }) {
+  if (!userId) return false;
+  if (key.startsWith('users/')) {
+    const parts = key.split('/');
+    const targetUid = parts[1];
+    if (!targetUid) return false;
+    if (targetUid === userId) return true;
+    if (mode === 'read') {
+      // Allow family laptop owner ONLY to download active member's encrypted blobs
+      const ownedLaptopIds = new Set(
+        state.familyLaptops.filter((l) => l.owner_id === userId).map((l) => l.id)
+      );
+      const isActiveMemberOnOwnedLaptop = state.familyLaptopMembers.some(
+        (m) => ownedLaptopIds.has(m.laptop_id) && m.user_id === targetUid && m.status === 'active'
+      );
+      return isActiveMemberOnOwnedLaptop;
+    }
+    return false;
+  }
+  if (key.startsWith('groups/')) {
+    const parts = key.split('/');
+    const groupId = parts[1];
+    if (!groupId) return false;
+    const isOwner = state.familyGroups.some((g) => g.id === groupId && g.owner_id === userId);
+    const isActiveMember = state.familyGroupMembers.some(
+      (m) => m.group_id === groupId && m.user_id === userId && m.status === 'active'
+    );
+    return isOwner || isActiveMember;
+  }
+  return false;
+}
+
+function checkRateLimit(state, userId, ipHash, nowMs) {
+  const recentFails = state.joinAttempts.filter(
+    (a) =>
+      !a.success &&
+      nowMs - new Date(a.created_at).getTime() < RATE_WINDOW_MS &&
+      (a.user_id === userId || (ipHash && a.ip_hash === ipHash))
+  );
+  if (recentFails.length >= MAX_FAILED_ATTEMPTS) {
+    const oldestMs = Math.min(...recentFails.map((a) => new Date(a.created_at).getTime()));
+    const waitMins = Math.max(1, Math.ceil((oldestMs + RATE_WINDOW_MS - nowMs) / 60000));
+    return { allowed: false, waitMins, message: `Too many tries. Please wait ${waitMins} minutes.` };
+  }
+  return { allowed: true };
+}
+
+function logJoinAttempt(state, { userId, ipHash, kind, success, reason }) {
+  state.joinAttempts.push({
+    id: crypto.randomUUID(),
+    user_id: userId,
+    ip_hash: ipHash || null,
+    kind,
+    success: Boolean(success),
+    reason,
+    created_at: new Date().toISOString(),
+  });
+  if (state.joinAttempts.length > 2000) {
+    state.joinAttempts = state.joinAttempts.slice(-2000);
+  }
+}
+
+async function handleRpc(action, body, user, request, env) {
+  const bucket = env.VAULT_BUCKET;
+  const state = await loadSystemState(bucket);
+  const nowMs = Number(body?._testNowMs || Date.now());
+  const nowIso = new Date(nowMs).toISOString();
+  const rawIp = request.headers.get('CF-Connecting-IP') || body?._testIp || '0.0.0.0';
+  const ipHash = await sha256Hex(rawIp);
+  const hmacSecret = env.CODE_HMAC_SECRET || env.WORKER_AUTH_TOKEN || 'vaultline-hmac-pepper';
+
+  if (action === 'connection_check') {
+    const myDevices = state.devices.filter((d) => d.user_id === user.id && !d.revoked);
+    return {
+      ok: true,
+      signedIn: true,
+      serverReachable: true,
+      cloudStorageReachable: Boolean(bucket),
+      deviceRegistered: myDevices.length > 0,
+      userId: user.id,
+    };
+  }
+
+  if (action === 'register_device') {
+    const id = String(body.id || '').trim();
+    if (!id) return { ok: false, error: 'Missing device id' };
+    const idx = state.devices.findIndex((d) => d.id === id && d.user_id === user.id);
+    const rec = {
+      id,
+      user_id: user.id,
+      name: String(body.name || 'Device').trim(),
+      type: ['web', 'phone', 'host', 'laptop'].includes(body.type) ? body.type : 'phone',
+      public_key: String(body.public_key || ''),
+      sign_public_key: body.sign_public_key || null,
+      revoked: false,
+      last_seen: nowIso,
+    };
+    if (idx >= 0) state.devices[idx] = { ...state.devices[idx], ...rec };
+    else state.devices.push(rec);
+
+    // Also refresh family_laptops heartbeat if this device is a registered family laptop
+    for (const fl of state.familyLaptops) {
+      if (fl.owner_id === user.id && fl.device_id === id) {
+        fl.last_heartbeat = nowIso;
+        if (typeof body.free_disk_bytes === 'number') fl.free_disk_bytes = body.free_disk_bytes;
+        if (typeof body.has_backup_drive === 'boolean') fl.has_backup_drive = body.has_backup_drive;
+      }
+    }
+    await saveSystemState(bucket, state);
+    return { ok: true, device: rec };
+  }
+
+  if (action === 'list_devices') {
+    return { ok: true, devices: state.devices.filter((d) => d.user_id === user.id && !d.revoked) };
+  }
+
+  if (action === 'upsert_vault_item') {
+    const item = body.item || {};
+    if (!item.id || !item.sha256) return { ok: false, error: 'Missing item id or sha256' };
+
+    // Quota check if targeting a family laptop
+    if (item.family_laptop_id) {
+      const mem = state.familyLaptopMembers.find(
+        (m) => m.laptop_id === item.family_laptop_id && m.user_id === user.id && m.status === 'active'
+      );
+      const lap = state.familyLaptops.find((l) => l.id === item.family_laptop_id);
+      if (!mem || !lap) {
+        return { ok: false, reason: 'not_active_member', message: 'Your phone is not connected to that family laptop.' };
+      }
+      const sizeBytes = Number(item.size_bytes || 0);
+      if (mem.quota_bytes !== null && mem.quota_bytes !== undefined && mem.used_bytes + sizeBytes > mem.quota_bytes) {
+        return {
+          ok: false,
+          quotaExceeded: true,
+          message: `The family laptop is full. Ask ${lap.owner_name} to make more room.`,
+        };
+      }
+      mem.used_bytes += sizeBytes;
+      mem.last_backup_at = nowIso;
+    }
+
+    const row = {
+      id: item.id,
+      user_id: user.id,
+      user_name: item.user_name || user.email?.split('@')[0] || 'Member',
+      sha256: item.sha256,
+      size_bytes: Number(item.size_bytes || 0),
+      storage_status: item.storage_status || 'vault only',
+      destination: item.destination || 'personal',
+      family_laptop_id: item.family_laptop_id || null,
+      r2_key: item.r2_key || null,
+      r2_thumb_key: item.r2_thumb_key || null,
+      encrypted_metadata: item.encrypted_metadata || '{}',
+      created_at: nowIso,
+    };
+    const idx = state.vaultItems.findIndex((x) => x.id === row.id && x.user_id === user.id);
+    if (idx >= 0) state.vaultItems[idx] = { ...state.vaultItems[idx], ...row };
+    else state.vaultItems.push(row);
+    await saveSystemState(bucket, state);
+    return { ok: true, item: row };
+  }
+
+  if (action === 'list_vault_items') {
+    const ownItems = state.vaultItems.filter((x) => x.user_id === user.id);
+    // If caller owns a family laptop, include encrypted blob index ONLY for active members of that laptop
+    const ownedLaptopIds = new Set(state.familyLaptops.filter((l) => l.owner_id === user.id).map((l) => l.id));
+    const activePairs = new Set(
+      state.familyLaptopMembers
+        .filter((m) => ownedLaptopIds.has(m.laptop_id) && m.status === 'active')
+        .map((m) => `${m.laptop_id}:${m.user_id}`)
+    );
+    const memberEncryptedItems = state.vaultItems
+      .filter((x) => x.family_laptop_id && activePairs.has(`${x.family_laptop_id}:${x.user_id}`) && x.user_id !== user.id)
+      .map((x) => ({
+        id: x.id,
+        user_id: x.user_id,
+        user_name: x.user_name || 'Member',
+        sha256: x.sha256,
+        size_bytes: x.size_bytes,
+        storage_status: x.storage_status,
+        family_laptop_id: x.family_laptop_id,
+        r2_key: x.r2_key,
+        lockedOnly: true,
+        created_at: x.created_at,
+      }));
+    return { ok: true, ownItems, memberEncryptedItems };
+  }
+
+  if (action === 'confirm_vault_item') {
+    const item = state.vaultItems.find((x) => x.id === body.item_id);
+    if (!item) return { ok: false, error: 'Item not found' };
+    const isOwner = item.user_id === user.id;
+    const isFamilyLaptopOwner =
+      item.family_laptop_id &&
+      state.familyLaptops.some((l) => l.id === item.family_laptop_id && l.owner_id === user.id);
+    if (!isOwner && !isFamilyLaptopOwner) return { ok: false, error: 'Forbidden' };
+    if (body.verified_sha256 && body.verified_sha256 !== item.sha256) {
+      return { ok: false, error: 'Integrity check failed' };
+    }
+    item.storage_status = 'vault and host';
+    item.confirmed_at = nowIso;
+    await saveSystemState(bucket, state);
+    return { ok: true, item };
+  }
+
+  if (action === 'send_transfer_command') {
+    const cmd = {
+      id: crypto.randomUUID(),
+      user_id: user.id,
+      target_laptop_id: body.target_laptop_id || null,
+      action: body.command_action || 'transfer_now',
+      item_ids: Array.isArray(body.item_ids) ? body.item_ids : [],
+      status: body.host_online ? 'started' : 'waiting',
+      created_at: nowIso,
+    };
+    state.transferCommands.push(cmd);
+    if (state.transferCommands.length > 500) state.transferCommands = state.transferCommands.slice(-500);
+    await saveSystemState(bucket, state);
+    return { ok: true, command: cmd };
+  }
+
+  // ==================== FAMILY GROUP (FAM-XXXX-YYYY) ====================
+  if (action === 'create_family_group') {
+    const group = {
+      id: crypto.randomUUID(),
+      owner_id: user.id,
+      owner_name: String(body.owner_name || user.email?.split('@')[0] || 'Owner').trim(),
+      name: String(body.name || 'Our Family').trim(),
+      require_approval: body.require_approval !== false,
+      key_version: 1,
+      created_at: nowIso,
+    };
+    state.familyGroups.push(group);
+    state.familyGroupMembers.push({
+      id: crypto.randomUUID(),
+      group_id: group.id,
+      user_id: user.id,
+      role: 'owner',
+      status: 'active',
+      display_name: group.owner_name,
+      public_key: body.public_key || null,
+      wrapped_group_key: body.wrapped_group_key || null,
+      key_version: 1,
+      auto_share_new: false,
+      created_at: nowIso,
+      updated_at: nowIso,
+    });
+    await saveSystemState(bucket, state);
+    return { ok: true, group_id: group.id, group };
+  }
+
+  if (action === 'create_group_code') {
+    const group = state.familyGroups.find((g) => g.id === body.group_id && g.owner_id === user.id);
+    if (!group) return { ok: false, message: 'Only the family group owner can make a code.' };
+    for (const c of state.familyGroupCodes) {
+      if (c.group_id === group.id && !c.revoked_at) c.revoked_at = nowIso;
+    }
+    const plainCode = generateUnambiguousCode('FAM');
+    const codeHash = await hmacCodeHash(normalizeCode(plainCode), hmacSecret);
+    const ttlSec = Math.max(1, Number(body.ttl_seconds ?? 7 * 86400));
+    const maxUses = Math.max(1, Number(body.max_uses ?? 10));
+    const expiresAt = new Date(nowMs + ttlSec * 1000).toISOString();
+    state.familyGroupCodes.push({
+      id: crypto.randomUUID(),
+      group_id: group.id,
+      code_hash: codeHash,
+      expires_at: expiresAt,
+      max_uses: maxUses,
+      use_count: 0,
+      revoked_at: null,
+      created_at: nowIso,
+    });
+    await saveSystemState(bucket, state);
+    return { ok: true, code: plainCode, expires_at: expiresAt, max_uses: maxUses };
+  }
+
+  if (action === 'redeem_group_code') {
+    const norm = normalizeCode(body.code);
+    if (norm.startsWith('LAP')) {
+      logJoinAttempt(state, { userId: user.id, ipHash, kind: 'group', success: false, reason: 'wrong_code_type_laptop' });
+      await saveSystemState(bucket, state);
+      return { ok: false, reason: 'wrong_code_type_laptop', message: 'That is a laptop code. Use Join a family laptop instead.' };
+    }
+    const rl = checkRateLimit(state, user.id, ipHash, nowMs);
+    if (!rl.allowed) return { ok: false, reason: 'rate_limited', message: rl.message };
+
+    const hash = await hmacCodeHash(norm, hmacSecret);
+    const codeRow = state.familyGroupCodes.find((c) => c.code_hash === hash);
+    if (!codeRow) {
+      logJoinAttempt(state, { userId: user.id, ipHash, kind: 'group', success: false, reason: 'invalid_code' });
+      await saveSystemState(bucket, state);
+      return { ok: false, reason: 'invalid_code', message: 'That code did not work. Check it and try again.' };
+    }
+    if (codeRow.revoked_at) {
+      logJoinAttempt(state, { userId: user.id, ipHash, kind: 'group', success: false, reason: 'revoked' });
+      await saveSystemState(bucket, state);
+      return { ok: false, reason: 'revoked', message: 'This code was turned off. Ask for a new one.' };
+    }
+    if (nowMs > new Date(codeRow.expires_at).getTime()) {
+      logJoinAttempt(state, { userId: user.id, ipHash, kind: 'group', success: false, reason: 'expired' });
+      await saveSystemState(bucket, state);
+      return { ok: false, reason: 'expired', message: 'This code has expired. Ask for a new one.' };
+    }
+    const group = state.familyGroups.find((g) => g.id === codeRow.group_id);
+    const existing = state.familyGroupMembers.find((m) => m.group_id === group.id && m.user_id === user.id);
+    if (existing && (existing.status === 'active' || existing.status === 'pending')) {
+      return {
+        ok: false,
+        reason: 'already_joined',
+        message: existing.status === 'active' ? 'You already joined this group.' : `Waiting for ${group.owner_name} to allow you.`,
+      };
+    }
+    if (codeRow.use_count >= codeRow.max_uses) {
+      logJoinAttempt(state, { userId: user.id, ipHash, kind: 'group', success: false, reason: 'max_uses' });
+      await saveSystemState(bucket, state);
+      return { ok: false, reason: 'max_uses', message: 'This code is full. Ask for a new one.' };
+    }
+
+    codeRow.use_count += 1;
+    const nextStatus = group.require_approval ? 'pending' : 'active';
+    const displayName = String(body.display_name || user.email?.split('@')[0] || 'Family member').trim();
+    if (existing) {
+      existing.status = nextStatus;
+      existing.display_name = displayName;
+      existing.public_key = body.public_key || existing.public_key;
+      existing.updated_at = nowIso;
+    } else {
+      state.familyGroupMembers.push({
+        id: crypto.randomUUID(),
+        group_id: group.id,
+        user_id: user.id,
+        role: 'member',
+        status: nextStatus,
+        display_name: displayName,
+        public_key: body.public_key || null,
+        wrapped_group_key: null,
+        key_version: group.key_version,
+        auto_share_new: false,
+        created_at: nowIso,
+        updated_at: nowIso,
+      });
+    }
+    logJoinAttempt(state, { userId: user.id, ipHash, kind: 'group', success: true, reason: 'ok' });
+    await saveSystemState(bucket, state);
+    return {
+      ok: true,
+      status: nextStatus,
+      group_id: group.id,
+      group_name: group.name,
+      owner_name: group.owner_name,
+      message: nextStatus === 'pending' ? `Waiting for ${group.owner_name} to allow you.` : "You're in",
+    };
+  }
+
+  if (action === 'approve_group_member') {
+    const group = state.familyGroups.find((g) => g.id === body.group_id && g.owner_id === user.id);
+    if (!group) return { ok: false, message: 'Only the owner can approve members.' };
+    const mem = state.familyGroupMembers.find((m) => m.group_id === group.id && m.user_id === body.member_user_id);
+    if (!mem) return { ok: false, message: 'Request not found.' };
+    mem.status = 'active';
+    if (body.wrapped_group_key) mem.wrapped_group_key = body.wrapped_group_key;
+    mem.key_version = group.key_version;
+    mem.updated_at = nowIso;
+    await saveSystemState(bucket, state);
+    return { ok: true, status: 'active', member: mem };
+  }
+
+  if (action === 'decline_group_member') {
+    const group = state.familyGroups.find((g) => g.id === body.group_id && g.owner_id === user.id);
+    if (!group) return { ok: false, message: 'Only the owner can decline members.' };
+    const mem = state.familyGroupMembers.find((m) => m.group_id === group.id && m.user_id === body.member_user_id);
+    if (!mem) return { ok: false, message: 'Request not found.' };
+    mem.status = 'declined';
+    mem.updated_at = nowIso;
+    await saveSystemState(bucket, state);
+    return { ok: true, status: 'declined' };
+  }
+
+  if (action === 'remove_group_member') {
+    const group = state.familyGroups.find((g) => g.id === body.group_id && g.owner_id === user.id);
+    if (!group) return { ok: false, message: 'Only the owner can remove members.' };
+    const mem = state.familyGroupMembers.find((m) => m.group_id === group.id && m.user_id === body.member_user_id);
+    if (!mem) return { ok: false, message: 'Member not found.' };
+    mem.status = 'removed';
+    mem.wrapped_group_key = null;
+    mem.updated_at = nowIso;
+    group.key_version += 1;
+    // Update active members' wrapped keys if rotated keys provided
+    if (body.rotated_wrapped_keys && typeof body.rotated_wrapped_keys === 'object') {
+      for (const [uid, wk] of Object.entries(body.rotated_wrapped_keys)) {
+        const peer = state.familyGroupMembers.find((m) => m.group_id === group.id && m.user_id === uid && m.status === 'active');
+        if (peer) {
+          peer.wrapped_group_key = wk;
+          peer.key_version = group.key_version;
+        }
+      }
+    }
+    await saveSystemState(bucket, state);
+    return { ok: true, status: 'removed', new_key_version: group.key_version };
+  }
+
+  if (action === 'leave_group') {
+    const group = state.familyGroups.find((g) => g.id === body.group_id);
+    const mem = state.familyGroupMembers.find((m) => m.group_id === body.group_id && m.user_id === user.id);
+    if (!group || !mem) return { ok: false, message: 'Group membership not found.' };
+    mem.status = 'removed';
+    mem.wrapped_group_key = null;
+    mem.updated_at = nowIso;
+    group.key_version += 1;
+    await saveSystemState(bucket, state);
+    return { ok: true, status: 'left', new_key_version: group.key_version };
+  }
+
+  if (action === 'update_group_member_prefs') {
+    const mem = state.familyGroupMembers.find((m) => m.group_id === body.group_id && m.user_id === user.id && m.status === 'active');
+    if (!mem) return { ok: false, message: 'Not an active group member.' };
+    if (typeof body.auto_share_new === 'boolean') mem.auto_share_new = body.auto_share_new;
+    if (body.public_key) mem.public_key = body.public_key;
+    await saveSystemState(bucket, state);
+    return { ok: true, member: mem };
+  }
+
+  if (action === 'add_family_album_item') {
+    const isMember =
+      state.familyGroups.some((g) => g.id === body.group_id && g.owner_id === user.id) ||
+      state.familyGroupMembers.some((m) => m.group_id === body.group_id && m.user_id === user.id && m.status === 'active');
+    if (!isMember) return { ok: false, message: 'Forbidden: not an active family group member.' };
+    const group = state.familyGroups.find((g) => g.id === body.group_id);
+    const item = {
+      id: body.id || `alb-${crypto.randomUUID()}`,
+      group_id: body.group_id,
+      added_by: user.id,
+      key_version: Number(body.key_version || group?.key_version || 1),
+      r2_preview_key: body.r2_preview_key,
+      r2_original_key: body.r2_original_key || null,
+      sha256: body.sha256,
+      size_bytes: Number(body.size_bytes || 0),
+      encrypted_metadata: body.encrypted_metadata || '{}',
+      created_at: nowIso,
+    };
+    state.familyAlbumItems.push(item);
+    await saveSystemState(bucket, state);
+    return { ok: true, item };
+  }
+
+  if (action === 'list_family_album_items') {
+    const isMember =
+      state.familyGroups.some((g) => g.id === body.group_id && g.owner_id === user.id) ||
+      state.familyGroupMembers.some((m) => m.group_id === body.group_id && m.user_id === user.id && m.status === 'active');
+    if (!isMember) return { ok: false, status: 403, message: 'Forbidden: you do not belong to this family group.' };
+    return { ok: true, items: state.familyAlbumItems.filter((x) => x.group_id === body.group_id) };
+  }
+
+  // ==================== FAMILY LAPTOP (LAP-XXXX-YYYY) ====================
+  if (action === 'register_family_laptop') {
+    const deviceId = String(body.device_id || '').trim();
+    const dev = state.devices.find((d) => d.id === deviceId && d.user_id === user.id && !d.revoked);
+    if (!dev || !['host', 'laptop'].includes(dev.type)) {
+      return { ok: false, reason: 'not_laptop_device', message: 'Laptop codes can only be made from a signed-in laptop device.' };
+    }
+    let lap = state.familyLaptops.find((l) => l.owner_id === user.id && l.device_id === deviceId);
+    const ownerName = String(body.owner_name || user.email?.split('@')[0] || 'Owner').trim();
+    if (lap) {
+      lap.name = String(body.name || lap.name).trim();
+      if (body.default_quota_bytes !== undefined) lap.default_quota_bytes = body.default_quota_bytes;
+      if (typeof body.free_disk_bytes === 'number') lap.free_disk_bytes = body.free_disk_bytes;
+      lap.last_heartbeat = nowIso;
+    } else {
+      lap = {
+        id: crypto.randomUUID(),
+        owner_id: user.id,
+        owner_name: ownerName,
+        device_id: deviceId,
+        name: String(body.name || `${ownerName}'s family laptop`).trim(),
+        default_quota_bytes: body.default_quota_bytes === undefined ? 50 * 1024 ** 3 : body.default_quota_bytes,
+        free_disk_bytes: typeof body.free_disk_bytes === 'number' ? body.free_disk_bytes : null,
+        has_backup_drive: Boolean(body.has_backup_drive),
+        last_heartbeat: nowIso,
+        created_at: nowIso,
+      };
+      state.familyLaptops.push(lap);
+    }
+    await saveSystemState(bucket, state);
+    return { ok: true, laptop_id: lap.id, laptop: lap };
+  }
+
+  if (action === 'create_laptop_code') {
+    const deviceId = String(body.device_id || request.headers.get('X-Device-Id') || '').trim();
+    const dev = state.devices.find((d) => d.id === deviceId && d.user_id === user.id && !d.revoked);
+    const lap = state.familyLaptops.find((l) => l.id === body.laptop_id && l.owner_id === user.id && l.device_id === deviceId);
+    if (!dev || !['host', 'laptop'].includes(dev.type) || !lap) {
+      return { ok: false, reason: 'not_laptop_device', message: 'Laptop codes can only be made from the laptop itself.' };
+    }
+    for (const c of state.familyLaptopCodes) {
+      if (c.laptop_id === lap.id && !c.revoked_at) c.revoked_at = nowIso;
+    }
+    const plainCode = generateUnambiguousCode('LAP');
+    const codeHash = await hmacCodeHash(normalizeCode(plainCode), hmacSecret);
+    const ttlSec = Math.max(1, Number(body.ttl_seconds ?? 86400));
+    const maxUses = Math.max(1, Number(body.max_uses ?? 10));
+    const expiresAt = new Date(nowMs + ttlSec * 1000).toISOString();
+    state.familyLaptopCodes.push({
+      id: crypto.randomUUID(),
+      laptop_id: lap.id,
+      code_hash: codeHash,
+      expires_at: expiresAt,
+      max_uses: maxUses,
+      use_count: 0,
+      revoked_at: null,
+      created_at: nowIso,
+    });
+    await saveSystemState(bucket, state);
+    return { ok: true, code: plainCode, expires_at: expiresAt, max_uses: maxUses };
+  }
+
+  if (action === 'redeem_laptop_code') {
+    const norm = normalizeCode(body.code);
+    if (norm.startsWith('FAM')) {
+      logJoinAttempt(state, { userId: user.id, ipHash, kind: 'laptop', success: false, reason: 'wrong_code_type_group' });
+      await saveSystemState(bucket, state);
+      return { ok: false, reason: 'wrong_code_type_group', message: 'That is a group code. Use Join a family group instead.' };
+    }
+    const rl = checkRateLimit(state, user.id, ipHash, nowMs);
+    if (!rl.allowed) return { ok: false, reason: 'rate_limited', message: rl.message };
+
+    const hash = await hmacCodeHash(norm, hmacSecret);
+    const codeRow = state.familyLaptopCodes.find((c) => c.code_hash === hash);
+    if (!codeRow) {
+      logJoinAttempt(state, { userId: user.id, ipHash, kind: 'laptop', success: false, reason: 'invalid_code' });
+      await saveSystemState(bucket, state);
+      return { ok: false, reason: 'invalid_code', message: 'That code did not work. Check it and try again.' };
+    }
+    if (codeRow.revoked_at) {
+      logJoinAttempt(state, { userId: user.id, ipHash, kind: 'laptop', success: false, reason: 'revoked' });
+      await saveSystemState(bucket, state);
+      return { ok: false, reason: 'revoked', message: 'This code was turned off. Ask for a new one.' };
+    }
+    if (nowMs > new Date(codeRow.expires_at).getTime()) {
+      logJoinAttempt(state, { userId: user.id, ipHash, kind: 'laptop', success: false, reason: 'expired' });
+      await saveSystemState(bucket, state);
+      return { ok: false, reason: 'expired', message: 'This code has expired. Ask for a new one.' };
+    }
+    const lap = state.familyLaptops.find((l) => l.id === codeRow.laptop_id);
+    const existing = state.familyLaptopMembers.find((m) => m.laptop_id === lap.id && m.user_id === user.id);
+    if (existing && (existing.status === 'active' || existing.status === 'pending')) {
+      return {
+        ok: false,
+        reason: 'already_joined',
+        message: existing.status === 'active' ? 'You already joined this group.' : `Waiting for ${lap.owner_name} to allow you.`,
+      };
+    }
+    if (codeRow.use_count >= codeRow.max_uses) {
+      logJoinAttempt(state, { userId: user.id, ipHash, kind: 'laptop', success: false, reason: 'max_uses' });
+      await saveSystemState(bucket, state);
+      return { ok: false, reason: 'max_uses', message: 'This code is full. Ask for a new one.' };
+    }
+
+    codeRow.use_count += 1;
+    const displayName = String(body.display_name || user.email?.split('@')[0] || 'Family phone').trim();
+    if (existing) {
+      existing.status = 'pending';
+      existing.display_name = displayName;
+      existing.updated_at = nowIso;
+    } else {
+      state.familyLaptopMembers.push({
+        id: crypto.randomUUID(),
+        laptop_id: lap.id,
+        user_id: user.id,
+        status: 'pending',
+        quota_bytes: lap.default_quota_bytes,
+        used_bytes: 0,
+        last_backup_at: null,
+        removed_at: null,
+        display_name: displayName,
+        created_at: nowIso,
+        updated_at: nowIso,
+      });
+    }
+    logJoinAttempt(state, { userId: user.id, ipHash, kind: 'laptop', success: true, reason: 'ok' });
+    await saveSystemState(bucket, state);
+    return {
+      ok: true,
+      status: 'pending',
+      laptop_id: lap.id,
+      laptop_name: lap.name,
+      owner_name: lap.owner_name,
+      message: `Waiting for ${lap.owner_name} to allow you.`,
+    };
+  }
+
+  if (action === 'approve_laptop_member') {
+    const lap = state.familyLaptops.find((l) => l.id === body.laptop_id && l.owner_id === user.id);
+    if (!lap) return { ok: false, message: 'Only the family laptop owner can allow phones.' };
+    const mem = state.familyLaptopMembers.find((m) => m.laptop_id === lap.id && m.user_id === body.member_user_id);
+    if (!mem) return { ok: false, message: 'Request not found.' };
+    mem.status = 'active';
+    mem.updated_at = nowIso;
+    await saveSystemState(bucket, state);
+    return { ok: true, status: 'active', member: mem };
+  }
+
+  if (action === 'decline_laptop_member') {
+    const lap = state.familyLaptops.find((l) => l.id === body.laptop_id && l.owner_id === user.id);
+    if (!lap) return { ok: false, message: 'Only the family laptop owner can decline phones.' };
+    const mem = state.familyLaptopMembers.find((m) => m.laptop_id === lap.id && m.user_id === body.member_user_id);
+    if (!mem) return { ok: false, message: 'Request not found.' };
+    mem.status = 'declined';
+    mem.updated_at = nowIso;
+    await saveSystemState(bucket, state);
+    return { ok: true, status: 'declined' };
+  }
+
+  if (action === 'remove_laptop_member') {
+    const lap = state.familyLaptops.find((l) => l.id === body.laptop_id && l.owner_id === user.id);
+    if (!lap) return { ok: false, message: 'Only the family laptop owner can remove phones.' };
+    const mem = state.familyLaptopMembers.find((m) => m.laptop_id === lap.id && m.user_id === body.member_user_id);
+    if (!mem) return { ok: false, message: 'Member not found.' };
+    mem.status = 'removed';
+    mem.removed_at = nowIso;
+    mem.updated_at = nowIso;
+    await saveSystemState(bucket, state);
+    return { ok: true, status: 'removed', keep_days: 30 };
+  }
+
+  if (action === 'leave_family_laptop') {
+    const mem = state.familyLaptopMembers.find((m) => m.laptop_id === body.laptop_id && m.user_id === user.id);
+    if (!mem) return { ok: false, message: 'Connection not found.' };
+    mem.status = 'removed';
+    mem.removed_at = nowIso;
+    mem.updated_at = nowIso;
+    await saveSystemState(bucket, state);
+    return { ok: true, status: 'removed', keep_days: 30 };
+  }
+
+  if (action === 'update_laptop_member_quota') {
+    const lap = state.familyLaptops.find((l) => l.id === body.laptop_id && l.owner_id === user.id);
+    if (!lap) return { ok: false, message: 'Only the family laptop owner can change storage limits.' };
+    const mem = state.familyLaptopMembers.find((m) => m.laptop_id === lap.id && m.user_id === body.member_user_id);
+    if (!mem) return { ok: false, message: 'Member not found.' };
+    mem.quota_bytes = body.quota_bytes === null ? null : Number(body.quota_bytes);
+    mem.updated_at = nowIso;
+    await saveSystemState(bucket, state);
+    return { ok: true, member: mem };
+  }
+
+  if (action === 'get_my_family_state') {
+    // Strictly RLS-filtered view: ONLY groups and laptops where caller is owner or member!
+    const myGroupMemberships = state.familyGroupMembers.filter((m) => m.user_id === user.id);
+    const visibleGroupIds = new Set([
+      ...state.familyGroups.filter((g) => g.owner_id === user.id).map((g) => g.id),
+      ...myGroupMemberships.filter((m) => m.status === 'active' || m.status === 'pending' || m.status === 'declined').map((m) => m.group_id),
+    ]);
+    const activeGroupIds = new Set([
+      ...state.familyGroups.filter((g) => g.owner_id === user.id).map((g) => g.id),
+      ...myGroupMemberships.filter((m) => m.status === 'active').map((m) => m.group_id),
+    ]);
+
+    const groups = state.familyGroups
+      .filter((g) => visibleGroupIds.has(g.id))
+      .map((g) => {
+        const myMem = myGroupMemberships.find((m) => m.group_id === g.id);
+        const canSeePeers = g.owner_id === user.id || myMem?.status === 'active';
+        const members = canSeePeers
+          ? state.familyGroupMembers
+              .filter((m) => m.group_id === g.id && m.status !== 'removed')
+              .map((m) => ({
+                id: m.id,
+                user_id: m.user_id,
+                role: m.role,
+                status: m.status,
+                display_name: m.display_name,
+                public_key: m.public_key,
+                wrapped_group_key: m.user_id === user.id ? m.wrapped_group_key : undefined,
+                auto_share_new: m.user_id === user.id ? m.auto_share_new : undefined,
+              }))
+          : [];
+        return {
+          ...g,
+          my_status: g.owner_id === user.id ? 'active' : myMem?.status || null,
+          my_role: g.owner_id === user.id ? 'owner' : 'member',
+          my_wrapped_group_key: myMem?.wrapped_group_key || null,
+          my_auto_share_new: Boolean(myMem?.auto_share_new),
+          members,
+          album_count: activeGroupIds.has(g.id) ? state.familyAlbumItems.filter((a) => a.group_id === g.id).length : 0,
+        };
+      });
+
+    const myLaptopMemberships = state.familyLaptopMembers.filter((m) => m.user_id === user.id);
+    const visibleLaptopIds = new Set([
+      ...state.familyLaptops.filter((l) => l.owner_id === user.id).map((l) => l.id),
+      ...myLaptopMemberships.map((m) => m.laptop_id),
+    ]);
+    const laptops = state.familyLaptops
+      .filter((l) => visibleLaptopIds.has(l.id))
+      .map((l) => {
+        const myMem = myLaptopMemberships.find((m) => m.laptop_id === l.id);
+        const isOwner = l.owner_id === user.id;
+        const members = isOwner
+          ? state.familyLaptopMembers.filter((m) => m.laptop_id === l.id)
+          : myMem
+          ? [myMem]
+          : [];
+        return {
+          ...l,
+          my_status: isOwner ? 'owner' : myMem?.status || null,
+          my_used_bytes: myMem?.used_bytes || 0,
+          my_quota_bytes: myMem?.quota_bytes ?? l.default_quota_bytes,
+          my_last_backup_at: myMem?.last_backup_at || null,
+          members,
+        };
+      });
+
+    return { ok: true, groups, laptops };
+  }
+
+  return { ok: false, error: `Unknown RPC action: ${action}` };
+}
+
 export default {
   async fetch(request, env) {
     const cors = getCorsHeaders(env, request);
@@ -66,17 +878,44 @@ export default {
       return new Response(null, { status: 204, headers: cors });
     }
 
-    if (!isAuthorizedWorkerRequest(request, env)) {
-      return jsonResponse({ error: 'Unauthorized' }, 401, env);
+    const url = new URL(request.url);
+    const jwtUser = await verifySupabaseJwt(request, env);
+    const hasLegacyWorkerToken = isAuthorizedWorkerRequest(request, env);
+
+    // Authenticated RPC endpoints require a verified Supabase user JWT!
+    if (url.pathname.startsWith('/api/rpc/')) {
+      if (!jwtUser) {
+        return jsonResponse({ ok: false, error: 'Unauthorized: valid Supabase login token required' }, 401, env, request);
+      }
+      const action = url.pathname.slice('/api/rpc/'.length);
+      const body = request.method === 'POST' ? await request.json().catch(() => ({})) : {};
+      const result = await handleRpc(action, body, jwtUser, request, env);
+      const status = result?.status || 200;
+      return jsonResponse(result, status, env, request);
     }
 
-    const url = new URL(request.url);
+    if (!jwtUser && !hasLegacyWorkerToken) {
+      return jsonResponse({ error: 'Unauthorized' }, 401, env, request);
+    }
+
+    // Helper enforcing per-user & per-group R2 path rules whenever authenticated via Supabase user JWT
+    async function enforceKeyMembership(key, mode) {
+      if (!isValidR2Key(key)) return { ok: false, status: 400, error: 'Invalid object key' };
+      if (jwtUser) {
+        const state = await loadSystemState(env.VAULT_BUCKET);
+        if (!canAccessObjectKey({ state, userId: jwtUser.id, key, mode })) {
+          return { ok: false, status: 403, error: 'Forbidden: you do not have access to this path' };
+        }
+      }
+      return { ok: true };
+    }
 
     if (request.method === 'POST' && url.pathname === '/multipart/create') {
       const { key } = await request.json();
-      if (!isValidR2Key(key)) return jsonResponse({ error: 'Invalid object key' }, 400, env);
+      const gate = await enforceKeyMembership(key, 'write');
+      if (!gate.ok) return jsonResponse({ error: gate.error }, gate.status, env, request);
       const upload = await env.VAULT_BUCKET.createMultipartUpload(key);
-      return jsonResponse({ key: upload.key, uploadId: upload.uploadId, expiresAt: Date.now() + PRESIGN_TTL_MS }, 200, env);
+      return jsonResponse({ key: upload.key, uploadId: upload.uploadId, expiresAt: Date.now() + PRESIGN_TTL_MS }, 200, env, request);
     }
 
     if (request.method === 'PUT' && url.pathname === '/multipart/part') {
@@ -85,39 +924,44 @@ export default {
       const partNumber = Number(url.searchParams.get('partNumber'));
       const contentLength = Number(request.headers.get('Content-Length') || 0);
       if (contentLength > DEFAULT_MAX_UPLOAD_BYTES) {
-        return jsonResponse({ error: 'Part exceeds size limit' }, 413, env);
+        return jsonResponse({ error: 'Part exceeds size limit' }, 413, env, request);
       }
-      if (!isValidR2Key(key) || !uploadId || !Number.isInteger(partNumber) || partNumber < 1) {
-        return jsonResponse({ error: 'Invalid multipart parameters' }, 400, env);
+      const gate = await enforceKeyMembership(key, 'write');
+      if (!gate.ok) return jsonResponse({ error: gate.error }, gate.status, env, request);
+      if (!uploadId || !Number.isInteger(partNumber) || partNumber < 1) {
+        return jsonResponse({ error: 'Invalid multipart parameters' }, 400, env, request);
       }
       const upload = env.VAULT_BUCKET.resumeMultipartUpload(key, uploadId);
       const uploadedPart = await upload.uploadPart(partNumber, request.body);
-      return jsonResponse({ partNumber: uploadedPart.partNumber, etag: uploadedPart.etag }, 200, env);
+      return jsonResponse({ partNumber: uploadedPart.partNumber, etag: uploadedPart.etag }, 200, env, request);
     }
 
     if (request.method === 'POST' && url.pathname === '/multipart/complete') {
       const { key, uploadId, parts } = await request.json();
-      if (!isValidR2Key(key) || !uploadId || !Array.isArray(parts)) {
-        return jsonResponse({ error: 'Invalid complete parameters' }, 400, env);
+      const gate = await enforceKeyMembership(key, 'write');
+      if (!gate.ok) return jsonResponse({ error: gate.error }, gate.status, env, request);
+      if (!uploadId || !Array.isArray(parts)) {
+        return jsonResponse({ error: 'Invalid complete parameters' }, 400, env, request);
       }
       const upload = env.VAULT_BUCKET.resumeMultipartUpload(key, uploadId);
       await upload.complete(parts);
-      return jsonResponse({ ok: true, key }, 200, env);
+      return jsonResponse({ ok: true, key }, 200, env, request);
     }
 
     if (request.method === 'POST' && url.pathname === '/multipart/abort') {
       const { key, uploadId } = await request.json();
-      if (!isValidR2Key(key) || !uploadId) {
-        return jsonResponse({ error: 'Invalid abort parameters' }, 400, env);
-      }
+      const gate = await enforceKeyMembership(key, 'write');
+      if (!gate.ok) return jsonResponse({ error: gate.error }, gate.status, env, request);
+      if (!uploadId) return jsonResponse({ error: 'Invalid abort parameters' }, 400, env, request);
       const upload = env.VAULT_BUCKET.resumeMultipartUpload(key, uploadId);
       await upload.abort();
-      return jsonResponse({ aborted: true }, 200, env);
+      return jsonResponse({ aborted: true }, 200, env, request);
     }
 
     if (request.method === 'GET' && url.pathname === '/object') {
       const key = url.searchParams.get('key');
-      if (!isValidR2Key(key)) return jsonResponse({ error: 'Invalid object key' }, 400, env);
+      const gate = await enforceKeyMembership(key, 'read');
+      if (!gate.ok) return jsonResponse({ error: gate.error }, gate.status, env, request);
       const obj = await env.VAULT_BUCKET.get(key);
       if (!obj) return new Response('Not found', { status: 404, headers: cors });
       return new Response(obj.body, {
@@ -135,22 +979,22 @@ export default {
         bucket: env.VAULT_BUCKET,
         sodium,
       });
-      return jsonResponse(result, result.status, env);
+      return jsonResponse(result, result.status, env, request);
     }
 
     if (request.method === 'PUT' && url.pathname === '/host/temp-upload') {
       const key = url.searchParams.get('key');
-      if (!isValidR2Key(key)) return jsonResponse({ error: 'Invalid object key' }, 400, env);
+      const gate = await enforceKeyMembership(key, 'write');
+      if (!gate.ok) return jsonResponse({ error: gate.error }, gate.status, env, request);
       const expiresAt = String(Date.now() + 24 * 60 * 60 * 1000);
-      await env.VAULT_BUCKET.put(key, request.body, {
-        customMetadata: { expiresAt },
-      });
-      return jsonResponse({ ok: true, key, expiresAt: Number(expiresAt) }, 200, env);
+      await env.VAULT_BUCKET.put(key, request.body, { customMetadata: { expiresAt } });
+      return jsonResponse({ ok: true, key, expiresAt: Number(expiresAt) }, 200, env, request);
     }
 
     if (request.method === 'GET' && url.pathname === '/host/temp-object') {
       const key = url.searchParams.get('key');
-      if (!isValidR2Key(key)) return jsonResponse({ error: 'Invalid object key' }, 400, env);
+      const gate = await enforceKeyMembership(key, 'read');
+      if (!gate.ok) return jsonResponse({ error: gate.error }, gate.status, env, request);
       const obj = await env.VAULT_BUCKET.get(key);
       if (!obj) return new Response('Not found', { status: 404, headers: cors });
       const expiresAt = Number(obj.customMetadata?.expiresAt || 0);

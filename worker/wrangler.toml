@@ -2,6 +2,10 @@ name = "vaultline-r2-worker"
 main = "r2-worker.js"
 compatibility_date = "2025-01-01"
 
+[vars]
+SUPABASE_URL = "https://gspbrggtqdnbnrlzibbx.supabase.co"
+SUPABASE_ANON_KEY = "sb_publishable_GkS0YmvmitBT-7sAMJ9XeA_SbRGvccI"
+
 [[r2_buckets]]
 binding = "VAULT_BUCKET"
 bucket_name = "vaultline-vault"
