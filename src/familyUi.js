@@ -11,6 +11,7 @@ import {
   wrapGroupKeyForMember,
 } from './familyBackend.js';
 import { showToast } from './uiFeedback.js';
+import { triggerMilestoneMoment } from './milestones.js';
 
 function formatBytesPlain(bytes) {
   if (bytes === null || bytes === undefined) return 'Unlimited';
@@ -411,6 +412,7 @@ export function initFamilyUi({ familyClient = new RealFamilyClient(), onDestinat
                 }
                 await familyClient.approveGroupMember({ groupId: grp.id, memberUserId: m.user_id, wrappedGroupKey: wrappedKey });
                 showToast(`${m.display_name} approved`);
+                triggerMilestoneMoment('family_member_approved').catch(() => {});
                 refreshFamilyState();
               };
               const decBtn = document.createElement('button');
@@ -507,6 +509,7 @@ export function initFamilyUi({ familyClient = new RealFamilyClient(), onDestinat
           allowBtn.textContent = 'Allow';
           allowBtn.onclick = async () => {
             await familyClient.approveLaptopMember({ laptopId: lap.id, memberUserId: pm.user_id });
+            triggerMilestoneMoment('family_member_approved').catch(() => {});
             refreshFamilyState();
           };
           const decBtn = document.createElement('button');

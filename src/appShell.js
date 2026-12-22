@@ -49,6 +49,30 @@ import { PrivateCrashReporter, isCrashReportingEnabled, setCrashReportingEnabled
 import { evaluateAppUpdate, PLAY_STORE_URL } from './appUpdate.js';
 import { TwoFactorController, TWO_FA_EXPLANATION } from './twoFactorAuth.js';
 import { supabase } from './supabaseClient.js';
+import { InactivityAutoLock } from './securityAuth.js';
+import {
+  initVaultCapabilityProbe,
+  getEffectiveVaultTier,
+  getTierOverride,
+  setTierOverride,
+  runFrameRateProbe300ms,
+} from './vaultCapability.js';
+import {
+  VaultOpeningController,
+  getOpeningAnimationSetting,
+  setOpeningAnimationSetting,
+  recordActivityTimestamp,
+} from './vaultOpeningController.js';
+import { HomeDepthSceneController } from './homeDepthScene.js';
+import { SharedFigurineManager } from './figurines.js';
+import { triggerMilestoneMoment } from './milestones.js';
+import {
+  isVaultSoundEnabled,
+  setVaultSoundEnabled,
+  isVaultHapticsEnabled,
+  setVaultHapticsEnabled,
+} from './vaultAudio.js';
+import { vaultPerfRecorder } from './vaultPerfRecorder.js';
 import {
   isOnboardingComplete,
   markOnboardingComplete,
@@ -72,6 +96,9 @@ const DEST_CHOSEN_KEY = 'vaultline_storage_dest_chosen_v1';
 const DEVICE_ID_KEY = 'vaultline_this_device_id_v1';
 const thumbCache = new EncryptedThumbCache({ storage: appState.queueStorage });
 const familyClient = new RealFamilyClient({ supabaseClient: supabase });
+const vaultOpening = new VaultOpeningController();
+const homeDepthScene = new HomeDepthSceneController();
+const figurineManager = new SharedFigurineManager();
 
 let familyController = null;
 let activeFamilyLaptopId = null;
@@ -761,6 +788,7 @@ function initUploadModal() {
       hapticSuccess();
       if (statusEl) statusEl.textContent = res.message || 'Your photos are safe.';
       if (fileInput) fileInput.value = '';
+      triggerMilestoneMoment('first_backup_complete').catch(() => {});
       await refreshHomeAndDevices();
     } catch {
       hapticWarning();
@@ -921,6 +949,9 @@ function initFreeUpSpaceUI() {
     } else {
       hapticSuccess();
       if (resultEl) resultEl.textContent = `Removed ${res.deletedIds.length} phone copies. They stay in Photos.`;
+      if (res.deletedIds.length > 0) {
+        triggerMilestoneMoment('free_up_space_done').catch(() => {});
+      }
     }
     confirmBtn.disabled = false;
   });
@@ -1309,6 +1340,7 @@ function initSettingsAndAuthUI(router) {
     newKeysBox?.classList.add('hidden');
     markOnboardingComplete();
     hapticLight();
+    triggerMilestoneMoment('keys_confirmed').catch(() => {});
   });
 
   showKeysBtn?.addEventListener('click', () => {
@@ -1429,6 +1461,128 @@ function initSettingsAndAuthUI(router) {
     await applyTheme(next);
     syncThemeBtnLabel(next);
     hapticLight();
+  });
+
+  // Parts 1, 3, 4, 8, 9: Vault Door Gate, Opening Mode, Mechanical Sounds, Haptics, Lock Reverse & 3D Recorder
+  const gatePwIn = document.getElementById('vault-gate-pw');
+  const gateUnlockBtn = document.getElementById('vault-gate-unlock-btn');
+  const gateBioBtn = document.getElementById('vault-gate-bio-btn');
+  const gateEnterBtn = document.getElementById('vault-gate-enter-btn');
+  const gateMsg = document.getElementById('vault-gate-msg');
+
+  getBiometricStatus().then((st) => {
+    if (st.available && st.hasSaved) gateBioBtn?.classList.remove('hidden');
+  }).catch(() => {});
+
+  gateUnlockBtn?.addEventListener('click', async () => {
+    const pw = gatePwIn?.value || '';
+    if (!pw || pw.length < 4) {
+      if (gateMsg) gateMsg.textContent = 'Check your password and try again.';
+      await vaultOpening.playFailedUnlockJiggle();
+      return;
+    }
+    try {
+      await unlockPhotosSession(pw);
+      if (gatePwIn) gatePwIn.value = '';
+      if (gateMsg) gateMsg.textContent = '';
+      await vaultOpening.playUnlockOpening();
+    } catch {
+      if (gateMsg) gateMsg.textContent = 'Wrong password. Try again.';
+      await vaultOpening.playFailedUnlockJiggle();
+    }
+  });
+
+  gateBioBtn?.addEventListener('click', async () => {
+    try {
+      const pw = await unlockWithBiometricPrompt();
+      if (!pw) {
+        await vaultOpening.playFailedUnlockJiggle();
+        return;
+      }
+      await unlockPhotosSession(pw);
+      await vaultOpening.playUnlockOpening();
+    } catch {
+      if (gateMsg) gateMsg.textContent = 'Fingerprint not recognised.';
+      await vaultOpening.playFailedUnlockJiggle();
+    }
+  });
+
+  gateEnterBtn?.addEventListener('click', async () => {
+    await vaultOpening.playUnlockOpening();
+  });
+
+  const openingModeSelect = document.getElementById('settings-opening-mode');
+  if (openingModeSelect) {
+    openingModeSelect.value = getOpeningAnimationSetting();
+    openingModeSelect.addEventListener('change', () => {
+      setOpeningAnimationSetting(openingModeSelect.value);
+      showToast(`Opening animation: ${openingModeSelect.value}`);
+    });
+  }
+
+  const chkSounds = document.getElementById('chk-vault-sounds');
+  if (chkSounds) {
+    chkSounds.checked = isVaultSoundEnabled();
+    chkSounds.addEventListener('change', () => {
+      setVaultSoundEnabled(chkSounds.checked);
+      showToast(chkSounds.checked ? 'Mechanical sounds on' : 'Mechanical sounds off');
+    });
+  }
+
+  const chkHaptics = document.getElementById('chk-vault-haptics');
+  if (chkHaptics) {
+    chkHaptics.checked = isVaultHapticsEnabled();
+    chkHaptics.addEventListener('change', () => {
+      setVaultHapticsEnabled(chkHaptics.checked);
+      showToast(chkHaptics.checked ? 'Haptic feedback on' : 'Haptic feedback off');
+    });
+  }
+
+  const lockVaultWithReverseAnimation = async () => {
+    appState.accountKey = null;
+    appState.unlockedPassword = null;
+    document.getElementById('spa-unlock-card')?.classList.remove('hidden');
+    document.getElementById('spa-gallery-content')?.classList.add('hidden');
+    await vaultOpening.playLockClosing();
+  };
+
+  document.getElementById('settings-lock-now-btn')?.addEventListener('click', lockVaultWithReverseAnimation);
+
+  const autoLocker = new InactivityAutoLock({
+    timeoutMs: 10 * 60 * 1000,
+    onLock: () => {
+      if (appState.accountKey || appState.unlockedPassword) {
+        lockVaultWithReverseAnimation().catch(() => {});
+      }
+    },
+  });
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pointerdown', () => {
+      autoLocker.touch();
+      recordActivityTimestamp();
+    }, { passive: true });
+  }
+
+  const tierSelect = document.getElementById('settings-3d-tier-select');
+  const recorderOut = document.getElementById('settings-3d-recorder-output');
+  if (tierSelect) {
+    tierSelect.value = getTierOverride();
+    tierSelect.addEventListener('change', async () => {
+      setTierOverride(tierSelect.value);
+      homeDepthScene.dispose();
+      await homeDepthScene.init();
+      figurineManager.dispose();
+      await figurineManager.init();
+      if (recorderOut) recorderOut.textContent = vaultPerfRecorder.formatReport(getEffectiveVaultTier());
+      showToast(`3D tier: ${getEffectiveVaultTier().toUpperCase()}`);
+    });
+  }
+
+  document.getElementById('settings-run-3d-probe')?.addEventListener('click', async () => {
+    if (recorderOut) recorderOut.textContent = 'Measuring 300ms frame rate & GPU memory...';
+    const probe = await runFrameRateProbe300ms(300);
+    const report = `${vaultPerfRecorder.formatReport(getEffectiveVaultTier())}\nLive 300ms Probe: ${probe.fps} FPS (avg ${probe.avgFrameMs}ms, worst ${probe.worstFrameMs}ms)`;
+    if (recorderOut) recorderOut.textContent = report;
   });
 
   // First big import (200 GB+) modal
@@ -1560,6 +1714,7 @@ function initSettingsAndAuthUI(router) {
     markOnboardingComplete();
     onbModal?.classList.add('hidden');
     hapticSuccess();
+    triggerMilestoneMoment('keys_confirmed').catch(() => {});
     refreshHomeAndDevices();
   });
   document.getElementById('onb-skip-btn')?.addEventListener('click', () => {
@@ -1599,6 +1754,7 @@ async function bootApp() {
         document.getElementById(`view-${name}`)?.classList.toggle('hidden', name !== route);
       }
       authController?.updateChromeForAuthRoute?.();
+      homeDepthScene.setRouteActive(route === 'home');
 
       if (route === 'home') refreshHomeAndDevices();
       if (route === 'photos') rebuildGalleryRows();
@@ -1649,6 +1805,19 @@ async function bootApp() {
 
   router.init();
   setTimeout(() => { hideSplashWhenReady().catch(() => {}); }, 800);
+
+  // Initialize 3D capability probe, non-blocking Home depth scene, shared figurines, and cold-start gate
+  initVaultCapabilityProbe()
+    .then(async () => {
+      await homeDepthScene.init();
+      homeDepthScene.setRouteActive(appState.activeTab === 'home');
+      await figurineManager.init();
+      // Mount cold-start door gate only when user already has an account session (never blocks first-time Sign In!)
+      if (isSignedInUser) {
+        await vaultOpening.mountColdStartGate();
+      }
+    })
+    .catch((e) => recordSafeError(e));
 
   try {
     await initSharedRuntime();

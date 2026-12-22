@@ -28,6 +28,13 @@ const LAST_ACTIVE_MS_KEY = 'vaultline_vault_last_active_ms_v1';
 const OPENING_SETTING_KEY = 'vaultline_opening_anim_setting_v1'; // 'auto' | 'full' | 'quick' | 'off'
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
 
+const scheduleFrame =
+  typeof requestAnimationFrame !== 'undefined'
+    ? requestAnimationFrame
+    : (cb) => setTimeout(() => cb(performance.now()), 16);
+const cancelFrame =
+  typeof cancelAnimationFrame !== 'undefined' ? cancelAnimationFrame : clearTimeout;
+
 function easeInOutCubic(t) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
@@ -146,11 +153,11 @@ export class VaultOpeningController {
 
   dispose3D() {
     if (this.idleRaf) {
-      cancelAnimationFrame(this.idleRaf);
+      cancelFrame(this.idleRaf);
       this.idleRaf = 0;
     }
     if (this.activeAnimRaf) {
-      cancelAnimationFrame(this.activeAnimRaf);
+      cancelFrame(this.activeAnimRaf);
       this.activeAnimRaf = 0;
     }
     if (this.webglCtrl) {
@@ -254,14 +261,14 @@ export class VaultOpeningController {
           els.svgWheel.style.transform = `rotate(${(angleRad * 180) / Math.PI}deg)`;
         }
         if (t < 1) {
-          requestAnimationFrame(step);
+          scheduleFrame(step);
         } else {
           if (this.webglCtrl) this.webglCtrl.rig.wheelGroup.rotation.z = 0;
           if (els.svgWheel) els.svgWheel.style.transform = 'rotate(0deg)';
           resolve({ jiggled: true, boltsMoved: false, lockedOut: false });
         }
       };
-      requestAnimationFrame(step);
+      scheduleFrame(step);
     });
   }
 

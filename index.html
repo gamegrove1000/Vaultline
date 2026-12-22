@@ -2,6 +2,7 @@
 <html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
+    <meta name="color-scheme" content="dark light" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
     <title>Vaultline</title>
     <link rel="manifest" href="/manifest.webmanifest" />
@@ -9,6 +10,66 @@
     <script type="module" src="/src/appShell.js"></script>
   </head>
   <body>
+    <!-- TalkBack Live Screen-Reader Announcer ("Vault unlocked" / "Vault locked") -->
+    <div id="sr-vault-announcer" class="sr-only" role="status" aria-live="assertive" aria-atomic="true"></div>
+
+    <!-- Calm Home Depth WebGL Canvas (dust motes & soft light shafts behind normal HTML) -->
+    <canvas id="home-depth-canvas" class="hidden" aria-hidden="true"></canvas>
+
+    <!-- Cinematic 3D Door Opening & Closing Gate (with instant 2D SVG fallback & 150ms tap-to-skip) -->
+    <div id="vault-opening-overlay" class="vault-opening-overlay hidden" role="dialog" aria-label="Unlock Vaultline">
+      <div id="vault-light-slit" class="vault-slit"></div>
+      <canvas id="vault-opening-canvas"></canvas>
+
+      <div style="position:relative; z-index:2; text-align:center; padding-top:4px;">
+        <span class="v-label" style="color:#e6b15c;">Vaultline</span>
+      </div>
+
+      <!-- 2D Layered SVG Door Fallback (LOW tier / WebGL blocked / Reduce motion) -->
+      <div id="vault-opening-2d" class="vault-2d-stage hidden" aria-hidden="true">
+        <svg viewBox="0 0 260 260" width="224" height="224">
+          <g id="vault-2d-door">
+            <circle cx="130" cy="130" r="112" fill="#141a34" stroke="#dccfbe" stroke-width="12" />
+            <circle cx="130" cy="130" r="96" fill="#f4ece1" stroke="#e6b15c" stroke-width="4" />
+            <circle cx="130" cy="130" r="70" fill="#8f2426" stroke="#dccfbe" stroke-width="3" />
+            <circle cx="130" cy="130" r="56" fill="none" stroke="#e6b15c" stroke-width="2" stroke-dasharray="3 6" />
+            <g id="vault-2d-wheel">
+              <line x1="130" y1="84" x2="130" y2="176" stroke="#e6b15c" stroke-width="5" stroke-linecap="round" />
+              <line x1="90" y1="107" x2="170" y2="153" stroke="#e6b15c" stroke-width="5" stroke-linecap="round" />
+              <line x1="90" y1="153" x2="170" y2="107" stroke="#e6b15c" stroke-width="5" stroke-linecap="round" />
+              <circle cx="130" cy="130" r="34" fill="none" stroke="#e6b15c" stroke-width="4" />
+              <circle cx="130" cy="130" r="17" fill="#8f2426" stroke="#f4ece1" stroke-width="3" />
+              <circle cx="130" cy="127" r="3.5" fill="#070914" />
+              <path d="M128 129 L126.5 137 L133.5 137 L132 129 Z" fill="#070914" />
+            </g>
+          </g>
+        </svg>
+      </div>
+
+      <p id="vault-skip-hint" class="v-muted hidden" style="position:relative; z-index:3; margin:auto 0 12px; color:#f5efe6;">Tap anywhere to skip</p>
+
+      <div id="vault-gate-controls" class="vault-gate-controls">
+        <div style="display:flex; gap:8px;">
+          <input id="vault-gate-pw" class="v-input" type="password" placeholder="Your password" autocomplete="current-password" style="flex:1;" />
+          <button id="vault-gate-unlock-btn" class="v-btn v-btn--primary" type="button">Unlock</button>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button id="vault-gate-bio-btn" class="v-btn v-btn--sm hidden" type="button" style="flex:1;">Use fingerprint</button>
+          <button id="vault-gate-enter-btn" class="v-btn v-btn--ghost v-btn--sm" type="button" style="flex:1; color:#f5efe6;">Enter Vaultline</button>
+        </div>
+        <p id="vault-gate-msg" class="v-muted" style="margin:0; font-size:0.82rem; text-align:center;"></p>
+      </div>
+    </div>
+
+    <!-- Rare Skippable 1.4s 3D Milestone Moment Overlay -->
+    <div id="vault-milestone-overlay" class="vault-milestone-overlay hidden" role="status" aria-live="polite">
+      <div class="vault-milestone-card">
+        <canvas id="vault-milestone-canvas" width="160" height="160"></canvas>
+        <strong id="vault-milestone-label" class="v-display-md">Safely stored</strong>
+        <span class="v-muted" style="font-size:0.76rem;">Tap to dismiss</span>
+      </div>
+    </div>
+
     <main class="spa-shell" id="spa-main">
 
       <!-- Floating Moonlitt Top Bar (Brand + One-Tap Dedicated Login / Account Section) -->
@@ -142,35 +203,39 @@
           </div>
         </section>
 
-        <!-- Atmospheric Sphere, Warm Greeting & ONE Status Sentence -->
+        <!-- Vaultline Door Centrepiece, Warm Greeting & ONE Status Sentence -->
         <section class="moon-hero" style="padding:18px 8px 10px;">
           <div class="moon-orb-wrap" aria-label="Vaultline Private Cloud">
             <svg viewBox="0 0 260 260" width="100%" height="100%">
               <defs>
-                <radialGradient id="moonOrbGlow" cx="35%" cy="32%" r="68%">
-                  <stop offset="0%" stop-color="#ffffff" stop-opacity="0.98" />
-                  <stop offset="32%" stop-color="#c8dcff" stop-opacity="0.88" />
-                  <stop offset="68%" stop-color="#4e69b8" stop-opacity="0.52" />
-                  <stop offset="100%" stop-color="#11193d" stop-opacity="0.92" />
+                <radialGradient id="moonOrbGlow" cx="35%" cy="30%" r="70%">
+                  <stop offset="0%" stop-color="#faf5ed" stop-opacity="0.98" />
+                  <stop offset="48%" stop-color="#dccfbe" stop-opacity="0.92" />
+                  <stop offset="100%" stop-color="#9e8c78" stop-opacity="0.95" />
                 </radialGradient>
                 <radialGradient id="moonAura" cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stop-color="#8ab4ff" stop-opacity="0.28" />
-                  <stop offset="65%" stop-color="#6b5ce7" stop-opacity="0.08" />
-                  <stop offset="100%" stop-color="#060919" stop-opacity="0" />
+                  <stop offset="0%" stop-color="#e6b15c" stop-opacity="0.24" />
+                  <stop offset="65%" stop-color="#8f2426" stop-opacity="0.12" />
+                  <stop offset="100%" stop-color="#070914" stop-opacity="0" />
                 </radialGradient>
               </defs>
               <circle class="moon-aura-pulse" cx="130" cy="130" r="126" fill="url(#moonAura)" />
+              <circle cx="130" cy="130" r="98" fill="none" stroke="rgba(220,207,190,0.28)" stroke-width="10" />
+              <circle id="moon-capacity-arc" cx="130" cy="130" r="98" fill="none" stroke="#e6b15c" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="615" stroke-dashoffset="560" transform="rotate(-90 130 130)" />
+              <circle cx="130" cy="130" r="82" fill="url(#moonOrbGlow)" stroke="#e6b15c" stroke-width="2.5" />
+              <circle cx="130" cy="130" r="58" fill="#8f2426" stroke="#f4ece1" stroke-width="2" />
               <g class="moon-orbit-outer">
-                <circle cx="130" cy="130" r="108" fill="none" stroke="rgba(226,236,255,0.14)" stroke-width="1" stroke-dasharray="3 6" />
-                <circle cx="62" cy="54" r="3.5" fill="#a8c5ff" />
-                <circle cx="195" cy="212" r="3" fill="#a78bfa" />
+                <circle cx="130" cy="130" r="48" fill="none" stroke="rgba(244,236,225,0.45)" stroke-width="1.5" stroke-dasharray="2 6" />
               </g>
               <g class="moon-orbit-inner">
-                <circle cx="130" cy="130" r="88" fill="none" stroke="rgba(226,236,255,0.18)" stroke-width="1" />
-                <circle id="moon-capacity-arc" cx="130" cy="130" r="88" fill="none" stroke="#a8c5ff" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="553" stroke-dashoffset="520" transform="rotate(-90 130 130)" />
-                <circle cx="218" cy="130" r="4.5" fill="#7ee3b8" />
+                <line x1="130" y1="92" x2="130" y2="168" stroke="#e6b15c" stroke-width="4.2" stroke-linecap="round" />
+                <line x1="97" y1="111" x2="163" y2="149" stroke="#e6b15c" stroke-width="4.2" stroke-linecap="round" />
+                <line x1="97" y1="149" x2="163" y2="111" stroke="#e6b15c" stroke-width="4.2" stroke-linecap="round" />
+                <circle cx="130" cy="130" r="28" fill="none" stroke="#e6b15c" stroke-width="3.5" />
+                <circle cx="130" cy="130" r="14" fill="#8f2426" stroke="#f4ece1" stroke-width="2.5" />
+                <circle cx="130" cy="127" r="3" fill="#070914" />
+                <path d="M128.2 129 L127 136 L133 136 L131.8 129 Z" fill="#070914" />
               </g>
-              <circle cx="130" cy="130" r="64" fill="url(#moonOrbGlow)" />
             </svg>
           </div>
 
@@ -254,9 +319,10 @@
             <span id="spa-gallery-error-text" style="color:var(--danger); font-size:0.9rem;">Could not load photos.</span>
             <button id="spa-gallery-retry" class="v-btn v-btn--sm" type="button">Retry</button>
           </div>
-          <div id="spa-gallery-empty" class="v-card hidden" style="text-align:center; padding:32px 18px;">
+          <div id="spa-gallery-empty" class="v-card hidden" style="text-align:center; padding:32px 18px; display:flex; flex-direction:column; align-items:center; gap:8px;">
+            <canvas class="v-figurine" data-figurine="depositBox" aria-label="Deposit box figurine"></canvas>
             <h2 class="v-display-md">No photos yet</h2>
-            <p class="v-muted">Tap Upload to save your first photos.</p>
+            <p class="v-muted" style="margin:0;">Tap Upload to save your first photos.</p>
           </div>
           <div id="spa-gallery-viewport" style="position:relative; height:64dvh; overflow-y:auto; -webkit-overflow-scrolling:touch;">
             <div id="spa-gallery-spacer" style="position:relative; width:100%;"></div>
@@ -290,9 +356,12 @@
         <div id="devices-page-personal" style="display:flex; flex-direction:column; gap:14px;">
           <div class="v-card" style="display:flex; flex-direction:column; gap:12px;">
             <div style="display:flex; align-items:center; justify-content:space-between; gap:12px;">
-              <div>
-                <h2 class="v-display-md">My laptop</h2>
-                <span id="spa-laptop-status" class="v-muted" style="font-size:0.9rem;">Off, not connected yet</span>
+              <div style="display:flex; align-items:center; gap:10px;">
+                <canvas class="v-figurine" data-figurine="laptop" aria-label="Laptop figurine"></canvas>
+                <div>
+                  <h2 class="v-display-md">My laptop</h2>
+                  <span id="spa-laptop-status" class="v-muted" style="font-size:0.9rem;">Off, not connected yet</span>
+                </div>
               </div>
               <span id="spa-laptop-sent-num" class="v-pill">0 sent</span>
             </div>
@@ -316,8 +385,11 @@
 
           <!-- Personal Destination Choice -->
           <div class="v-card" style="display:flex; flex-direction:column; gap:10px;">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <strong>Where my photos go</strong>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+              <div style="display:flex; align-items:center; gap:10px;">
+                <canvas class="v-figurine" data-figurine="shield" aria-label="Security shield figurine"></canvas>
+                <strong>Where my photos go</strong>
+              </div>
               <span id="personal-dest-pill" class="v-pill">My laptop</span>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -337,8 +409,11 @@
 
           <!-- CARD 1: FAMILY GROUP (Phone-to-Phone FAM- Code) -->
           <section id="card-family-group" class="v-card" style="display:flex; flex-direction:column; gap:12px;">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <h2 class="v-display-md">Family Group</h2>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+              <div style="display:flex; align-items:center; gap:10px;">
+                <canvas class="v-figurine" data-figurine="familyFigures" aria-label="Family group figurine"></canvas>
+                <h2 class="v-display-md">Family Group</h2>
+              </div>
               <span id="family-group-badge" class="v-pill">Shared album</span>
             </div>
             <p class="v-muted" style="margin:0; font-size:0.88rem;">Share a family album between phones. One FAM- code lets your family join.</p>
@@ -491,7 +566,10 @@
 
         <!-- 2. My Keys -->
         <div class="v-card" style="display:flex; flex-direction:column; gap:8px;">
-          <h2 class="v-display-md">My keys</h2>
+          <div style="display:flex; align-items:center; gap:10px;">
+            <canvas class="v-figurine" data-figurine="key" aria-label="Keys figurine"></canvas>
+            <h2 class="v-display-md">My keys</h2>
+          </div>
           <p class="v-muted" style="margin:0; font-size:0.86rem;">Only you can see your photos. Keep your 12 Keys written down somewhere safe.</p>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button id="settings-check-keys-btn" class="v-btn v-btn--sm" type="button" style="flex:1;">Check my keys</button>
@@ -526,12 +604,30 @@
           </div>
         </div>
 
-        <!-- 5. Help, Feedback & Dark Mode -->
-        <div class="v-card" style="display:flex; flex-direction:column; gap:8px;">
+        <!-- 5. Motion, Sound, Help & Appearance -->
+        <div class="v-card" style="display:flex; flex-direction:column; gap:10px;">
+          <div class="v-row">
+            <strong>Opening animation</strong>
+            <select id="settings-opening-mode" class="v-input" style="width:auto; min-height:40px; padding:6px 12px;">
+              <option value="auto">Auto (Quick)</option>
+              <option value="full">Full</option>
+              <option value="quick">Quick</option>
+              <option value="off">Off</option>
+            </select>
+          </div>
+          <label class="v-row" style="cursor:pointer;">
+            <span>Mechanical sounds</span>
+            <input id="chk-vault-sounds" type="checkbox" style="width:22px; height:22px;" />
+          </label>
+          <label class="v-row" style="cursor:pointer;">
+            <span>Haptic feedback</span>
+            <input id="chk-vault-haptics" type="checkbox" checked style="width:22px; height:22px;" />
+          </label>
           <div class="v-row">
             <strong>Dark mode</strong>
             <button id="settings-theme-toggle" class="v-btn v-btn--sm" type="button">Dark mode</button>
           </div>
+          <button id="settings-lock-now-btn" class="v-btn v-btn--sm" type="button" style="width:100%;">Lock door now</button>
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
             <a href="/help.html" class="v-btn v-btn--sm">Help</a>
             <button id="settings-send-feedback" class="v-btn v-btn--sm" type="button">Send feedback</button>
@@ -559,6 +655,21 @@
                 <span class="v-muted">Waiting in cloud: <span id="storage-cloud-used">0 MB</span></span>
                 <button id="storage-open-free-space" class="v-btn v-btn--sm" type="button" style="margin-top:4px;">Free up phone space</button>
                 <button id="storage-clear-cache-btn" class="v-btn v-btn--sm" type="button">Clear thumbnail cache</button>
+              </div>
+
+              <!-- 3D Graphics Tier & Motion/Memory Recorder (Parts 1 & 9) -->
+              <div style="padding:10px; border-radius:12px; background:var(--bg-elevated); display:flex; flex-direction:column; gap:6px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                  <strong style="font-size:0.88rem;">3D graphics tier</strong>
+                  <select id="settings-3d-tier-select" class="v-input" style="width:auto; min-height:36px; padding:4px 10px;">
+                    <option value="auto">Auto</option>
+                    <option value="high">High (3D)</option>
+                    <option value="medium">Medium (Light 3D)</option>
+                    <option value="low">Low (2D)</option>
+                  </select>
+                </div>
+                <pre id="settings-3d-recorder-output" class="v-muted" style="margin:0; font-size:0.74rem; white-space:pre-wrap;">Tap below to record 3D frame times and GPU memory.</pre>
+                <button id="settings-run-3d-probe" class="v-btn v-btn--sm" type="button">Record 3D &amp; memory metrics</button>
               </div>
 
               <!-- Performance Panel -->
