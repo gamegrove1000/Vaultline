@@ -1,72 +1,195 @@
-:root,
-:root[data-theme='dark'] {
-  color-scheme: dark;
+/* CSS Houdini @property declarations enable smooth 20-second sky & token interpolation */
+@property --bg-void { syntax: '<color>'; inherits: true; initial-value: #efe7dc; }
+@property --bg-sky-mid { syntax: '<color>'; inherits: true; initial-value: #e6dccf; }
+@property --bg-sky-deep { syntax: '<color>'; inherits: true; initial-value: #dccfbe; }
+@property --text-primary { syntax: '<color>'; inherits: true; initial-value: #261c18; }
+@property --text-muted { syntax: '<color>'; inherits: true; initial-value: #63534a; }
+@property --brass { syntax: '<color>'; inherits: true; initial-value: #8f2426; }
+@property --brass-ink { syntax: '<color>'; inherits: true; initial-value: #faf5ed; }
 
-  /* Moonlitt Atmospheric Night Sky: Deep Midnight Blue, Rich Indigo, Subtle Violet */
-  --bg-void: #060919;
-  --bg-sky-mid: #0e1638;
-  --bg-sky-deep: #18163f;
-  --bg-surface: rgba(255, 255, 255, 0.055);
-  --bg-elevated: rgba(255, 255, 255, 0.1);
-  --bg-nav: rgba(11, 16, 38, 0.94);
+/* Dim "Light-Mode-Safe" Default Fallback (used if JS theme engine ever fails) */
+:root {
+  color-scheme: light dark;
 
-  /* Crisp Lunar Typography */
-  --text-primary: #f1f5ff;
-  --text-muted: #9aa7c7;
-  --text-faint: #677599;
+  --bg-void: #efe7dc;
+  --bg-sky-mid: #e6dccf;
+  --bg-sky-deep: #dccfbe;
+  --bg-surface: rgba(255, 251, 245, 0.72);
+  --bg-elevated: rgba(255, 253, 249, 0.88);
+  --bg-nav: rgba(246, 239, 229, 0.86);
 
-  /* Luminous Moonlight & Indigo Accents */
-  --brass: #e6efff;
-  --brass-soft: #ffffff;
-  --brass-ink: #070b1d;
-  --brass-dim: rgba(165, 196, 255, 0.16);
-  --accent-warm: #a8c5ff;
-  --accent-violet: #a78bfa;
-  --border-hairline: rgba(226, 236, 255, 0.11);
-  --border-active: rgba(196, 218, 255, 0.42);
+  --text-primary: #261c18;
+  --text-muted: #63534a;
+  --text-faint: #87766c;
 
-  /* Semantic */
-  --danger: #f07b82;
-  --danger-dim: rgba(240, 123, 130, 0.16);
-  --success: #7ee3b8;
-  --success-dim: rgba(126, 227, 184, 0.15);
+  --brass: #8f2426;
+  --brass-soft: #a63235;
+  --brass-ink: #faf5ed;
+  --brass-dim: rgba(143, 36, 38, 0.12);
+  --accent-warm: #c97a34;
+  --accent-red: #8f2426;
+  --accent-gold: #e6b15c;
+  --sky-glow-1: rgba(212, 138, 74, 0.18);
+  --sky-glow-2: rgba(143, 36, 38, 0.08);
 
-  /* Typography */
-  --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --glass-edge: rgba(255, 255, 255, 0.62);
+  --border-hairline: rgba(38, 28, 24, 0.11);
+  --border-active: rgba(143, 36, 38, 0.38);
+  --shadow-soft: 0 12px 32px rgba(38, 24, 16, 0.1);
+
+  --danger: #b8292f;
+  --danger-dim: rgba(184, 41, 47, 0.13);
+  --success: #246b4b;
+  --success-dim: rgba(36, 107, 75, 0.13);
+
+  /* Two-Font Bundled System */
+  --font-display: 'Fraunces', Georgia, serif;
   --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
 
-  /* Radii */
+  /* Large Soft Radii (Part 3: 24px cards, 28px sheets) */
   --radius-sm: 14px;
-  --radius-card: 22px;
+  --radius-card: 24px;
+  --radius-sheet: 28px;
   --radius-pill: 999px;
 }
 
-:root[data-theme='light'] {
+/* Smooth 20-second blend enabled after initial paint so launch never flashes */
+:root.sky-blend-ready {
+  transition:
+    --bg-void 20s linear,
+    --bg-sky-mid 20s linear,
+    --bg-sky-deep 20s linear,
+    --text-primary 20s linear,
+    --text-muted 20s linear,
+    --brass 20s linear,
+    --brass-ink 20s linear;
+}
+
+/* PHASE 1: DAWN (05:00 - 08:00) — Warm Amber & Soft Cream Dawn */
+:root[data-sky-phase='dawn'] {
   color-scheme: light;
+  --bg-void: #f3e4d4;
+  --bg-sky-mid: #ead0b8;
+  --bg-sky-deep: #d9a98e;
+  --bg-surface: rgba(255, 249, 242, 0.68);
+  --bg-elevated: rgba(255, 252, 247, 0.86);
+  --bg-nav: rgba(248, 236, 224, 0.82);
 
-  /* Moonlitt Dawn / Light Atmosphere */
-  --bg-void: #f3f6fc;
-  --bg-sky-mid: #e8eef9;
-  --bg-sky-deep: #e2e6f7;
-  --bg-surface: rgba(255, 255, 255, 0.78);
-  --bg-elevated: rgba(255, 255, 255, 0.95);
-  --bg-nav: rgba(248, 250, 255, 0.95);
+  --text-primary: #2a1d18;
+  --text-muted: #665147;
+  --text-faint: #8c7468;
 
-  --text-primary: #0d152b;
-  --text-muted: #4b5a7a;
-  --text-faint: #7c8aa8;
+  --brass: #8f2426;
+  --brass-soft: #b23a3c;
+  --brass-ink: #fdf8f2;
+  --brass-dim: rgba(143, 36, 38, 0.13);
+  --accent-warm: #d4833b;
+  --sky-glow-1: rgba(235, 152, 78, 0.34);
+  --sky-glow-2: rgba(143, 36, 38, 0.14);
 
-  --brass: #14224a;
-  --brass-soft: #1f336b;
-  --brass-ink: #ffffff;
-  --brass-dim: rgba(20, 34, 74, 0.09);
-  --accent-warm: #3b63c4;
-  --accent-violet: #6d4cd6;
-  --border-hairline: rgba(13, 21, 43, 0.1);
-  --border-active: rgba(20, 34, 74, 0.34);
+  --glass-edge: rgba(255, 255, 255, 0.68);
+  --border-hairline: rgba(42, 29, 24, 0.11);
+  --border-active: rgba(143, 36, 38, 0.4);
+  --shadow-soft: 0 14px 34px rgba(58, 32, 18, 0.12);
+}
 
-  --danger: #c93b44;
-  --danger-dim: rgba(201, 59, 68, 0.1);
-  --success: #16805a;
-  --success-dim: rgba(22, 128, 90, 0.12);
+/* PHASE 2: DAY (08:00 - 17:00) & Explicit Light — Warm Cream, Beige, Deep Red (#8F2426), Soft Dark-Brown */
+:root[data-theme='light'],
+:root[data-sky-phase='day'] {
+  color-scheme: light;
+  --bg-void: #faf5ed;
+  --bg-sky-mid: #f2e9dc;
+  --bg-sky-deep: #e7dac7;
+  --bg-surface: rgba(255, 252, 247, 0.72);
+  --bg-elevated: rgba(255, 254, 251, 0.9);
+  --bg-nav: rgba(247, 240, 229, 0.84);
+
+  --text-primary: #261c18;
+  --text-muted: #615047;
+  --text-faint: #8a786e;
+
+  --brass: #8f2426;
+  --brass-soft: #a82e31;
+  --brass-ink: #faf5ed;
+  --brass-dim: rgba(143, 36, 38, 0.11);
+  --accent-warm: #b86b2b;
+  --sky-glow-1: rgba(244, 200, 132, 0.28);
+  --sky-glow-2: rgba(143, 36, 38, 0.08);
+
+  --glass-edge: rgba(255, 255, 255, 0.78);
+  --border-hairline: rgba(38, 28, 24, 0.1);
+  --border-active: rgba(143, 36, 38, 0.42);
+  --shadow-soft: 0 12px 30px rgba(46, 30, 20, 0.09);
+
+  --danger: #b5242a;
+  --danger-dim: rgba(181, 36, 42, 0.12);
+  --success: #1f6b49;
+  --success-dim: rgba(31, 107, 73, 0.12);
+}
+
+/* PHASE 3: DUSK (17:00 - 20:00) — Twilight Indigo-Amber Glow */
+:root[data-sky-phase='dusk'] {
+  color-scheme: dark;
+  --bg-void: #151224;
+  --bg-sky-mid: #271b30;
+  --bg-sky-deep: #4c252b;
+  --bg-surface: rgba(34, 25, 44, 0.62);
+  --bg-elevated: rgba(52, 38, 64, 0.74);
+  --bg-nav: rgba(22, 17, 34, 0.82);
+
+  --text-primary: #f7efe5;
+  --text-muted: #cbbab2;
+  --text-faint: #93807a;
+
+  --brass: #e8a952;
+  --brass-soft: #f3bf73;
+  --brass-ink: #1b130c;
+  --brass-dim: rgba(232, 169, 82, 0.16);
+  --accent-warm: #e8a952;
+  --sky-glow-1: rgba(232, 148, 76, 0.25);
+  --sky-glow-2: rgba(143, 36, 38, 0.24);
+
+  --glass-edge: rgba(255, 236, 214, 0.18);
+  --border-hairline: rgba(247, 239, 229, 0.12);
+  --border-active: rgba(232, 169, 82, 0.46);
+  --shadow-soft: 0 16px 40px rgba(5, 4, 12, 0.48);
+
+  --danger: #f07b82;
+  --danger-dim: rgba(240, 123, 130, 0.17);
+  --success: #79d9ad;
+  --success-dim: rgba(121, 217, 173, 0.16);
+}
+
+/* PHASE 4: NIGHT (20:00 - 05:00) & Explicit Dark — Deep Indigo-to-Near-Black Sky, Warm Cream, Warm Gold, Deep Red Highlights */
+:root[data-theme='dark'],
+:root[data-sky-phase='night'] {
+  color-scheme: dark;
+  --bg-void: #070914;
+  --bg-sky-mid: #10162e;
+  --bg-sky-deep: #182040;
+  --bg-surface: rgba(20, 26, 52, 0.6);
+  --bg-elevated: rgba(31, 40, 74, 0.72);
+  --bg-nav: rgba(10, 14, 30, 0.84);
+
+  --text-primary: #f5efe6;
+  --text-muted: #b9bdd0;
+  --text-faint: #787f99;
+
+  --brass: #e6b15c;
+  --brass-soft: #f2c67d;
+  --brass-ink: #17120a;
+  --brass-dim: rgba(230, 177, 92, 0.16);
+  --accent-warm: #e6b15c;
+  --sky-glow-1: rgba(230, 177, 92, 0.13);
+  --sky-glow-2: rgba(143, 36, 38, 0.16);
+
+  --glass-edge: rgba(255, 246, 232, 0.16);
+  --border-hairline: rgba(245, 239, 230, 0.12);
+  --border-active: rgba(230, 177, 92, 0.45);
+  --shadow-soft: 0 18px 44px rgba(2, 4, 12, 0.56);
+
+  --danger: #f07b82;
+  --danger-dim: rgba(240, 123, 130, 0.17);
+  --success: #7ee3b8;
+  --success-dim: rgba(126, 227, 184, 0.15);
 }
