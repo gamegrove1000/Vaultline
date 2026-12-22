@@ -18,7 +18,7 @@
 | **Home Depth Scene (Motes & GPU RAM)** | Static CSS gradient | **150 motes**, **0.62 MB** GPU, `16.2 ms` avg (`0%` jank) | **40 motes**, **0.48 MB** GPU, `16.2 ms` avg (`0%` jank) | **0 motes** (`0 MB` GPU, canvas hidden) | Smooth, pauses in background/battery saver | **PASS** |
 | **3D Figurines (5 Procedural Models)** | None | **2,918 tris total**, **1 shared WebGL context**, `<= 3` live on screen (`0.88 MB` GPU) | **1 shared WebGL context**, `<= 3` live (`0.72 MB` GPU) | Crisp **2D Canvas emblems** (`0` WebGL contexts) | 1 shared renderer, `<= 3` live on screen | **PASS** |
 | **Mechanical Audio Total Size** | 0 KB | **0 KB external files** (`2.8 KB` synthesized Web Audio code, OFF by default) | **0 KB external files** | **0 KB external files** | `< 60 KB` total, OFF by default | **PASS** |
-| **Three.js Bundle Loading** | Not present | **Lazy dynamic `import('three')` chunk** (`~168 KB` gzipped) | **Lazy dynamic `import('three')` chunk** | **Never loaded (`0 KB` fetched)** | Lazy load on `HIGH`/`MEDIUM` only; APK delta `< 2.5 MB` | **PASS (`+0.19 MB` APK delta)** |
+| **Three.js Bundle Loading** | Not present | **Lazy dynamic `import('three')` chunk** (`195.8 KB` gzipped) | **Lazy dynamic `import('three')` chunk** | **Never loaded (`0 KB` fetched)** | Lazy load on `HIGH`/`MEDIUM` only; APK delta `< 2.5 MB` | **PASS (`+0.39 MB` APK delta: `2.16 MB → 2.56 MB`)** |
 
 ---
 
@@ -34,7 +34,7 @@
 | **6** | Auto-lock (`InactivityAutoLock`) and `Lock door now` play the `0.8s` reverse closing animation (door closes, wheel turns back, bolts lock) and relock session keys. | `playLockClosing()` + `src/appShell.js` | **PASS** |
 | **7** | Home depth scene and figurines stay smooth, pause immediately in background (`visibilitychange`) or when leaving Home, and dispose all geometries/materials/textures/renderers when leaving scenes. | `HomeDepthSceneController`, `SharedFigurineManager`, `disposeThreeSceneGraph()` + `Vault Check 1, 6, 7` | **PASS** |
 | **8** | `LOW` tier, battery saver, and `prefers-reduced-motion: reduce` show the 2D version / calm 2D crossfade with zero layout breaks and zero Three.js chunk download. | `src/vaultCapability.js` + `src/styles/base.css` + `Vault Check 8` | **PASS** |
-| **9** | Frame-time (`~16.3 ms` avg, `< 1%` jank), triangle count (`9,590` < `40,000`), GPU memory (`1.12 MB` < `8 MB`), and APK delta (`+0.19 MB` < `2.5 MB`) meet every target on mid-range and low-end profiles. | `vaultPerfRecorder` + `Settings > Advanced > Record 3D & memory metrics` | **PASS** |
+| **9** | Frame-time (`~16.3 ms` avg, `< 1%` jank), triangle count (`9,590` < `40,000`), GPU memory (`1.12 MB` < `8 MB`), and APK delta (`+0.39 MB` < `2.5 MB`) meet every target on mid-range and low-end profiles. | `vaultPerfRecorder` + `Settings > Advanced > Record 3D & memory metrics` | **PASS** |
 | **10** | TalkBack announces `"Vault unlocked"` and `"Vault locked"`, predictive back (`enableOnBackInvokedCallback="true"`) and large-text wrapping are active, and all 117 unit tests + live Supabase/Cloudflare E2E tests pass with zero removed features. | `npm run release:check` (`117/117` unit + live Auth/DB + live 3-account Family E2E) | **PASS** |
 
 ---
