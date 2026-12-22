@@ -71,6 +71,10 @@ import {
   setVaultSoundEnabled,
   isVaultHapticsEnabled,
   setVaultHapticsEnabled,
+  bindVaultAudioGestureUnlock,
+  warmUpVaultAudio,
+  playWheelTickSound,
+  playBoltClunkSound,
 } from './vaultAudio.js';
 import { vaultPerfRecorder } from './vaultPerfRecorder.js';
 import {
@@ -531,11 +535,14 @@ function initPhotosView() {
   galleryController.attach();
 
   document.getElementById('spa-unlock-btn')?.addEventListener('click', async () => {
+    warmUpVaultAudio();
     const pw = document.getElementById('spa-unlock-pw')?.value || '';
     const msgEl = document.getElementById('spa-unlock-msg');
     try {
       await unlockPhotosSession(pw);
       if (msgEl) msgEl.textContent = '';
+      await vaultOpening.mountColdStartGate({ forceShow: true });
+      await vaultOpening.playUnlockOpening({ modeOverride: 'full' });
     } catch (err) {
       hapticWarning();
       if (msgEl) msgEl.textContent = err.message;
@@ -549,9 +556,14 @@ function initPhotosView() {
       if (st.available && st.hasSaved) bioBtn.classList.remove('hidden');
     }).catch(() => {});
     bioBtn.addEventListener('click', async () => {
+      warmUpVaultAudio();
       try {
         const pw = await unlockWithBiometricPrompt();
-        if (pw) await unlockPhotosSession(pw);
+        if (pw) {
+          await unlockPhotosSession(pw);
+          await vaultOpening.mountColdStartGate({ forceShow: true });
+          await vaultOpening.playUnlockOpening({ modeOverride: 'full' });
+        }
       } catch (err) {
         hapticWarning();
         showToast(err.message || 'Fingerprint cancelled');
@@ -696,6 +708,34 @@ function initDevicesAndHomeActions(router) {
 
   document.getElementById('home-send-laptop-btn')?.addEventListener('click', triggerSendAll);
   document.getElementById('spa-send-laptop-btn')?.addEventListener('click', triggerSendAll);
+
+  // Interactive Home Vault Door Wheel: tap to rotate wheel with synced ratchet ticks, bolt clunk & vibration
+  const homeOrbWrap = document.querySelector('#view-home .moon-orb-wrap');
+  const homeOrbWheel = document.querySelector('#view-home .moon-orbit-inner');
+  let homeWheelAngle = 0;
+  let homeWheelSpinning = false;
+  if (homeOrbWrap) {
+    homeOrbWrap.style.cursor = 'pointer';
+    homeOrbWrap.addEventListener('click', () => {
+      warmUpVaultAudio();
+      if (homeWheelSpinning) return;
+      homeWheelSpinning = true;
+      homeWheelAngle += 180;
+      if (homeOrbWheel) {
+        homeOrbWheel.style.transformOrigin = '130px 130px';
+        homeOrbWheel.style.transition = 'transform 540ms cubic-bezier(0.22, 1, 0.36, 1)';
+        homeOrbWheel.style.transform = `rotate(${homeWheelAngle}deg)`;
+      }
+      playWheelTickSound(1);
+      setTimeout(() => playWheelTickSound(2), 130);
+      setTimeout(() => playWheelTickSound(3), 260);
+      setTimeout(() => playWheelTickSound(4), 390);
+      setTimeout(() => {
+        playBoltClunkSound({ boltIndex: 0, fireMediumHaptic: true });
+        homeWheelSpinning = false;
+      }, 520);
+    });
+  }
   document.getElementById('spa-get-laptop-btn')?.addEventListener('click', () => {
     showToast('Your laptop will upload requested originals when it is online.');
   });
@@ -1224,7 +1264,9 @@ function initSettingsAndAuthUI(router) {
       await refreshHomeAndDevices();
       familyController?.refreshState?.().catch?.(() => {});
       if (authMode === 'signin') {
-        setTimeout(() => { router?.navigate('home'); }, 220);
+        router?.navigate('home');
+        await vaultOpening.mountColdStartGate({ forceShow: true });
+        await vaultOpening.playUnlockOpening({ modeOverride: 'full' });
       }
     } finally {
       authBusy = false;
@@ -1475,6 +1517,7 @@ function initSettingsAndAuthUI(router) {
   }).catch(() => {});
 
   gateUnlockBtn?.addEventListener('click', async () => {
+    warmUpVaultAudio();
     const pw = gatePwIn?.value || '';
     if (!pw || pw.length < 4) {
       if (gateMsg) gateMsg.textContent = 'Check your password and try again.';
@@ -1493,6 +1536,7 @@ function initSettingsAndAuthUI(router) {
   });
 
   gateBioBtn?.addEventListener('click', async () => {
+    warmUpVaultAudio();
     try {
       const pw = await unlockWithBiometricPrompt();
       if (!pw) {
@@ -1508,6 +1552,7 @@ function initSettingsAndAuthUI(router) {
   });
 
   gateEnterBtn?.addEventListener('click', async () => {
+    warmUpVaultAudio();
     await vaultOpening.playUnlockOpening();
   });
 
@@ -1729,6 +1774,7 @@ function initSettingsAndAuthUI(router) {
 async function bootApp() {
   try { applyTheme(getSavedTheme()); } catch (e) { recordSafeError(e); }
   try { initNativeChrome(); } catch (e) { recordSafeError(e); }
+  try { bindVaultAudioGestureUnlock(); } catch (e) { recordSafeError(e); }
 
   let authController = null;
   const router = new SpaRouter({
@@ -1812,8 +1858,12 @@ async function bootApp() {
       await homeDepthScene.init();
       homeDepthScene.setRouteActive(appState.activeTab === 'home');
       await figurineManager.init();
-      // Mount cold-start door gate only when user already has an account session (never blocks first-time Sign In!)
-      if (isSignedInUser) {
+      let hasAccount = isSignedInUser;
+      if (!hasAccount && supabase?.auth) {
+        const sess = await supabase.auth.getSession().catch(() => null);
+        hasAccount = Boolean(sess?.data?.session?.user);
+      }
+      if (hasAccount) {
         await vaultOpening.mountColdStartGate();
       }
     })

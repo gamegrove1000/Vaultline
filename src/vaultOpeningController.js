@@ -19,6 +19,8 @@ import {
   playWheelTickSound,
   playBoltClunkSound,
   playDoorWhooshSound,
+  playDoorLockCloseSound,
+  warmUpVaultAudio,
   fireWarningJiggleFeedback,
 } from './vaultAudio.js';
 import { vaultPerfRecorder } from './vaultPerfRecorder.js';
@@ -320,8 +322,10 @@ export class VaultOpeningController {
     const onTapSkip = () => this.skipToHome150ms();
     els.overlay.addEventListener('pointerdown', onTapSkip, { once: true });
 
+    warmUpVaultAudio();
     const reduced = isReducedMotionPreferred();
-    const effectiveMode = reduced ? 'reduced_2d' : modeOverride || this.modeInfo.mode || 'full';
+    const baseMode = modeOverride || (this.modeInfo.mode === 'none' ? 'full' : this.modeInfo.mode) || 'full';
+    const effectiveMode = reduced ? 'reduced_2d' : baseMode;
 
     const finishAndClean = () => {
       els.overlay?.removeEventListener('pointerdown', onTapSkip);
@@ -374,16 +378,26 @@ export class VaultOpeningController {
         if (effectiveMode === 'quick') {
           const p = Math.min(1, elapsed / totalMs);
           const e = easeOutCubic(p);
-          if (!whooshPlayed) {
+          const quickWheelP = Math.min(1, elapsed / 320);
+          const quickDeg = easeInOutCubic(quickWheelP) * 90;
+          const qStep = Math.floor(quickDeg / 30);
+          if (qStep > lastTickStep && qStep <= 3) {
+            lastTickStep = qStep;
+            playWheelTickSound(qStep);
+          }
+          if (elapsed > 240 && !whooshPlayed) {
             whooshPlayed = true;
+            playBoltClunkSound({ boltIndex: 0, fireMediumHaptic: true });
             playDoorWhooshSound();
           }
           if (this.webglCtrl) {
+            this.webglCtrl.rig.wheelGroup.rotation.z = (quickDeg * Math.PI) / 180;
             this.webglCtrl.rig.doorPivot.rotation.y = -0.36 - e * 0.95;
             this.webglCtrl.rig.spillGlowMat.opacity = Math.min(0.9, 0.35 + e * 0.6);
             this.webglCtrl.camera.position.z = 4.55 - e * 3.1;
             this.webglCtrl.render();
           } else if (els.svgDoorGroup) {
+            if (els.svgWheel) els.svgWheel.style.transform = `rotate(${quickDeg}deg)`;
             els.svgDoorGroup.style.transform = `scale(${1 + e * 0.32})`;
           }
           if (p > 0.72) {
@@ -405,7 +419,7 @@ export class VaultOpeningController {
         const tickStep = Math.floor(wheelDeg / 30);
         if (tickStep > lastTickStep && tickStep <= 6) {
           lastTickStep = tickStep;
-          playWheelTickSound();
+          playWheelTickSound(tickStep);
         }
 
         // 2. 12 Bolts retract 40ms apart starting at 420ms (420ms .. 900ms)
@@ -414,7 +428,7 @@ export class VaultOpeningController {
           const bP = Math.max(0, Math.min(1, (elapsed - bStart) / 110));
           if (bP > 0.1 && !firedBolts.has(b)) {
             firedBolts.add(b);
-            playBoltClunkSound({ fireMediumHaptic: b === 0 || b === 11 });
+            playBoltClunkSound({ boltIndex: b, fireMediumHaptic: b === 0 || b === 11 });
           }
           if (this.webglCtrl) {
             this.webglCtrl.rig.setBoltExtension(b, 1 - easeOutCubic(bP));
@@ -517,10 +531,16 @@ export class VaultOpeningController {
 
     const dur = 800;
     const t0 = performance.now();
+    let lastCloseTick = 0;
     await new Promise((resolve) => {
       const step = (now) => {
         const p = Math.min(1, (now - t0) / dur);
         const e = easeInOutCubic(p);
+        const closeStep = Math.floor(p * 3);
+        if (closeStep > lastCloseTick && closeStep <= 3) {
+          lastCloseTick = closeStep;
+          playWheelTickSound(3 - closeStep);
+        }
         els.overlay.style.opacity = String(Math.min(1, p * 2.5).toFixed(3));
         if (this.webglCtrl) {
           this.webglCtrl.rig.doorPivot.rotation.y = -1.1 * (1 - e);
@@ -538,7 +558,7 @@ export class VaultOpeningController {
       requestAnimationFrame(step);
     });
 
-    playBoltClunkSound({ fireMediumHaptic: true });
+    playDoorLockCloseSound();
     return { closed: true, durationMs: dur };
   }
 }

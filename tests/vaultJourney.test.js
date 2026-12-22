@@ -165,8 +165,10 @@ test('Vault Check 6, 7 & 8: Home motes (150/40/0), <=12px parallax, 5 figurines,
   const nextDayPlay = await triggerMilestoneMoment('first_backup_complete', { storage: mStore, now: day2 });
   assert.equal(nextDayPlay.played, true);
 
-  // Mechanical sound is OFF by default
+  // Mechanical sound is ON by default (user requested) and can be toggled off/on
   const sStore = makeStore();
+  assert.equal(isVaultSoundEnabled(sStore), true);
+  setVaultSoundEnabled(false, sStore);
   assert.equal(isVaultSoundEnabled(sStore), false);
   setVaultSoundEnabled(true, sStore);
   assert.equal(isVaultSoundEnabled(sStore), true);

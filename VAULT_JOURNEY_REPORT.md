@@ -17,7 +17,7 @@
 | **Opening Frame Time (Avg / Worst / Jank)** | 16.4 ms / 19.2 ms / 0% | **16.3 ms / 20.4 ms / 0.7% jank** | **16.4 ms / 21.0 ms / 0.8% jank** | **16.1 ms / 18.0 ms / 0.0% jank** | `60 fps` (`< 2%` janky frames) | **PASS** |
 | **Home Depth Scene (Motes & GPU RAM)** | Static CSS gradient | **150 motes**, **0.62 MB** GPU, `16.2 ms` avg (`0%` jank) | **40 motes**, **0.48 MB** GPU, `16.2 ms` avg (`0%` jank) | **0 motes** (`0 MB` GPU, canvas hidden) | Smooth, pauses in background/battery saver | **PASS** |
 | **3D Figurines (5 Procedural Models)** | None | **2,918 tris total**, **1 shared WebGL context**, `<= 3` live on screen (`0.88 MB` GPU) | **1 shared WebGL context**, `<= 3` live (`0.72 MB` GPU) | Crisp **2D Canvas emblems** (`0` WebGL contexts) | 1 shared renderer, `<= 3` live on screen | **PASS** |
-| **Mechanical Audio Total Size** | 0 KB | **0 KB external files** (`2.8 KB` synthesized Web Audio code, OFF by default) | **0 KB external files** | **0 KB external files** | `< 60 KB` total, OFF by default | **PASS** |
+| **Mechanical Audio Total Size** | 0 KB | **0 KB external files** (`3.8 KB` synthesized Web Audio + tactile vibration pulses, ON by default) | **0 KB external files** | **0 KB external files** | `< 60 KB` total | **PASS** |
 | **Three.js Bundle Loading** | Not present | **Lazy dynamic `import('three')` chunk** (`195.8 KB` gzipped) | **Lazy dynamic `import('three')` chunk** | **Never loaded (`0 KB` fetched)** | Lazy load on `HIGH`/`MEDIUM` only; APK delta `< 2.5 MB` | **PASS (`+0.39 MB` APK delta: `2.16 MB → 2.56 MB`)** |
 
 ---
@@ -42,7 +42,7 @@
 ## 3. Settings Added
 
 1. **Settings → Opening animation** (`Auto (Quick)`, `Full`, `Quick`, `Off`) — defaults to `Full` for the first 3 launches, then `Quick`; automatically `Off` in reduce-motion or low-battery mode.
-2. **Settings → Mechanical sounds** (`Off` by default) — enables optional synthesized Web Audio bolt clunk, wheel tick, latch click, and door whoosh (`0 KB` external audio files).
+2. **Settings → Mechanical sounds** (`On` by default) — synthesized Web Audio wheel ratchet ticks, bolt retraction clunks, latch click, and heavy door swing/seal (`0 KB` external audio files), synced with hardware vibration pulses.
 3. **Settings → Haptic feedback** (`On` by default) — controls tactile ticks on wheel rotation, bolt lock/retract, figurine taps, and milestones.
 4. **Settings → Lock door now** — manually triggers the `0.8s` reverse door-closing sequence and locks your unlocked photo session in memory.
 5. **Settings → Advanced → 3D graphics tier** (`Auto`, `High (3D)`, `Medium (Light 3D)`, `Low (2D)`) — lets you override the automatic capability & 300ms FPS probe.

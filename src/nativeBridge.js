@@ -51,9 +51,51 @@ export async function hapticWarning() {
     if (Capacitor.isNativePlatform()) {
       await Haptics.notification({ type: NotificationType.Warning });
     } else if (navigator.vibrate) {
-      navigator.vibrate([20, 40, 20]);
+      navigator.vibrate([25, 40, 30]);
     }
   } catch {
     // ignore
+  }
+}
+
+export async function vibrateMechanicalTick(durationMs = 20) {
+  try {
+    if (Capacitor.isNativePlatform()) {
+      await Haptics.vibrate({ duration: durationMs });
+    } else if (typeof navigator !== 'undefined' && navigator.vibrate) {
+      navigator.vibrate(durationMs);
+    }
+  } catch {
+    await hapticLight();
+  }
+}
+
+export async function vibrateMechanicalClunk(durationMs = 40) {
+  try {
+    if (Capacitor.isNativePlatform()) {
+      await Haptics.vibrate({ duration: durationMs });
+    } else if (typeof navigator !== 'undefined' && navigator.vibrate) {
+      navigator.vibrate(durationMs);
+    }
+  } catch {
+    await hapticSuccess();
+  }
+}
+
+export async function vibrateMechanicalPattern(pattern = [26, 28, 38, 28, 58]) {
+  try {
+    if (Capacitor.isNativePlatform()) {
+      for (let i = 0; i < pattern.length; i += 1) {
+        const ms = pattern[i];
+        if (i % 2 === 0) {
+          await Haptics.vibrate({ duration: ms });
+        }
+        await new Promise((r) => setTimeout(r, ms));
+      }
+    } else if (typeof navigator !== 'undefined' && navigator.vibrate) {
+      navigator.vibrate(pattern);
+    }
+  } catch {
+    await hapticSuccess();
   }
 }
