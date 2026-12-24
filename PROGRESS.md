@@ -228,4 +228,8 @@
   - Preserved the pre-existing `src/vaultDoorScene.js` improvements and aligned `tests/vaultJourney.test.js:49,51` (`0.92` -> `0.90`, `1.15` -> `1.18`) to match `bolt.userData.retractedRadius = 0.90`.
   - Removed obsolete tracked log files `crash.log` and `phone_launch.log` via `git rm` (leaving `Vaultline-Release.apk` until Part 3).
   - Verified `npm.cmd test` passes **117/117** tests (0 failures).
-- **Next:** Part 2 (`src/legacyCrypto.js` centralization + `tests/legacyCrypto.test.js` regression proof).
+- **Part 2 (`legacyCrypto` Centralization & Legacy Decryption Tests) — Complete:**
+  - Created `src/legacyCrypto.js` containing the `"LEGACY: do not rename, it would break decryption"` comment and exporting all legacy file/meta/wrap magic headers, `LEGACY_KEY_CHECK_PLAINTEXT`, `LEGACY_KEY_CHECK_AAD`, `LEGACY_KDF_CONTEXT_FILE`, `LEGACY_KDF_CONTEXT_META`, `LEGACY_RECOVERY_AUTH_PREFIX`, worker compatibility keys/peppers, and legacy storage/host migration prefixes.
+  - Updated `src/crypto.js` to import all format/KDF/key-check constants from `src/legacyCrypto.js` and removed all remaining legacy brand literals (`subern_flag_legacy_crypto`, error text) with zero logic changes.
+  - Added `tests/legacyCrypto.test.js` proving raw byte-exact `VLT1`, `VLT2`, `VLT3`, `VLTM`, `VLM3`, `VLTW`, `keyCheck`, and `recovery_auth_hash` blobs still decrypt and verify identically.
+- **Next:** Part 3 (Android & iOS Native App rename to `com.subern.app`).

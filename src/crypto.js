@@ -1,19 +1,31 @@
 import sodium from 'libsodium-wrappers-sumo';
 import { entropyToMnemonic, mnemonicToEntropy } from '@scure/bip39';
 import { wordlist } from '@scure/bip39/wordlists/english.js';
+import {
+  LEGACY_FILE_MAGIC_V1,
+  LEGACY_FILE_MAGIC_V2,
+  FILE_MAGIC_V3,
+  LEGACY_META_MAGIC_V1,
+  META_MAGIC_V3,
+  WRAP_KEY_MAGIC,
+  LEGACY_KEY_CHECK_PLAINTEXT,
+  LEGACY_KEY_CHECK_AAD,
+  LEGACY_KDF_CONTEXT_FILE,
+  LEGACY_KDF_CONTEXT_META,
+} from './legacyCrypto.js';
 
 export const CHUNK_SIZE = 4 * 1024 * 1024; // 4 MB plaintext chunks
 
-const MAGIC_HEADER = new TextEncoder().encode('VLT1'); // v1: single-shot XChaCha20-Poly1305
-const STREAM_HEADER = new TextEncoder().encode('VLT2'); // v2: 4 MB chunked secretstream (legacy per-batch salt)
-const STREAM_V3_HEADER = new TextEncoder().encode('VLT3'); // v3: per-file KDF subkey from accountKey (zero Argon2 per file)
-const META_HEADER = new TextEncoder().encode('VLTM'); // legacy encrypted metadata header
-const META_V3_HEADER = new TextEncoder().encode('VLM3'); // v3: per-item KDF subkey metadata (zero Argon2 per item)
-const WRAP_HEADER = new TextEncoder().encode('VLTW'); // 4-byte wrapped master key header
-const KEY_CHECK_PLAINTEXT = new TextEncoder().encode('VAULTLINE_KEY_OK');
-const KEY_CHECK_AAD = new TextEncoder().encode('VLT_CHECK');
-const KDF_CONTEXT_FILE = 'VLT3FILE'; // 8-byte libsodium KDF context
-const KDF_CONTEXT_META = 'VLT3META'; // 8-byte libsodium KDF context
+const MAGIC_HEADER = new TextEncoder().encode(LEGACY_FILE_MAGIC_V1); // v1: single-shot XChaCha20-Poly1305
+const STREAM_HEADER = new TextEncoder().encode(LEGACY_FILE_MAGIC_V2); // v2: 4 MB chunked secretstream (legacy per-batch salt)
+const STREAM_V3_HEADER = new TextEncoder().encode(FILE_MAGIC_V3); // v3: per-file KDF subkey from accountKey (zero Argon2 per file)
+const META_HEADER = new TextEncoder().encode(LEGACY_META_MAGIC_V1); // legacy encrypted metadata header
+const META_V3_HEADER = new TextEncoder().encode(META_MAGIC_V3); // v3: per-item KDF subkey metadata (zero Argon2 per item)
+const WRAP_HEADER = new TextEncoder().encode(WRAP_KEY_MAGIC); // 4-byte wrapped master key header
+const KEY_CHECK_PLAINTEXT = new TextEncoder().encode(LEGACY_KEY_CHECK_PLAINTEXT);
+const KEY_CHECK_AAD = new TextEncoder().encode(LEGACY_KEY_CHECK_AAD);
+const KDF_CONTEXT_FILE = LEGACY_KDF_CONTEXT_FILE; // 8-byte libsodium KDF context
+const KDF_CONTEXT_META = LEGACY_KDF_CONTEXT_META; // 8-byte libsodium KDF context
 
 let legacyPerFileArgon2Flag = false;
 
@@ -21,8 +33,8 @@ export function setLegacyPerFileArgon2Flag(enabled) {
   legacyPerFileArgon2Flag = Boolean(enabled);
   try {
     if (typeof localStorage !== 'undefined') {
-      if (legacyPerFileArgon2Flag) localStorage.setItem('vaultline_flag_legacy_crypto', '1');
-      else localStorage.removeItem('vaultline_flag_legacy_crypto');
+      if (legacyPerFileArgon2Flag) localStorage.setItem('subern_flag_legacy_crypto', '1');
+      else localStorage.removeItem('subern_flag_legacy_crypto');
     }
   } catch {
     // ignore in Node tests
@@ -31,7 +43,7 @@ export function setLegacyPerFileArgon2Flag(enabled) {
 
 export function isLegacyPerFileArgon2Enabled() {
   try {
-    if (typeof localStorage !== 'undefined' && localStorage.getItem('vaultline_flag_legacy_crypto') === '1') {
+    if (typeof localStorage !== 'undefined' && localStorage.getItem('subern_flag_legacy_crypto') === '1') {
       return true;
     }
   } catch {
@@ -226,7 +238,7 @@ export async function encryptFileStream(file, password, prederived = null, onChu
       await onChunk(framed);
     }
 
-    return { originalSize: file.size, encryptedSize, format: useV3 ? 'VLT3' : 'VLT2' };
+    return { originalSize: file.size, encryptedSize, format: useV3 ? FILE_MAGIC_V3 : LEGACY_FILE_MAGIC_V2 };
   } finally {
     if (ownsKey) sodium.memzero(key);
   }
@@ -272,7 +284,7 @@ async function decryptV1Blob(blob, password, keyCache) {
   const minLen = headerLen + saltLen + nonceLen + sodium.crypto_aead_xchacha20poly1305_ietf_ABYTES;
 
   if (data.length < minLen) {
-    throw new Error('This file is not a valid Vaultline encrypted image.');
+    throw new Error('This file is not a valid Subern encrypted image.');
   }
 
   let offset = headerLen;
@@ -319,7 +331,7 @@ async function decryptV2Blob(blob, password, keyCache) {
   const prefixLen = headerLen + saltLen + streamHeaderLen;
 
   if (blob.size < prefixLen + 4) {
-    throw new Error('This file is not a valid Vaultline encrypted file.');
+    throw new Error('This file is not a valid Subern encrypted file.');
   }
 
   const prefix = new Uint8Array(await blob.slice(0, prefixLen).arrayBuffer());
@@ -407,7 +419,7 @@ async function decryptV3Blob(blob, accountKey) {
   const prefixLen = headerLen + subkeyIdLen + streamHeaderLen;
 
   if (blob.size < prefixLen + 4) {
-    throw new Error('This file is not a valid Vaultline encrypted file.');
+    throw new Error('This file is not a valid Subern encrypted file.');
   }
 
   const prefix = new Uint8Array(await blob.slice(0, prefixLen).arrayBuffer());
@@ -483,23 +495,23 @@ export async function decryptImageBlob(blob, passwordOrKey, keyCache = null) {
   await sodium.ready;
 
   if (blob.size < 4) {
-    throw new Error('This file is not a valid Vaultline encrypted image.');
+    throw new Error('This file is not a valid Subern encrypted image.');
   }
 
   const magic = new TextDecoder().decode(new Uint8Array(await blob.slice(0, 4).arrayBuffer()));
-  if (magic === 'VLT3') {
+  if (magic === FILE_MAGIC_V3) {
     const accountKey = extractAccountKey(passwordOrKey);
     return decryptV3Blob(blob, accountKey);
   }
   const password = typeof passwordOrKey === 'string' ? passwordOrKey : passwordOrKey?.password;
-  if (magic === 'VLT1') {
+  if (magic === LEGACY_FILE_MAGIC_V1) {
     return decryptV1Blob(blob, password, keyCache);
   }
-  if (magic === 'VLT2') {
+  if (magic === LEGACY_FILE_MAGIC_V2) {
     return decryptV2Blob(blob, password, keyCache);
   }
 
-  throw new Error('This file is not a valid Vaultline encrypted image.');
+  throw new Error('This file is not a valid Subern encrypted image.');
 }
 
 /**
@@ -781,15 +793,15 @@ export async function decryptMetadata(blob, passwordOrKey, keyCache = null) {
   await sodium.ready;
 
   const data = new Uint8Array(await blob.arrayBuffer());
-  if (data.length < 4) throw new Error('This file is not valid Vaultline encrypted metadata.');
+  if (data.length < 4) throw new Error('This file is not valid Subern encrypted metadata.');
   const magic = new TextDecoder().decode(data.slice(0, 4));
   const nonceLen = sodium.crypto_aead_xchacha20poly1305_ietf_NPUBBYTES;
 
-  if (magic === 'VLM3') {
+  if (magic === META_MAGIC_V3) {
     const accountKey = extractAccountKey(passwordOrKey);
     if (!accountKey) throw new Error('Unlocked account key is required for VLM3 metadata.');
     const minLen = 4 + 8 + nonceLen + sodium.crypto_aead_xchacha20poly1305_ietf_ABYTES;
-    if (data.length < minLen) throw new Error('This file is not valid Vaultline encrypted metadata.');
+    if (data.length < minLen) throw new Error('This file is not valid Subern encrypted metadata.');
     const subkeyId = readSubkeyId(data.slice(4, 12));
     const nonce = data.slice(12, 12 + nonceLen);
     const ciphertext = data.slice(12 + nonceLen);
@@ -816,8 +828,8 @@ export async function decryptMetadata(blob, passwordOrKey, keyCache = null) {
   const saltLen = sodium.crypto_pwhash_SALTBYTES;
   const minLen = headerLen + saltLen + nonceLen + sodium.crypto_aead_xchacha20poly1305_ietf_ABYTES;
 
-  if (data.length < minLen || magic !== 'VLTM') {
-    throw new Error('This file is not valid Vaultline encrypted metadata.');
+  if (data.length < minLen || magic !== LEGACY_META_MAGIC_V1) {
+    throw new Error('This file is not valid Subern encrypted metadata.');
   }
 
   let offset = headerLen;
