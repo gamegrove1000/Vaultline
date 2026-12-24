@@ -3,19 +3,27 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Vaultline — Privacy Policy</title>
+    <title>Subern — Privacy Policy</title>
     <link rel="stylesheet" href="/src/styles/base.css" />
   </head>
   <body style="padding:24px 16px; max-width:680px; margin:0 auto;">
     <main style="display:flex; flex-direction:column; gap:16px;">
-      <a href="/index.html#/settings" class="v-btn v-btn--sm" style="align-self:flex-start;">Back to Vaultline</a>
+      <a href="/index.html#/settings" class="v-btn v-btn--sm" style="align-self:flex-start;">Back to Subern</a>
       <h1 class="v-display-xl">Privacy Policy</h1>
       <div class="v-card" style="display:flex; flex-direction:column; gap:10px;">
-        <p style="margin:0;"><strong>Private by Design:</strong> Every photo, video, and note is locked on your device before leaving it. Vaultline cannot see your photos or recover lost Keys.</p>
+        <p style="margin:0;"><strong>Private by Design:</strong> Every photo, video, and note is locked on your device before leaving it. In default Private mode, Subern cannot see your photos or recover lost Keys.</p>
+        <p id="privacy-easy-recovery-clause" class="hidden" style="margin:0; padding:10px 12px; border-radius:10px; background:var(--bg-elevated);"><strong>Easy Recovery (Opt-In Active):</strong> You have turned on Easy Recovery. A copy of your photo key is wrapped with a Subern server-held secret so we can help you get your photos back after a verified email password reset. This means our service could technically unlock your photos, though they remain locked from other people, and every recovery use is logged. You can turn Easy Recovery off at any time in Settings to delete the server copy.</p>
         <p style="margin:0;"><strong>What We Store:</strong> Your account email, locked key wrapper, locked file sizes, verification checks, and connected device names needed to move your files safely.</p>
         <p style="margin:0;"><strong>No Ad Trackers:</strong> Zero third-party advertising trackers.</p>
         <p style="margin:0;"><strong>Account Deletion:</strong> Delete your account and all cloud files, previews, and database rows anytime in Settings or on our deletion page.</p>
       </div>
     </main>
+    <script>
+      try {
+        if (localStorage.getItem('subern_easy_recovery_enabled_v1') === 'true') {
+          document.getElementById('privacy-easy-recovery-clause')?.classList.remove('hidden');
+        }
+      } catch {}
+    </script>
   </body>
 </html>
