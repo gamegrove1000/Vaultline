@@ -11,7 +11,7 @@ import {
   wrapGroupKeyForMember,
 } from './familyBackend.js';
 import { showToast } from './uiFeedback.js';
-import { triggerMilestoneMoment } from './milestones.js';
+import { triggerMilestoneMoment, playWelcomeToTheFamily } from './milestones.js';
 import { hapticLight, hapticSuccess, hapticWarning } from './nativeBridge.js';
 import {
   isCompleteJoinCode,
@@ -327,6 +327,10 @@ export function initFamilyUi({ familyClient = new RealFamilyClient(), onDestinat
           if (joinStatusEl) joinStatusEl.textContent = '';
         } else {
           hapticSuccess();
+          playWelcomeToTheFamily({
+            joinId: res.group_id || currentGroupId || rawCode.trim(),
+            familyName: res.group_name || 'Your Family',
+          }).catch(() => {});
           showWelcomeMoment({
             id: res.group_id || currentGroupId || rawCode,
             kind: 'group',
@@ -446,6 +450,10 @@ export function initFamilyUi({ familyClient = new RealFamilyClient(), onDestinat
           if (laptopJoinStatus) laptopJoinStatus.textContent = '';
         } else {
           hapticSuccess();
+          playWelcomeToTheFamily({
+            joinId: res.laptop_id || currentLaptopId || rawCode.trim(),
+            familyName: res.laptop_name || 'Family Laptop',
+          }).catch(() => {});
           showWelcomeMoment({
             id: res.laptop_id || currentLaptopId || rawCode,
             kind: 'laptop',

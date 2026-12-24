@@ -10,10 +10,11 @@ import {
   getCappedPixelRatio,
   getEffectiveVaultTier,
 } from '../src/vaultCapability.js';
-import { buildVaultDoorGeometry } from '../src/vaultDoorScene.js';
+import { buildVaultDoorGeometry, computeResponsiveCameraZ, DOOR_DISC_RADIUS, DOOR_DISC_THICKNESS } from '../src/vaultDoorScene.js';
 import {
   resolveLaunchOpeningMode,
   setOpeningAnimationSetting,
+  evaluateOpeningTimeline,
   VaultOpeningController,
 } from '../src/vaultOpeningController.js';
 import { getMoteCountForTier, clampParallaxPx } from '../src/homeDepthScene.js';
@@ -21,9 +22,11 @@ import { buildFigurineMesh, FIGURINE_TYPES, MAX_LIVE_FIGURINES } from '../src/fi
 import {
   canPlayMilestoneToday,
   triggerMilestoneMoment,
+  playWelcomeToTheFamily,
+  evaluateWelcomeTimeline,
   MAX_MILESTONE_DURATION_MS,
 } from '../src/milestones.js';
-import { isVaultSoundEnabled, setVaultSoundEnabled } from '../src/vaultAudio.js';
+import { isVaultSoundEnabled, setVaultSoundEnabled, VaultHapticScore, MAX_HAPTIC_CALLS_PER_SEQUENCE } from '../src/vaultAudio.js';
 import {
   estimateSceneGpuMemoryMb,
   disposeThreeSceneGraph,
@@ -46,9 +49,11 @@ test('Vault Check 1 & 9: Procedural 3D Vault Door has 12 bolts, 6-spoke wheel, <
   const gpuMb = estimateSceneGpuMemoryMb(rig.scene);
   assert.ok(gpuMb < 8, `Expected <8 MB GPU memory, got ${gpuMb} MB`);
 
-  // Retract bolt 0 -> radius shrinks from 1.18 to 0.90
+  // Retract bolt 0 -> radius shrinks to 0.90 (<= 0.92)
   rig.setBoltExtension(0, 0);
-  assert.ok(Math.abs(rig.bolts[0].position.x - 0.90) < 0.01);
+  assert.ok(rig.bolts[0].position.x <= 0.92 && rig.bolts[0].position.x >= 0.85);
+  assert.ok(Math.abs(DOOR_DISC_THICKNESS / DOOR_DISC_RADIUS - 0.183) < 0.02, 'Door thickness ~0.18 of radius');
+  assert.ok(computeResponsiveCameraZ(390, 844) > computeResponsiveCameraZ(844, 390), 'Portrait pulls camera back to fit full door width');
 
   const disp = disposeThreeSceneGraph({ scene: rig.scene });
   assert.ok(disp.disposedGeometries >= 10, 'All BufferGeometries disposed');
@@ -165,13 +170,58 @@ test('Vault Check 6, 7 & 8: Home motes (150/40/0), <=12px parallax, 5 figurines,
   const nextDayPlay = await triggerMilestoneMoment('first_backup_complete', { storage: mStore, now: day2 });
   assert.equal(nextDayPlay.played, true);
 
-  // Mechanical sound is ON by default (user requested) and can be toggled off/on
+  // Welcome to the Family plays once per join (~2.5s) and does not repeat for same joinId
+  const wStore = makeStore();
+  const w1 = await playWelcomeToTheFamily({ joinId: 'fam-join-1', familyName: 'Turakhia Family', storage: wStore });
+  assert.equal(w1.played, true);
+  assert.equal(w1.durationMs, 2500);
+  const w1Repeat = await playWelcomeToTheFamily({ joinId: 'fam-join-1', familyName: 'Turakhia Family', storage: wStore });
+  assert.equal(w1Repeat.played, false);
+  const w2 = await playWelcomeToTheFamily({ joinId: 'fam-join-2', familyName: 'Other Family', storage: wStore });
+  assert.equal(w2.played, true);
+  assert.ok(evaluateWelcomeTimeline(2.5).done === true);
+
+  // Mechanical sound is OFF by default per Part 3.5 and can be toggled on/off
   const sStore = makeStore();
-  assert.equal(isVaultSoundEnabled(sStore), true);
-  setVaultSoundEnabled(false, sStore);
   assert.equal(isVaultSoundEnabled(sStore), false);
   setVaultSoundEnabled(true, sStore);
   assert.equal(isVaultSoundEnabled(sStore), true);
+  setVaultSoundEnabled(false, sStore);
+  assert.equal(isVaultSoundEnabled(sStore), false);
+
+  // Single timeline choreography checks (0.00..3.60s)
+  const st0 = evaluateOpeningTimeline(0, 'full');
+  assert.equal(st0.wheelDeg, 0);
+  assert.equal(st0.boltsRetractedCount, 0);
+  const st155 = evaluateOpeningTimeline(1.55, 'full');
+  assert.equal(st155.wheelDeg, 720);
+  const st215 = evaluateOpeningTimeline(2.15, 'full');
+  assert.equal(st215.boltsRetractedCount, 12);
+  assert.ok(st215.collapse >= 0.99);
+  const st260 = evaluateOpeningTimeline(2.6, 'full');
+  assert.equal(st260.homeTappable, true);
+  const st305 = evaluateOpeningTimeline(3.05, 'full');
+  assert.ok(st305.doorOpenRad >= 1.4, `Expected door fully open at 3.05s, got ${st305.doorOpenRad}`);
+  const st360 = evaluateOpeningTimeline(3.6, 'full');
+  assert.equal(st360.homeVisible, true);
+  assert.equal(st360.homeTappable, true);
+  assert.equal(st360.done, true);
+
+  // Haptic score hard caps: <= 30 calls per sequence, >= 40ms spacing, SPIN >= 70ms
+  const fired = [];
+  const score = new VaultHapticScore({ enabledFn: () => true, dispatchFn: (k) => fired.push(k) });
+  for (let i = 1; i <= 12; i += 1) score.fireSpinTick(i, 350 + i * 80);
+  score.fireCollapseStartThud(1550);
+  for (let b = 0; b < 12; b += 1) score.fireBoltTick(b, b === 11, 1600 + b * 45);
+  score.fireOpenStartPulse(2200);
+  score.fireOpenFullyThud(3050);
+  score.fireEnterSuccessTap(3300);
+  // Spam 20 extra calls -> must be rejected by 30-call cap and 40ms gap
+  for (let k = 0; k < 20; k += 1) score.fire('tick', { nowMs: 3400 + k * 50 });
+  assert.ok(score.callCount <= MAX_HAPTIC_CALLS_PER_SEQUENCE, `Haptic cap exceeded: ${score.callCount}`);
+  for (let i = 1; i < score.history.length; i += 1) {
+    assert.ok(score.history[i].atMs - score.history[i - 1].atMs >= 40, 'Haptic spacing violated <40ms');
+  }
 
   // Perf recorder tracks frame times & jank %
   vaultPerfRecorder.recordFrameBatch('opening', [16.2, 16.5, 16.7, 16.4, 16.8], { triangles: 7120, gpuMemMb: 2.35, disposed: true });

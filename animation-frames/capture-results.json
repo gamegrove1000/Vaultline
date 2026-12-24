@@ -1,0 +1,88 @@
+{
+  "checks": {
+    "portrait_face_on_t0": {
+      "pass": true,
+      "ratio": 1,
+      "bounds": {
+        "widthPx": 308.29,
+        "heightPx": 308.29,
+        "ratio": 1,
+        "widthFraction": 0.7905,
+        "heightFraction": 0.3653,
+        "viewportWidth": 390,
+        "viewportHeight": 844
+      }
+    },
+    "wheel_720_at_1_55": {
+      "pass": true,
+      "wheelDeg": 720
+    },
+    "bolts_retracted_at_2_15": {
+      "pass": true,
+      "boltsRetractedCount": 12,
+      "collapse": 1
+    },
+    "home_tappable_at_2_60": {
+      "pass": true
+    },
+    "door_open_at_3_05": {
+      "pass": true,
+      "doorOpenRad": 1.44
+    },
+    "home_visible_tappable_at_3_60": {
+      "pass": true,
+      "overlayHidden": true,
+      "uploadVisible": true
+    },
+    "landscape_face_on_t0": {
+      "pass": true,
+      "ratio": 1,
+      "bounds": {
+        "widthPx": 266.91,
+        "heightPx": 266.91,
+        "ratio": 1,
+        "widthFraction": 0.3162,
+        "heightFraction": 0.6844,
+        "viewportWidth": 844,
+        "viewportHeight": 390
+      }
+    }
+  },
+  "frames": [
+    "high-t0.00.png",
+    "high-t0.35.png",
+    "high-t0.80.png",
+    "high-t1.20.png",
+    "high-t1.55.png",
+    "high-t1.85.png",
+    "high-t2.15.png",
+    "high-t2.60.png",
+    "high-t3.05.png",
+    "high-t3.50.png",
+    "low-t0.00.png",
+    "low-t0.35.png",
+    "low-t0.80.png",
+    "low-t1.20.png",
+    "low-t1.55.png",
+    "low-t1.85.png",
+    "low-t2.15.png",
+    "low-t2.60.png",
+    "low-t3.05.png",
+    "low-t3.50.png"
+  ],
+  "metrics": {
+    "tabSwitch": {
+      "frames": 21,
+      "avgMs": 16.67,
+      "worstMs": 16.8,
+      "jankPct": 0
+    },
+    "sheetDrag": {
+      "frames": 18,
+      "avgMs": 18.28,
+      "worstMs": 50,
+      "jankPct": 5.56
+    }
+  },
+  "contactSheet": "C:\\Users\\Param Turakhia\\.gemini\\antigravity\\worktrees\\16c02984-0ac7-4936-8662-d5fc85cf590a\\subagent-Living-Sky-UI---3D-Vault-Door-Specialist-self-a18b8463\\animation-frames\\opening-contact-sheet.png"
+}

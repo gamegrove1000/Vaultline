@@ -2,7 +2,7 @@
  * PART 1 & PART 2: Procedural Low-Poly 3D Vault Door Scene (Three.js, Zero External Models).
  *
  * Orientation & Responsive Fit Guarantees:
- * - Front face normal points strictly toward +Z (0, 0, +1) at rest: completely FACE-ON like the Subern logo.
+ * - Front face normal points strictly toward +Z (0, 0, +1) at rest: completely FACE-ON like the Vaultline logo.
  * - Door disc thickness is ~0.183 of its radius (radius 1.20, thickness 0.22 — substantial, never razor-thin).
  * - Camera sits on +Z looking at (0, 0, 0) with a 38° vertical FOV (within 35°–40° spec).
  * - Responsive camera distance `computeResponsiveCameraZ` fits the full outer frame diameter (2.96 units)
@@ -293,7 +293,7 @@ export function buildVaultDoorGeometry(THREE, { tier = 'high' } = {}) {
   bevelRim.position.z = DOOR_DISC_THICKNESS * 0.5; // +0.11
   doorBody.add(bevelRim);
 
-  // Deep-red Subern medallion face plate
+  // Deep-red Vaultline medallion face plate
   const innerCrimsonPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.86, 0.04, segs), matDeepRed);
   innerCrimsonPlate.rotation.x = Math.PI / 2;
   innerCrimsonPlate.position.z = 0.105;
@@ -392,7 +392,7 @@ export function buildVaultDoorGeometry(THREE, { tier = 'high' } = {}) {
     trails.push(trail);
   }
 
-  // Central Hub & Keyhole (matching Subern splash & logo!)
+  // Central Hub & Keyhole (matching Vaultline splash & logo!)
   const hubCap = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.085, 24), matDeepRed);
   hubCap.rotation.x = Math.PI / 2;
   wheelGroup.add(hubCap);

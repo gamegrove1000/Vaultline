@@ -3,7 +3,7 @@ import { migrateSyncStorage, migrateAsyncStorage } from './storageMigration.js';
 migrateSyncStorage();
 import { LEGACY_RECOVERY_AUTH_PREFIX } from './legacyCrypto.js';
 import { getStorageApiUrl, MISSING_STORAGE_API_URL_MESSAGE } from './config.js';
-import { applyTheme, getSavedTheme } from './theme.js';
+import { applyTheme, getSavedTheme, applyAppearance, getAppearanceSetting, startLivingSkyClock } from './theme.js';
 import { initSharedRuntime, appState, lockSessionKeys } from './appState.js';
 import { SpaRouter } from './spaRouter.js';
 import { initNativeChrome, hideSplashWhenReady, hapticLight, hapticSuccess, hapticWarning } from './nativeBridge.js';
@@ -97,7 +97,7 @@ import {
 } from './vaultOpeningController.js';
 import { HomeDepthSceneController } from './homeDepthScene.js';
 import { SharedFigurineManager } from './figurines.js';
-import { triggerMilestoneMoment } from './milestones.js';
+import { triggerMilestoneMoment, playWelcomeToTheFamily } from './milestones.js';
 import {
   isVaultSoundEnabled,
   setVaultSoundEnabled,
@@ -109,6 +109,9 @@ import {
   playBoltClunkSound,
 } from './vaultAudio.js';
 import { vaultPerfRecorder } from './vaultPerfRecorder.js';
+import { initSpringBottomSheets } from './bottomSheet.js';
+import { PhotosTimeScrubber, MONTH_NAMES, buildDateAnchorsFromRows } from './timeScrubber.js';
+import { animateTabTransition } from './smoothMotion.js';
 import {
   isOnboardingComplete,
   markOnboardingComplete,
@@ -644,6 +647,59 @@ function initPhotosView() {
 
   document.getElementById('photos-share-top-btn')?.addEventListener('click', () => {
     showToast('Long-press any photo to select and share.');
+  });
+
+  // Part 2.5: Right-edge 60fps Time Scrubber + Jump to Date Wheel Pickers
+  const scrubber = new PhotosTimeScrubber({
+    viewportEl: document.getElementById('spa-gallery-viewport'),
+    railEl: document.getElementById('photos-time-scrubber'),
+    thumbEl: document.getElementById('photos-scrubber-thumb'),
+    bubbleEl: document.getElementById('photos-scrubber-bubble'),
+    getRows: () => galleryRows,
+    onScrubFrame: () => galleryController?.render?.(),
+  });
+  scrubber.attach();
+
+  const jumpModal = document.getElementById('spa-jump-date-modal');
+  const monthWheel = document.getElementById('jump-date-month-wheel');
+  const yearWheel = document.getElementById('jump-date-year-wheel');
+  const populateJumpWheels = () => {
+    if (monthWheel && !monthWheel.options.length) {
+      for (const m of MONTH_NAMES) {
+        const opt = document.createElement('option');
+        opt.value = m;
+        opt.textContent = m;
+        monthWheel.appendChild(opt);
+      }
+      monthWheel.selectedIndex = new Date().getMonth();
+    }
+    if (yearWheel) {
+      const anchors = buildDateAnchorsFromRows(galleryRows);
+      const curYear = new Date().getFullYear();
+      const years = [...new Set([...anchors.map((a) => a.year), curYear, curYear - 1, curYear - 2])].sort((a, b) => b - a);
+      yearWheel.replaceChildren();
+      for (const y of years) {
+        const opt = document.createElement('option');
+        opt.value = String(y);
+        opt.textContent = String(y);
+        yearWheel.appendChild(opt);
+      }
+      yearWheel.selectedIndex = 0;
+    }
+  };
+  document.getElementById('photos-jump-date-btn')?.addEventListener('click', () => {
+    populateJumpWheels();
+    jumpModal?.classList.remove('hidden');
+  });
+  document.getElementById('btn-close-jump-date')?.addEventListener('click', () => {
+    jumpModal?.classList.add('hidden');
+  });
+  document.getElementById('jump-date-apply-btn')?.addEventListener('click', () => {
+    const m = monthWheel?.value || MONTH_NAMES[0];
+    const y = Number(yearWheel?.value || new Date().getFullYear());
+    const jumped = scrubber.jumpToMonthYear(m, y);
+    jumpModal?.classList.add('hidden');
+    showToast(jumped ? `Jumped to ${m} ${y}` : 'No photos for that date yet');
   });
 
   document.getElementById('spa-gallery-retry')?.addEventListener('click', () => rebuildGalleryRows());
@@ -1366,7 +1422,12 @@ function initSettingsAndAuthUI(router) {
       if (settingsOpenLoginBtn) settingsOpenLoginBtn.textContent = 'Sign in or Create account';
 
       const skipped = (() => {
-        try { return sessionStorage.getItem(GUEST_SKIP_KEY) === '1'; } catch { return false; }
+        try {
+          if (typeof window !== 'undefined' && (window.location.search.includes('debugDoor=1') || window.location.hash.startsWith('#/debug-door'))) {
+            return true;
+          }
+          return sessionStorage.getItem(GUEST_SKIP_KEY) === '1';
+        } catch { return false; }
       })();
       if (autoRouteIfGuest && initialSessionResolved && !skipped && router && appState.activeTab !== 'login') {
         router.navigate('login');
@@ -1826,17 +1887,15 @@ function initSettingsAndAuthUI(router) {
     showToast('Thumbnail cache cleared');
   });
 
-  const themeBtn = document.getElementById('settings-theme-toggle');
-  const syncThemeBtnLabel = (theme) => {
-    if (themeBtn) themeBtn.textContent = theme === 'light' ? 'Light mode' : 'Dark mode';
-  };
-  syncThemeBtnLabel(getSavedTheme());
-  themeBtn?.addEventListener('click', async () => {
-    const next = getSavedTheme() === 'light' ? 'dark' : 'light';
-    await applyTheme(next);
-    syncThemeBtnLabel(next);
-    hapticLight();
-  });
+  const appearanceSelect = document.getElementById('settings-appearance-select');
+  if (appearanceSelect) {
+    appearanceSelect.value = getAppearanceSetting();
+    appearanceSelect.addEventListener('change', async () => {
+      await applyAppearance(appearanceSelect.value);
+      hapticLight();
+      showToast(`Appearance: ${appearanceSelect.value}`);
+    });
+  }
 
   // Parts 1, 3, 4, 8, 9: Vault Door Gate, Opening Mode, Mechanical Sounds, Haptics, Lock Reverse & 3D Recorder
   const gatePwIn = document.getElementById('vault-gate-pw');
@@ -2130,6 +2189,76 @@ function initSettingsAndAuthUI(router) {
     if (recorderOut) recorderOut.textContent = report;
   });
 
+  // Part 5.1: Preview opening animation & Welcome moment with speed (1x, 0.5x, 0.25x) + scrub slider (Play, Pause, Step 0.1s)
+  const previewSpeedSelect = document.getElementById('settings-preview-speed');
+  const scrubSlider = document.getElementById('settings-scrub-slider');
+  const scrubReadout = document.getElementById('settings-scrub-readout');
+  let scrubRafId = 0;
+  let scrubPlaying = false;
+
+  const getPreviewSpeed = () => Number(previewSpeedSelect?.value || 1) || 1;
+  const syncScrubReadout = (tSec) => {
+    if (scrubReadout) scrubReadout.textContent = `${Number(tSec).toFixed(2)}s / 3.60s`;
+    if (scrubSlider) scrubSlider.value = String(Number(tSec).toFixed(2));
+  };
+
+  document.getElementById('settings-preview-opening-btn')?.addEventListener('click', async () => {
+    scrubPlaying = false;
+    if (scrubRafId) { cancelAnimationFrame(scrubRafId); scrubRafId = 0; }
+    await vaultOpening.mountColdStartGate({ forceShow: true, hideControls: true });
+    await vaultOpening.playUnlockOpening({ modeOverride: 'full', speed: getPreviewSpeed() });
+  });
+
+  document.getElementById('settings-preview-welcome-btn')?.addEventListener('click', async () => {
+    await playWelcomeToTheFamily({
+      joinId: 'preview-welcome',
+      familyName: 'Your Family',
+      previewMode: true,
+      speed: getPreviewSpeed(),
+    });
+  });
+
+  scrubSlider?.addEventListener('input', async () => {
+    scrubPlaying = false;
+    const t = Number(scrubSlider.value) || 0;
+    syncScrubReadout(t);
+    await vaultOpening.renderExactTime(t, { mode: 'full' });
+  });
+
+  document.getElementById('settings-scrub-play')?.addEventListener('click', async () => {
+    scrubPlaying = true;
+    let t = Number(scrubSlider?.value || 0);
+    if (t >= 3.55) t = 0;
+    let lastTs = performance.now();
+    const stepScrub = async (now) => {
+      if (!scrubPlaying) return;
+      const dtSec = Math.min(0.05, (now - lastTs) / 1000) * getPreviewSpeed();
+      lastTs = now;
+      t = Math.min(3.6, t + dtSec);
+      syncScrubReadout(t);
+      await vaultOpening.renderExactTime(t, { mode: 'full' });
+      if (t < 3.6 && scrubPlaying) {
+        scrubRafId = requestAnimationFrame(stepScrub);
+      } else {
+        scrubPlaying = false;
+      }
+    };
+    scrubRafId = requestAnimationFrame(stepScrub);
+  });
+
+  document.getElementById('settings-scrub-pause')?.addEventListener('click', () => {
+    scrubPlaying = false;
+    if (scrubRafId) { cancelAnimationFrame(scrubRafId); scrubRafId = 0; }
+  });
+
+  document.getElementById('settings-scrub-step')?.addEventListener('click', async () => {
+    scrubPlaying = false;
+    if (scrubRafId) { cancelAnimationFrame(scrubRafId); scrubRafId = 0; }
+    const nextT = Math.min(3.6, Number((Number(scrubSlider?.value || 0) + 0.1).toFixed(2)));
+    syncScrubReadout(nextT);
+    await vaultOpening.renderExactTime(nextT, { mode: 'full' });
+  });
+
   // First big import (200 GB+) modal
   const bigImportModal = document.getElementById('spa-big-import-modal');
   const bigImportSummary = document.getElementById('big-import-summary');
@@ -2273,14 +2402,15 @@ function initSettingsAndAuthUI(router) {
 
 async function bootApp() {
   try { await migrateAsyncStorage(); } catch (e) { recordSafeError(e); }
-  try { applyTheme(getSavedTheme()); } catch (e) { recordSafeError(e); }
+  try { startLivingSkyClock(); } catch (e) { recordSafeError(e); }
   try { initNativeChrome(); } catch (e) { recordSafeError(e); }
   try { bindVaultAudioGestureUnlock(); } catch (e) { recordSafeError(e); }
+  try { initSpringBottomSheets(); } catch (e) { recordSafeError(e); }
 
   let authController = null;
   const router = new SpaRouter({
     onCloseOverlay: () => {
-      for (const id of ['spa-upload-modal', 'spa-perm-modal', 'spa-battery-modal', 'spa-free-space-modal', 'spa-onboarding-modal', 'spa-big-import-modal', 'spa-error-fallback']) {
+      for (const id of ['spa-upload-modal', 'spa-perm-modal', 'spa-battery-modal', 'spa-free-space-modal', 'spa-onboarding-modal', 'spa-big-import-modal', 'spa-jump-date-modal', 'spa-error-fallback']) {
         const el = document.getElementById(id);
         if (el && !el.classList.contains('hidden')) {
           el.classList.add('hidden');
@@ -2294,11 +2424,16 @@ async function bootApp() {
       }
       return false;
     },
-    onRouteChange: ({ route, subRoute }) => {
+    onRouteChange: ({ route, subRoute }, prev) => {
+      const prevIdx = TAB_ORDER.indexOf(prev?.route || 'home');
+      const nextIdx = TAB_ORDER.indexOf(route);
+      const dir = nextIdx >= prevIdx ? 1 : -1;
       appState.activeTab = route;
       updateBottomNav(route);
       for (const name of TAB_ORDER) {
-        document.getElementById(`view-${name}`)?.classList.toggle('hidden', name !== route);
+        const sec = document.getElementById(`view-${name}`);
+        sec?.classList.toggle('hidden', name !== route);
+        if (name === route && sec) animateTabTransition(sec, dir);
       }
       authController?.updateChromeForAuthRoute?.();
       homeDepthScene.setRouteActive(route === 'home');
@@ -2355,6 +2490,26 @@ async function bootApp() {
 
   // Initialize single session lifecycle BEFORE routing decisions
   sessionManager.init().catch(() => {});
+
+  // Part 5.2: Deterministic Debug Route (?debugDoor=1&t=1.55&tier=high or #/debug-door?t=...)
+  if (typeof window !== 'undefined') {
+    window.__RENDER_VAULT_AT__ = (tSec, opts = {}) => vaultOpening.renderExactTime(tSec, opts);
+    const searchParams = new URLSearchParams(window.location.search);
+    const hashQuery = window.location.hash.includes('?') ? window.location.hash.split('?')[1] : '';
+    const hashParams = new URLSearchParams(hashQuery);
+    const isDebugDoor =
+      searchParams.get('debugDoor') === '1' ||
+      window.location.hash.startsWith('#/debug-door');
+    if (isDebugDoor) {
+      document.getElementById('view-login')?.classList.add('hidden');
+      document.getElementById('view-home')?.classList.remove('hidden');
+      const tVal = Number(searchParams.get('t') ?? hashParams.get('t') ?? 0);
+      const tierVal = searchParams.get('tier') || hashParams.get('tier') || 'high';
+      const modeVal = searchParams.get('mode') || hashParams.get('mode') || 'full';
+      vaultOpening.renderExactTime(tVal, { mode: modeVal, tier: tierVal }).catch((e) => recordSafeError(e));
+      return;
+    }
+  }
 
   // Initialize 3D capability probe, non-blocking Home depth scene, shared figurines, and cold-start gate
   initVaultCapabilityProbe()
