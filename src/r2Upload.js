@@ -21,12 +21,14 @@ export async function uploadEncryptedStreamToR2({
   password,
   prederived = null,
   workerUrl,
-  workerToken = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_WORKER_TOKEN) || '',
+  accessToken = '',
+  workerToken = '',
   objectKey,
   fetchFn = fetch,
 }) {
   const baseUrl = workerUrl.replace(/\/$/, '');
-  const authHeaders = workerToken ? { Authorization: `Bearer ${workerToken}` } : {};
+  const bearer = accessToken || workerToken || '';
+  const authHeaders = bearer ? { Authorization: `Bearer ${bearer}` } : {};
 
   const createRes = await fetchFn(`${baseUrl}/multipart/create`, {
     method: 'POST',

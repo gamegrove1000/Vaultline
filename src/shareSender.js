@@ -74,14 +74,14 @@ export async function sendItemsToDestination({
       const id = `ph-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       let r2Key = null;
       if (workerUrl && destination !== 'phone') {
-        r2Key = userId ? `users/${userId}/${id}.vlt3` : `${id}.vlt3`;
+        r2Key = userId ? `u/${userId}/${id}.vlt3` : `${id}.vlt3`;
         await perfTracker.timeStage('upload', () =>
           uploadEncryptedStreamToR2({
             file: f,
             password: null,
             prederived: keyInfo,
             workerUrl,
-            workerToken: jwt || (typeof import.meta !== 'undefined' && import.meta.env?.VITE_WORKER_TOKEN) || '',
+            accessToken: jwt || '',
             objectKey: r2Key,
           })
         );

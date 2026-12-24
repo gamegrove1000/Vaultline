@@ -225,3 +225,9 @@
   - Added granular upload step timings (`read`, `preview`, `lock`, `request`, `response`) to `src/perfMonitor.js` and Settings > Advanced > Performance timings.
   - Added 256 KB locked-blob **Upload check** (`src/uploadCheck.js`, `index.html`, `src/appShell.js`) under Settings > Advanced > Connection check (PUT -> GET -> byte verify -> DELETE with per-step timings and exact HTTP status or "network or CORS blocked").
   - Ran pre-fix diagnostics and documented exact root causes of the first-photo stall in `UPLOAD_DIAGNOSIS.md`.
+
+- **Secure Cloud Helper / Worker (Part 1) Complete:**
+  - Removed all `VITE_WORKER_TOKEN` references from app source (`src/r2Upload.js`, `src/shareSender.js`, `src/main.js`).
+  - Hardened `worker/r2-worker.js` to require verified Supabase user JWTs on every request (with 60s SHA-256-keyed in-memory TTL cache), removed static `WORKER_AUTH_TOKEN` bypass, enforced `u/<user_id>/...` owner-only namespace with strict key validation (`400`/`403`), added `PUT /object` (<=20 MB) and `DELETE /object`, locked down CORS allowlist + `Access-Control-Max-Age: 86400`, added per-user `429` rate limit, and left `authorizeFamilyLaptopAccess` extension point.
+  - Updated `worker/wrangler.toml` to `subern-storage` with `ALLOWED_ORIGINS`.
+  - Added `scripts/verify-worker-auth.mjs` and `CLOUDFLARE_DEPLOY_STEPS.md`.

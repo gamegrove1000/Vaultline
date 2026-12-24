@@ -1,10 +1,11 @@
-name = "vaultline-r2-worker"
+name = "subern-storage"
 main = "r2-worker.js"
 compatibility_date = "2025-01-01"
 
 [vars]
 SUPABASE_URL = "https://gspbrggtqdnbnrlzibbx.supabase.co"
 SUPABASE_ANON_KEY = "sb_publishable_GkS0YmvmitBT-7sAMJ9XeA_SbRGvccI"
+ALLOWED_ORIGINS = "https://localhost,capacitor://localhost,http://localhost:5173,https://subern.app,https://www.subern.app"
 
 [[r2_buckets]]
 binding = "VAULT_BUCKET"
