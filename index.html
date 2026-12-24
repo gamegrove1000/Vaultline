@@ -702,8 +702,8 @@
                 <button id="storage-clear-cache-btn" class="v-btn v-btn--sm" type="button">Clear thumbnail cache</button>
               </div>
 
-              <!-- 3D Graphics Tier & Motion/Memory Recorder (Parts 1 & 9) -->
-              <div style="padding:10px; border-radius:12px; background:var(--bg-elevated); display:flex; flex-direction:column; gap:6px;">
+              <!-- 3D Graphics Tier, Opening Preview Scrubber & Motion/Memory Recorder (Part 5) -->
+              <div style="padding:10px; border-radius:12px; background:var(--bg-elevated); display:flex; flex-direction:column; gap:8px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
                   <strong style="font-size:0.88rem;">3D graphics tier</strong>
                   <select id="settings-3d-tier-select" class="v-input" style="width:auto; min-height:36px; padding:4px 10px;">
@@ -713,6 +713,33 @@
                     <option value="low">Low (2D)</option>
                   </select>
                 </div>
+
+                <!-- Preview Opening & Welcome Moment with Speed & 0.1s Scrubber -->
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                  <strong style="font-size:0.86rem;">Preview speed</strong>
+                  <select id="settings-preview-speed" class="v-input" style="width:auto; min-height:36px; padding:4px 10px;">
+                    <option value="1">1x</option>
+                    <option value="0.5">0.5x</option>
+                    <option value="0.25">0.25x</option>
+                  </select>
+                </div>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <button id="settings-preview-opening-btn" class="v-btn v-btn--primary v-btn--sm" type="button" style="flex:1;">Preview opening animation</button>
+                  <button id="settings-preview-welcome-btn" class="v-btn v-btn--sm" type="button" style="flex:1;">Preview Welcome moment</button>
+                </div>
+                <div style="display:flex; flex-direction:column; gap:6px;">
+                  <div style="display:flex; justify-content:space-between; font-size:0.78rem;">
+                    <span>Scrub opening timeline</span>
+                    <span id="settings-scrub-readout" class="v-tabular">0.00s / 3.60s</span>
+                  </div>
+                  <input id="settings-scrub-slider" type="range" min="0" max="3.6" step="0.05" value="0" aria-label="Scrub opening timeline" />
+                  <div style="display:flex; gap:6px;">
+                    <button id="settings-scrub-play" class="v-btn v-btn--sm" type="button" style="flex:1;">Play</button>
+                    <button id="settings-scrub-pause" class="v-btn v-btn--sm" type="button" style="flex:1;">Pause</button>
+                    <button id="settings-scrub-step" class="v-btn v-btn--sm" type="button" style="flex:1;">Step 0.1s</button>
+                  </div>
+                </div>
+
                 <pre id="settings-3d-recorder-output" class="v-muted" style="margin:0; font-size:0.74rem; white-space:pre-wrap;">Tap below to record 3D frame times and GPU memory.</pre>
                 <button id="settings-run-3d-probe" class="v-btn v-btn--sm" type="button">Record 3D &amp; memory metrics</button>
               </div>

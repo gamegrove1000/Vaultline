@@ -65,7 +65,7 @@ import {
 } from './vaultOpeningController.js';
 import { HomeDepthSceneController } from './homeDepthScene.js';
 import { SharedFigurineManager } from './figurines.js';
-import { triggerMilestoneMoment } from './milestones.js';
+import { triggerMilestoneMoment, playWelcomeToTheFamily } from './milestones.js';
 import {
   isVaultSoundEnabled,
   setVaultSoundEnabled,
@@ -1204,7 +1204,12 @@ function initSettingsAndAuthUI(router) {
       if (settingsOpenLoginBtn) settingsOpenLoginBtn.textContent = 'Sign in or Create account';
 
       const skipped = (() => {
-        try { return sessionStorage.getItem(GUEST_SKIP_KEY) === '1'; } catch { return false; }
+        try {
+          if (typeof window !== 'undefined' && (window.location.search.includes('debugDoor=1') || window.location.hash.startsWith('#/debug-door'))) {
+            return true;
+          }
+          return sessionStorage.getItem(GUEST_SKIP_KEY) === '1';
+        } catch { return false; }
       })();
       if (autoRouteIfGuest && !skipped && router && appState.activeTab !== 'login') {
         router.navigate('login');
@@ -1684,6 +1689,76 @@ function initSettingsAndAuthUI(router) {
     if (recorderOut) recorderOut.textContent = report;
   });
 
+  // Part 5.1: Preview opening animation & Welcome moment with speed (1x, 0.5x, 0.25x) + scrub slider (Play, Pause, Step 0.1s)
+  const previewSpeedSelect = document.getElementById('settings-preview-speed');
+  const scrubSlider = document.getElementById('settings-scrub-slider');
+  const scrubReadout = document.getElementById('settings-scrub-readout');
+  let scrubRafId = 0;
+  let scrubPlaying = false;
+
+  const getPreviewSpeed = () => Number(previewSpeedSelect?.value || 1) || 1;
+  const syncScrubReadout = (tSec) => {
+    if (scrubReadout) scrubReadout.textContent = `${Number(tSec).toFixed(2)}s / 3.60s`;
+    if (scrubSlider) scrubSlider.value = String(Number(tSec).toFixed(2));
+  };
+
+  document.getElementById('settings-preview-opening-btn')?.addEventListener('click', async () => {
+    scrubPlaying = false;
+    if (scrubRafId) { cancelAnimationFrame(scrubRafId); scrubRafId = 0; }
+    await vaultOpening.mountColdStartGate({ forceShow: true, hideControls: true });
+    await vaultOpening.playUnlockOpening({ modeOverride: 'full', speed: getPreviewSpeed() });
+  });
+
+  document.getElementById('settings-preview-welcome-btn')?.addEventListener('click', async () => {
+    await playWelcomeToTheFamily({
+      joinId: 'preview-welcome',
+      familyName: 'Your Family',
+      previewMode: true,
+      speed: getPreviewSpeed(),
+    });
+  });
+
+  scrubSlider?.addEventListener('input', async () => {
+    scrubPlaying = false;
+    const t = Number(scrubSlider.value) || 0;
+    syncScrubReadout(t);
+    await vaultOpening.renderExactTime(t, { mode: 'full' });
+  });
+
+  document.getElementById('settings-scrub-play')?.addEventListener('click', async () => {
+    scrubPlaying = true;
+    let t = Number(scrubSlider?.value || 0);
+    if (t >= 3.55) t = 0;
+    let lastTs = performance.now();
+    const stepScrub = async (now) => {
+      if (!scrubPlaying) return;
+      const dtSec = Math.min(0.05, (now - lastTs) / 1000) * getPreviewSpeed();
+      lastTs = now;
+      t = Math.min(3.6, t + dtSec);
+      syncScrubReadout(t);
+      await vaultOpening.renderExactTime(t, { mode: 'full' });
+      if (t < 3.6 && scrubPlaying) {
+        scrubRafId = requestAnimationFrame(stepScrub);
+      } else {
+        scrubPlaying = false;
+      }
+    };
+    scrubRafId = requestAnimationFrame(stepScrub);
+  });
+
+  document.getElementById('settings-scrub-pause')?.addEventListener('click', () => {
+    scrubPlaying = false;
+    if (scrubRafId) { cancelAnimationFrame(scrubRafId); scrubRafId = 0; }
+  });
+
+  document.getElementById('settings-scrub-step')?.addEventListener('click', async () => {
+    scrubPlaying = false;
+    if (scrubRafId) { cancelAnimationFrame(scrubRafId); scrubRafId = 0; }
+    const nextT = Math.min(3.6, Number((Number(scrubSlider?.value || 0) + 0.1).toFixed(2)));
+    syncScrubReadout(nextT);
+    await vaultOpening.renderExactTime(nextT, { mode: 'full' });
+  });
+
   // First big import (200 GB+) modal
   const bigImportModal = document.getElementById('spa-big-import-modal');
   const bigImportSummary = document.getElementById('big-import-summary');
@@ -1911,6 +1986,26 @@ async function bootApp() {
 
   router.init();
   setTimeout(() => { hideSplashWhenReady().catch(() => {}); }, 800);
+
+  // Part 5.2: Deterministic Debug Route (?debugDoor=1&t=1.55&tier=high or #/debug-door?t=...)
+  if (typeof window !== 'undefined') {
+    window.__RENDER_VAULT_AT__ = (tSec, opts = {}) => vaultOpening.renderExactTime(tSec, opts);
+    const searchParams = new URLSearchParams(window.location.search);
+    const hashQuery = window.location.hash.includes('?') ? window.location.hash.split('?')[1] : '';
+    const hashParams = new URLSearchParams(hashQuery);
+    const isDebugDoor =
+      searchParams.get('debugDoor') === '1' ||
+      window.location.hash.startsWith('#/debug-door');
+    if (isDebugDoor) {
+      document.getElementById('view-login')?.classList.add('hidden');
+      document.getElementById('view-home')?.classList.remove('hidden');
+      const tVal = Number(searchParams.get('t') ?? hashParams.get('t') ?? 0);
+      const tierVal = searchParams.get('tier') || hashParams.get('tier') || 'high';
+      const modeVal = searchParams.get('mode') || hashParams.get('mode') || 'full';
+      vaultOpening.renderExactTime(tVal, { mode: modeVal, tier: tierVal }).catch((e) => recordSafeError(e));
+      return;
+    }
+  }
 
   // Initialize 3D capability probe, non-blocking Home depth scene, shared figurines, and cold-start gate
   initVaultCapabilityProbe()

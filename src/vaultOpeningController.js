@@ -99,9 +99,9 @@ export function evaluateOpeningTimeline(tSec, mode = 'full') {
   const enterStart = openEnd;
   const enterEnd = totalSec;
 
-  // 1. ARRIVE (0.00..0.35s in Full)
+  // 1. ARRIVE (0.00..0.35s in Full): door emerges face-on from dark (0.28 -> 1.0) with light sweep & settle
   const arriveP = arriveEnd > 0 ? clamp01(t / arriveEnd) : 1;
-  const arriveFade = easeOutCubic(arriveP); // 0 -> 1 fade up from black
+  const arriveFade = 0.28 + 0.72 * easeOutCubic(arriveP); // Visible silhouette at t=0.00 -> full brightness at 0.35s
   const glintX = -1.6 + easeInOutCubic(arriveP) * 3.2;
   const arriveCamSettle = (1 - easeOutCubic(arriveP)) * 0.22;
 
@@ -368,24 +368,18 @@ export class VaultOpeningController {
       els.svgFallback.style.opacity = String(state.doorCanvasOpacity);
       if (els.svgWheel) {
         const s = 1 - state.collapse * 0.62;
-        els.svgWheel.setAttribute(
-          'transform',
-          `translate(130 130) rotate(${state.wheelDeg.toFixed(1)}) scale(${s.toFixed(3)}) translate(-130 -130)`
-        );
+        els.svgWheel.style.transformOrigin = '130px 130px';
+        els.svgWheel.style.transform = `rotate(${state.wheelDeg.toFixed(1)}deg) scale(${s.toFixed(3)})`;
       }
       if (els.svgDialGroup) {
-        els.svgDialGroup.setAttribute(
-          'transform',
-          `translate(130 130) rotate(${state.dialDeg.toFixed(1)}) translate(-130 -130)`
-        );
+        els.svgDialGroup.style.transformOrigin = '130px 130px';
+        els.svgDialGroup.style.transform = `rotate(${state.dialDeg.toFixed(1)}deg)`;
         els.svgDialGroup.style.opacity = String((1 - state.collapse * 0.85).toFixed(3));
       }
       if (els.svgShockwave) {
         const rs = 0.3 + state.burst * 1.1;
-        els.svgShockwave.setAttribute(
-          'transform',
-          `translate(130 130) scale(${rs.toFixed(3)}) translate(-130 -130)`
-        );
+        els.svgShockwave.style.transformOrigin = '130px 130px';
+        els.svgShockwave.style.transform = `scale(${rs.toFixed(3)})`;
         els.svgShockwave.style.opacity = String((Math.sin(state.burst * Math.PI) * 0.85).toFixed(3));
       }
       if (els.svgBoltsGroup) {

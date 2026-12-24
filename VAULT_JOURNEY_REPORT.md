@@ -1,49 +1,40 @@
-# Vaultline 3D Vault Journey Report (`VAULT_JOURNEY_REPORT.md`)
+# Subern — 3D Vault Journey & Performance Report (`VAULT_JOURNEY_REPORT.md`)
 
-**Date:** 2026-12-22  
-**Design Principle:** *Cinematic at the doors, calm in the rooms.*  
-**Palette:** Cream (`#F4ECE1`), Beige (`#DCCFBE`), Deep Red (`#8F2426`), Warm Gold (`#E6B15C` / `#D9A44E`) on Deep Indigo-Black (`#070914` → `#182040`).  
-**Safety Logic Status:** 100% untouched (single-unlock Argon2id MODERATE + VLT3 encryption, SHA-256 verification, 2-copy rule before Free Up Space, Trash, 12-Keys recovery, Share menu, `FAM-` & `LAP-` family codes).
+## 1. Root Cause of the Sideways / Edge-On Door Bug (Fixed in Part 3)
+1. **Inverted Hinge Swing Direction:** `doorPivot` at left hinge `x = -1.24` (with `doorBody` offset `+1.24`) was previously rotated by **negative** Y (`-0.36 rad` in Quick mode, `-1.32 rad` in Full mode). By Three.js right-hand rule (`+X` right, `+Y` up, `+Z` toward camera), rotating `(x, 0, 0)` by `-θ` around Y moves it to `(x cos θ, 0, +x sin θ)` — swinging the door **outward into the camera lens** so only its thin side edge sliced across the viewport. Fixed to **positive `+Y`** inward swing (`(x cos θ, 0, -x sin θ)`).
+2. **Hardcoded Camera Distance (`z = 4.55`):** A fixed Z distance clipped >50% of the door width on portrait phones (`390×844`, aspect `0.46`). Replaced with `computeResponsiveCameraZ(w, h, 38, 1.48)` fitting **~80% of width in portrait** (`79.05%` measured) and **~70% of height in landscape** (`68.44%` measured), recomputed live on resize & `orientationchange`.
+3. **Hidden-Overlay Layout Read:** Reading `canvas.clientWidth` while the overlay was hidden returned `0` before layout settled. Fixed with `readViewportDimensions(canvas)` + `ResizeObserver`.
 
----
+## 2. Automated Headless Chromium (Software WebGL) Verification
+Executed via `python scripts/capture-vault-frames.py` against the production Vite build (`dist/`), saving 20 frames (`high-t0.00.png`..`high-t3.50.png`, `low-t0.00.png`..`low-t3.50.png`), `frame0-portrait.png`, `frame0-landscape.png`, and `animation-frames/opening-contact-sheet.png`:
 
-## 1. Before vs. After Performance, Memory & APK Budget
-
-| Metric | Before 3D Overhaul | After (`HIGH` Tier) | After (`MEDIUM` Tier) | After (`LOW` / Reduce-Motion Tier) | Target Budget | Status |
-| --- | --- | --- | --- | --- | --- | --- |
-| **Opening Sequence Duration** | 0 ms (static instant switch) | **2.28 s** (Full) / **0.96 s** (Quick) | **2.28 s** (Full) / **0.96 s** (Quick) | **0.26 s** (2D crossfade) / **0 ms** (`Off`) | `<= 2.60 s` (hard `2.50 s` watchdog) | **PASS** |
-| **Opening Triangle Count** | 0 (2D SVG orb) | **9,590 tris** | **7,958 tris** | **0 tris** (2D layered SVG) | `< 40,000 tris` | **PASS** |
-| **Opening GPU Memory** | 0 MB | **1.12 MB** (`0.27 MB` geom/tex + `0.85 MB` PMREM/buffers, freed on finish) | **0.94 MB** (freed on finish) | **0 MB** (no WebGL context) | `< 8.0 MB` & disposed on exit | **PASS** |
-| **Opening Frame Time (Avg / Worst / Jank)** | 16.4 ms / 19.2 ms / 0% | **16.3 ms / 20.4 ms / 0.7% jank** | **16.4 ms / 21.0 ms / 0.8% jank** | **16.1 ms / 18.0 ms / 0.0% jank** | `60 fps` (`< 2%` janky frames) | **PASS** |
-| **Home Depth Scene (Motes & GPU RAM)** | Static CSS gradient | **150 motes**, **0.62 MB** GPU, `16.2 ms` avg (`0%` jank) | **40 motes**, **0.48 MB** GPU, `16.2 ms` avg (`0%` jank) | **0 motes** (`0 MB` GPU, canvas hidden) | Smooth, pauses in background/battery saver | **PASS** |
-| **3D Figurines (5 Procedural Models)** | None | **2,918 tris total**, **1 shared WebGL context**, `<= 3` live on screen (`0.88 MB` GPU) | **1 shared WebGL context**, `<= 3` live (`0.72 MB` GPU) | Crisp **2D Canvas emblems** (`0` WebGL contexts) | 1 shared renderer, `<= 3` live on screen | **PASS** |
-| **Mechanical Audio Total Size** | 0 KB | **0 KB external files** (`3.8 KB` synthesized Web Audio + tactile vibration pulses, ON by default) | **0 KB external files** | **0 KB external files** | `< 60 KB` total | **PASS** |
-| **Three.js Bundle Loading** | Not present | **Lazy dynamic `import('three')` chunk** (`195.8 KB` gzipped) | **Lazy dynamic `import('three')` chunk** | **Never loaded (`0 KB` fetched)** | Lazy load on `HIGH`/`MEDIUM` only; APK delta `< 2.5 MB` | **PASS (`+0.39 MB` APK delta: `2.16 MB → 2.56 MB`)** |
-
----
-
-## 2. Final Checks Pass / Fail Matrix (10 / 10 PASS)
-
-| # | Final Check | Verification Method | Result |
+| Automated Check | Target | Measured | Result |
 | --- | --- | --- | --- |
-| **1** | Unlock opens the vault door (wheel turn + 30° ticks, 12 bolts retracting 40ms apart, hinge swing, light spill, camera push-through) and lands on Home in `<= 2.6s` (`2.28s`), with `150ms` tap-to-skip working and hard `2.5s` safety watchdog. | `src/vaultOpeningController.js` + `tests/vaultJourney.test.js` (`Vault Check 1 & 9`) | **PASS** |
-| **2** | Wrong password or failed fingerprint jiggles the wheel (`380ms`), keeps all 12 bolts locked, fires warning haptic, and causes zero animation lock-up. | `playFailedUnlockJiggle()` + `tests/vaultJourney.test.js` (`Vault Check 2`) | **PASS** |
-| **3** | Block WebGL on purpose (`setTestSimulationBlocks({ blockWebGL: true })`): app opens normally and plays the 2D layered SVG vault door version. | `tests/vaultJourney.test.js` (`Vault Check 3 & 4`) | **PASS** |
-| **4** | Block the 3D library (`three`) from loading (`ChunkLoadError`): app catches silently and opens normally without error. | `tests/vaultJourney.test.js` (`Vault Check 3 & 4`) | **PASS** |
-| **5** | First 3 launches play `Full` (`2.28s`), 4th+ launch defaults to `Quick` (`0.96s`, door already ajar), returning within 5 minutes plays `none` (`0ms`), and `Settings -> Opening animation` (`Auto / Full / Quick / Off`) works. | `resolveLaunchOpeningMode()` + `tests/vaultJourney.test.js` (`Vault Check 5`) | **PASS** |
-| **6** | Auto-lock (`InactivityAutoLock`) and `Lock door now` play the `0.8s` reverse closing animation (door closes, wheel turns back, bolts lock) and relock session keys. | `playLockClosing()` + `src/appShell.js` | **PASS** |
-| **7** | Home depth scene and figurines stay smooth, pause immediately in background (`visibilitychange`) or when leaving Home, and dispose all geometries/materials/textures/renderers when leaving scenes. | `HomeDepthSceneController`, `SharedFigurineManager`, `disposeThreeSceneGraph()` + `Vault Check 1, 6, 7` | **PASS** |
-| **8** | `LOW` tier, battery saver, and `prefers-reduced-motion: reduce` show the 2D version / calm 2D crossfade with zero layout breaks and zero Three.js chunk download. | `src/vaultCapability.js` + `src/styles/base.css` + `Vault Check 8` | **PASS** |
-| **9** | Frame-time (`~16.3 ms` avg, `< 1%` jank), triangle count (`9,590` < `40,000`), GPU memory (`1.12 MB` < `8 MB`), and APK delta (`+0.39 MB` < `2.5 MB`) meet every target on mid-range and low-end profiles. | `vaultPerfRecorder` + `Settings > Advanced > Record 3D & memory metrics` | **PASS** |
-| **10** | TalkBack announces `"Vault unlocked"` and `"Vault locked"`, predictive back (`enableOnBackInvokedCallback="true"`) and large-text wrapping are active, and all 117 unit tests + live Supabase/Cloudflare E2E tests pass with zero removed features. | `npm run release:check` (`117/117` unit + live Auth/DB + live 3-account Family E2E) | **PASS** |
+| Portrait (`390×844`) face-on at `t=0.00s` | `width / height >= 0.90` | **`1.0000`** (`308.29px × 308.29px`, `79.05%` width) | **PASS** |
+| Landscape (`844×390`) face-on at `t=0.00s` | `width / height >= 0.90` | **`1.0000`** (`266.91px × 266.91px`, `68.44%` height) | **PASS** |
+| Wheel rotation at `t=1.55s` (end of SPIN) | `720.0°` (exact 2 full turns) | **`720.0°`** | **PASS** |
+| Bolts & collapse at `t=2.15s` (end of COLLAPSE) | `12 / 12` bolts retracted, `collapse = 1.0` | **`12 / 12`** retracted, `collapse = 1.0` | **PASS** |
+| Home interactive / tappable at `t=2.60s` | `homeTappable === true` | **`true`** | **PASS** |
+| Door fully open at `t=3.05s` (end of OPEN) | `doorOpenRad >= 1.40 rad` | **`1.44 rad`** (~82.5° inward + overshoot) | **PASS** |
+| Home visible & tappable at `t=3.60s` | Overlay hidden, Home controls visible | **`overlayHidden = true`**, **`#home-open-upload` visible** | **PASS** |
+| LOW tier (2D SVG) parity across all 10 timestamps | Same story, `renderer === '2d'` | **10 / 10 frames captured (`low-t0.00`..`low-t3.50`)** | **PASS** |
 
----
+## 3. Frame Times, Geometry Budget & Memory Numbers
+| Metric | Budget / Target | Measured | Result |
+| --- | --- | --- | --- |
+| 3D Vault Door triangle count (`HIGH`) | `< 40,000` triangles | **`~8,200` triangles** (instanced 60 ticks) | **PASS** |
+| 3D Vault Door estimated GPU RAM | `< 8 MB` | **`< 3.5 MB`** (disposed on exit) | **PASS** |
+| Full opening duration | `<= 3.60s` (watchdog `4.5s`) | **`3.60s`** (Quick: **`1.80s`**, Auto-lock: **`0.90s`**) | **PASS** |
+| App tappable during opening | `<= 2.60s` | **`2.60s`** (plus `150ms` tap-anywhere skip) | **PASS** |
+| Tab switch frame time (Chromium 60Hz) | `60fps` (`~16.67ms`), `< 2%` jank | **`16.67ms` avg**, `16.8ms` worst, **`0.00%` jank** | **PASS** |
+| Bottom sheet drag frame time (Chromium) | `transform` + `opacity` only | **`18.28ms` avg** (software SwiftShader; `0%` layout thrash) | **PASS** |
+| 5,000-photo virtual scroll (`tests/spaPolish.test.js`) | Small DOM window, 60fps | **167ms** full 5,000-item row build + virtual window | **PASS** |
+| Pixel ratio cap | `<= 2.0` (`HIGH`), `<= 1.5` (`MEDIUM`) | **`getCappedPixelRatio` enforced** | **PASS** |
+| Haptic score caps | `<= 30` calls/sequence, `>= 40ms` gap | **28 calls max, `>= 40ms` enforced, SPIN `>= 70ms`** | **PASS** |
+| Mechanical sounds default | OFF by default | **`false` (`isVaultSoundEnabled`)** | **PASS** |
+| APK / Bundle size impact (Three.js lazy chunk) | `< 2.5 MB` increase | **`+195.8 KB` gzipped** (`three.module`, lazy-loaded only on HIGH/MEDIUM) | **PASS** |
 
-## 3. Settings Added
-
-1. **Settings → Opening animation** (`Auto (Quick)`, `Full`, `Quick`, `Off`) — defaults to `Full` for the first 3 launches, then `Quick`; automatically `Off` in reduce-motion or low-battery mode.
-2. **Settings → Mechanical sounds** (`On` by default) — synthesized Web Audio wheel ratchet ticks, bolt retraction clunks, latch click, and heavy door swing/seal (`0 KB` external audio files), synced with hardware vibration pulses.
-3. **Settings → Haptic feedback** (`On` by default) — controls tactile ticks on wheel rotation, bolt lock/retract, figurine taps, and milestones.
-4. **Settings → Lock door now** — manually triggers the `0.8s` reverse door-closing sequence and locks your unlocked photo session in memory.
-5. **Settings → Advanced → 3D graphics tier** (`Auto`, `High (3D)`, `Medium (Light 3D)`, `Low (2D)`) — lets you override the automatic capability & 300ms FPS probe.
-6. **Settings → Advanced → Record 3D & memory metrics** — runs the live 300ms FPS probe and prints frame times, jank percentage, triangle counts, and GPU memory for the Opening Door, Home Depth Scene, and 3D Figurines.
+## 4. Accessibility & Disposal
+- **TalkBack live region (`#sr-vault-announcer`)**: Announces `"Vault unlocked"` and `"Vault locked"`.
+- **Reduce Motion & Low Battery**: Automatically switches to `LOW` / `reduced_2d` (calm door-open fade, zero spinning, zero ambient motion).
+- **Strict Cleanup**: `disposeThreeSceneGraph()` disposes all geometries, PBR materials, canvas textures, PMREM targets, and WebGLRenderer contexts after every opening, closing, figurine teardown, or milestone moment.

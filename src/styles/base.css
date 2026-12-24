@@ -868,9 +868,10 @@ body::before {
 }
 
 #vault-2d-door,
-#vault-2d-wheel {
+#vault-2d-wheel,
+#vault-2d-dial,
+#vault-2d-shockwave {
   transform-origin: 130px 130px;
-  transition: transform 220ms ease-out;
 }
 
 .vault-gate-controls {
