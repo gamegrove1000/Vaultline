@@ -612,8 +612,15 @@ app.on('window-all-closed', (event) => {
 
 ipcMain.handle('get-host-state', () => {
   const config = loadConfig();
+  const sess = loadEncryptedSession();
+  const hasActiveSession = Boolean(sess?.accessToken);
   const items = listVaultItems(config.storageFolder);
-  return { ...config, items };
+  return {
+    ...config,
+    loggedIn: Boolean(config.loggedIn && hasActiveSession),
+    hasActiveSession,
+    items,
+  };
 });
 
 ipcMain.handle('login-host', async (_event, { email, password, mode = 'signin' }) => {

@@ -97,6 +97,10 @@ function renderState(state) {
   if (!state.loggedIn) {
     authView.classList.remove('hidden');
     dashboardView.classList.add('hidden');
+    const emailIn = document.getElementById('host-email');
+    if (emailIn && !emailIn.value && state.email) {
+      emailIn.value = state.email;
+    }
     return;
   }
 
