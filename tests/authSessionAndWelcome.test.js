@@ -265,7 +265,7 @@ test('Part 3: Locked is NOT signed out, Keystore wraps master key only, backgrou
   assert.equal(resolveScreenState({ sessionLoading: false, session: { user: { id: '1' } }, accountKey: new Uint8Array(32) }), 'unlocked');
 
   // Verify Android BiometricPlugin requires user auth & wraps masterKeyB64 (never password)
-  const bioJava = fs.readFileSync('android/app/src/main/java/com/vaultline/app/BiometricPlugin.java', 'utf8');
+  const bioJava = fs.readFileSync('android/app/src/main/java/com/subern/app/BiometricPlugin.java', 'utf8');
   assert.ok(bioJava.includes('setUserAuthenticationRequired(true)'));
   assert.ok(bioJava.includes('BIOMETRIC_STRONG'));
   assert.ok(bioJava.includes('DEVICE_CREDENTIAL'));

@@ -47,15 +47,16 @@ async function main() {
 
   console.log('=== SUBERN LIVE AUTH, DB REGISTRATION, FORGOT PASSWORD & DELETE ACCOUNT E2E ===');
 
-  // 0. Verify Bottom Navigation Bar has dedicated Account tab (Home, Photos, Devices, Account, Settings)
+  // 0. Verify Bottom Navigation Bar has the 4 clean tabs (Home, Photos, Devices, Settings) + Account route/pill
   const indexHtml = fs.readFileSync('index.html', 'utf8');
   const bottomNavMatch = indexHtml.match(/<nav id="spa-bottom-nav"[\s\S]*?<\/nav>/i);
   assert.ok(bottomNavMatch, 'Bottom navigation bar #spa-bottom-nav exists');
   const navRoutes = [...bottomNavMatch[0].matchAll(/data-route="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(navRoutes, ['home', 'photos', 'devices', 'login', 'settings'], 'Bottom bar must include dedicated Account tab (data-route="login")');
+  assert.deepEqual(navRoutes, ['home', 'photos', 'devices', 'settings'], 'Bottom bar must have 4 tabs (Home, Photos, Devices, Settings)');
+  assert.match(indexHtml, /id="top-account-pill"/, 'Top account pill links to dedicated Account view');
   assert.deepEqual(parseHashRoute('#/login'), { route: 'login', subRoute: '' });
   assert.deepEqual(parseHashRoute('#/account'), { route: 'login', subRoute: '' });
-  console.log('[PASS 1/6] Dedicated Account section exists in bottom navigation bar (Home, Photos, Devices, Account, Settings)');
+  console.log('[PASS 1/6] 4-tab bottom bar (Home, Photos, Devices, Settings) + dedicated Account section verified');
 
   const tag = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
   const email = `auth_lifecycle_${tag}@subern.test`;

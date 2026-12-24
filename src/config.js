@@ -1,3 +1,15 @@
+function readStaticViteEnv(key) {
+  try {
+    if (typeof import.meta === 'undefined' || !import.meta.env) return '';
+    if (key === 'VITE_STORAGE_API_URL') return String(import.meta.env.VITE_STORAGE_API_URL || '').trim();
+    if (key === 'VITE_WORKER_URL') return String(import.meta.env.VITE_WORKER_URL || '').trim();
+    if (key === 'VITE_APP_BASE_URL') return String(import.meta.env.VITE_APP_BASE_URL || '').trim();
+  } catch {
+    // ignore in non-Vite environments
+  }
+  return '';
+}
+
 function readEnvKey(key) {
   if (typeof window !== 'undefined' && window.__SUBERN_CONFIG__ && window.__SUBERN_CONFIG__[key]) {
     return String(window.__SUBERN_CONFIG__[key]).trim();
@@ -5,13 +17,8 @@ function readEnvKey(key) {
   if (typeof globalThis !== 'undefined' && globalThis.__SUBERN_CONFIG__ && globalThis.__SUBERN_CONFIG__[key]) {
     return String(globalThis.__SUBERN_CONFIG__[key]).trim();
   }
-  try {
-    if (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env[key]) {
-      return String(import.meta.env[key]).trim();
-    }
-  } catch {
-    // ignore in non-Vite environments
-  }
+  const viteVal = readStaticViteEnv(key);
+  if (viteVal) return viteVal;
   try {
     if (typeof process !== 'undefined' && process.env && process.env[key]) {
       return String(process.env[key]).trim();
