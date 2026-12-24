@@ -77,6 +77,9 @@ import {
   playBoltClunkSound,
 } from './vaultAudio.js';
 import { vaultPerfRecorder } from './vaultPerfRecorder.js';
+import { initSpringBottomSheets } from './bottomSheet.js';
+import { PhotosTimeScrubber, MONTH_NAMES, buildDateAnchorsFromRows } from './timeScrubber.js';
+import { animateTabTransition } from './smoothMotion.js';
 import {
   isOnboardingComplete,
   markOnboardingComplete,
@@ -598,6 +601,59 @@ function initPhotosView() {
 
   document.getElementById('photos-share-top-btn')?.addEventListener('click', () => {
     showToast('Long-press any photo to select and share.');
+  });
+
+  // Part 2.5: Right-edge 60fps Time Scrubber + Jump to Date Wheel Pickers
+  const scrubber = new PhotosTimeScrubber({
+    viewportEl: document.getElementById('spa-gallery-viewport'),
+    railEl: document.getElementById('photos-time-scrubber'),
+    thumbEl: document.getElementById('photos-scrubber-thumb'),
+    bubbleEl: document.getElementById('photos-scrubber-bubble'),
+    getRows: () => galleryRows,
+    onScrubFrame: () => galleryController?.render?.(),
+  });
+  scrubber.attach();
+
+  const jumpModal = document.getElementById('spa-jump-date-modal');
+  const monthWheel = document.getElementById('jump-date-month-wheel');
+  const yearWheel = document.getElementById('jump-date-year-wheel');
+  const populateJumpWheels = () => {
+    if (monthWheel && !monthWheel.options.length) {
+      for (const m of MONTH_NAMES) {
+        const opt = document.createElement('option');
+        opt.value = m;
+        opt.textContent = m;
+        monthWheel.appendChild(opt);
+      }
+      monthWheel.selectedIndex = new Date().getMonth();
+    }
+    if (yearWheel) {
+      const anchors = buildDateAnchorsFromRows(galleryRows);
+      const curYear = new Date().getFullYear();
+      const years = [...new Set([...anchors.map((a) => a.year), curYear, curYear - 1, curYear - 2])].sort((a, b) => b - a);
+      yearWheel.replaceChildren();
+      for (const y of years) {
+        const opt = document.createElement('option');
+        opt.value = String(y);
+        opt.textContent = String(y);
+        yearWheel.appendChild(opt);
+      }
+      yearWheel.selectedIndex = 0;
+    }
+  };
+  document.getElementById('photos-jump-date-btn')?.addEventListener('click', () => {
+    populateJumpWheels();
+    jumpModal?.classList.remove('hidden');
+  });
+  document.getElementById('btn-close-jump-date')?.addEventListener('click', () => {
+    jumpModal?.classList.add('hidden');
+  });
+  document.getElementById('jump-date-apply-btn')?.addEventListener('click', () => {
+    const m = monthWheel?.value || MONTH_NAMES[0];
+    const y = Number(yearWheel?.value || new Date().getFullYear());
+    const jumped = scrubber.jumpToMonthYear(m, y);
+    jumpModal?.classList.add('hidden');
+    showToast(jumped ? `Jumped to ${m} ${y}` : 'No photos for that date yet');
   });
 
   document.getElementById('spa-gallery-retry')?.addEventListener('click', () => rebuildGalleryRows());
@@ -1770,14 +1826,15 @@ function initSettingsAndAuthUI(router) {
 }
 
 async function bootApp() {
-  try { applyTheme(getSavedTheme()); } catch (e) { recordSafeError(e); }
+  try { startLivingSkyClock(); } catch (e) { recordSafeError(e); }
   try { initNativeChrome(); } catch (e) { recordSafeError(e); }
   try { bindVaultAudioGestureUnlock(); } catch (e) { recordSafeError(e); }
+  try { initSpringBottomSheets(); } catch (e) { recordSafeError(e); }
 
   let authController = null;
   const router = new SpaRouter({
     onCloseOverlay: () => {
-      for (const id of ['spa-upload-modal', 'spa-perm-modal', 'spa-battery-modal', 'spa-free-space-modal', 'spa-onboarding-modal', 'spa-big-import-modal', 'spa-error-fallback']) {
+      for (const id of ['spa-upload-modal', 'spa-perm-modal', 'spa-battery-modal', 'spa-free-space-modal', 'spa-onboarding-modal', 'spa-big-import-modal', 'spa-jump-date-modal', 'spa-error-fallback']) {
         const el = document.getElementById(id);
         if (el && !el.classList.contains('hidden')) {
           el.classList.add('hidden');
@@ -1791,11 +1848,16 @@ async function bootApp() {
       }
       return false;
     },
-    onRouteChange: ({ route, subRoute }) => {
+    onRouteChange: ({ route, subRoute }, prev) => {
+      const prevIdx = TAB_ORDER.indexOf(prev?.route || 'home');
+      const nextIdx = TAB_ORDER.indexOf(route);
+      const dir = nextIdx >= prevIdx ? 1 : -1;
       appState.activeTab = route;
       updateBottomNav(route);
       for (const name of TAB_ORDER) {
-        document.getElementById(`view-${name}`)?.classList.toggle('hidden', name !== route);
+        const sec = document.getElementById(`view-${name}`);
+        sec?.classList.toggle('hidden', name !== route);
+        if (name === route && sec) animateTabTransition(sec, dir);
       }
       authController?.updateChromeForAuthRoute?.();
       homeDepthScene.setRouteActive(route === 'home');

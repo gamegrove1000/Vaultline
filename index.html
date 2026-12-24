@@ -287,11 +287,12 @@
           <button id="photos-share-top-btn" class="v-btn v-btn--sm" type="button">Share</button>
         </div>
 
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
           <button id="spa-filter-all" class="v-btn v-btn--primary v-btn--sm" type="button">All</button>
           <button id="spa-filter-favs" class="v-btn v-btn--sm" type="button">Favourites</button>
           <button id="spa-filter-albums" class="v-btn v-btn--sm" type="button">Albums</button>
           <button id="spa-filter-family-album" class="v-btn v-btn--sm" type="button">Family Album</button>
+          <button id="photos-jump-date-btn" class="v-btn v-btn--ghost v-btn--sm" type="button" style="margin-left:auto;">Jump to date</button>
         </div>
 
         <div id="spa-unlock-card" class="v-card" style="display:flex; flex-direction:column; gap:10px;">
@@ -324,8 +325,15 @@
             <h2 class="v-display-md">No photos yet</h2>
             <p class="v-muted" style="margin:0;">Tap Upload to save your first photos.</p>
           </div>
-          <div id="spa-gallery-viewport" style="position:relative; height:64dvh; overflow-y:auto; -webkit-overflow-scrolling:touch;">
-            <div id="spa-gallery-spacer" style="position:relative; width:100%;"></div>
+          <div style="position:relative;">
+            <div id="spa-gallery-viewport" style="position:relative; height:64dvh; overflow-y:auto; -webkit-overflow-scrolling:touch; padding-right:22px;">
+              <div id="spa-gallery-spacer" style="position:relative; width:100%;"></div>
+            </div>
+            <!-- Right-Edge 60fps Time Scrubber with Floating Date Bubble -->
+            <div id="photos-time-scrubber" class="v-scrubber-rail" role="slider" aria-label="Scroll photos by date">
+              <div id="photos-scrubber-thumb" class="v-scrubber-thumb"></div>
+              <div id="photos-scrubber-bubble" class="v-scrubber-bubble hidden" aria-live="polite">March 2026</div>
+            </div>
           </div>
         </div>
 
@@ -830,6 +838,28 @@
           <button id="onb-finish-btn" class="v-btn v-btn--primary" type="button" style="width:100%;">Confirm &amp; Start</button>
           <button id="onb-skip-btn" class="v-btn v-btn--ghost v-btn--sm" type="button" style="width:100%;">I already saved my Keys</button>
         </div>
+      </div>
+    </div>
+
+    <!-- Jump to Date Sheet (Wheel Pickers) -->
+    <div id="spa-jump-date-modal" class="v-modal-backdrop hidden">
+      <div class="v-sheet">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h2 class="v-display-md">Jump to date</h2>
+          <button id="btn-close-jump-date" class="v-btn v-btn--sm" type="button">Close</button>
+        </div>
+        <p class="v-muted" style="margin:0;">Pick a month and year to jump straight there.</p>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+          <label style="display:flex; flex-direction:column; gap:6px;">
+            <span class="v-label">Month</span>
+            <select id="jump-date-month-wheel" class="v-input v-wheel-picker" size="5" aria-label="Choose month"></select>
+          </label>
+          <label style="display:flex; flex-direction:column; gap:6px;">
+            <span class="v-label">Year</span>
+            <select id="jump-date-year-wheel" class="v-input v-wheel-picker" size="5" aria-label="Choose year"></select>
+          </label>
+        </div>
+        <button id="jump-date-apply-btn" class="v-btn v-btn--primary" type="button" style="width:100%;">Jump to date</button>
       </div>
     </div>
 

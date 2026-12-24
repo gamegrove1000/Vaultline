@@ -1,5 +1,29 @@
 import { animate, stagger } from 'motion';
-import { hapticLight } from './nativeBridge.js';
+import { hapticLight, hapticSuccess, hapticWarning, vibrateMechanicalTick } from './nativeBridge.js';
+
+/**
+ * PART 2.6: Motion Language Spring Presets & Helpers.
+ * - Springs: standard (300, 30), gentle (170, 26), snappy (500, 35)
+ * - Press feedback: scale(0.97)
+ * - Tab switch: crossfade with 8px slide (interruptible)
+ * - List stagger: 30ms for at most 8 items on first appearance
+ * - Haptics: tick, light, medium, warning
+ * - Reduce motion: simple opacity fades only
+ */
+export const SPRING_PRESETS = {
+  standard: { stiffness: 300, damping: 30 },
+  gentle: { stiffness: 170, damping: 26 },
+  snappy: { stiffness: 500, damping: 35 },
+};
+
+export const HAPTIC_LANGUAGE = {
+  tick: () => vibrateMechanicalTick(12),
+  light: () => hapticLight(),
+  medium: () => hapticSuccess(),
+  warning: () => hapticWarning(),
+};
+
+let activeTabAnimation = null;
 
 export function prefersReducedMotion() {
   return typeof window !== 'undefined' &&
@@ -21,28 +45,31 @@ export function initFriendlyInteractions() {
 }
 
 /**
- * Tab switch: soft 250ms cross-fade with 12px slide (transform + opacity only).
+ * Tab switch: interruptible crossfade with an 8px slide (transform + opacity only).
  */
 export function animateTabTransition(el, direction = 1) {
   if (!el) return;
+  if (activeTabAnimation && typeof activeTabAnimation.stop === 'function') {
+    activeTabAnimation.stop();
+  }
   if (prefersReducedMotion()) {
-    animate(el, { opacity: [0, 1] }, { duration: 0.14 });
+    activeTabAnimation = animate(el, { opacity: [0, 1] }, { duration: 0.14 });
     return;
   }
-  animate(
+  activeTabAnimation = animate(
     el,
-    { opacity: [0, 1], x: [direction * 12, 0] },
-    { duration: 0.25, easing: [0.22, 1, 0.36, 1] }
+    { opacity: [0, 1], x: [direction * 8, 0] },
+    { duration: 0.24, easing: [0.22, 1, 0.36, 1] }
   );
 }
 
 /**
- * Cards & lists float up & fade in with a small stagger ONLY the first time they appear.
+ * Cards & lists float up & fade in with a 30ms stagger for at most 8 items ONLY on first appearance.
  */
 export function animateCardsFirstTime(container) {
   if (!container || container.dataset.entered === '1') return;
   container.dataset.entered = '1';
-  const cards = [...container.querySelectorAll('.v-stagger')];
+  const cards = [...container.querySelectorAll('.v-stagger')].slice(0, 8);
   if (!cards.length) return;
 
   if (prefersReducedMotion()) {
@@ -51,8 +78,8 @@ export function animateCardsFirstTime(container) {
   }
   animate(
     cards,
-    { opacity: [0, 1], y: [12, 0] },
-    { duration: 0.32, delay: stagger(0.045), easing: [0.22, 1, 0.36, 1] }
+    { opacity: [0, 1], y: [10, 0] },
+    { duration: 0.28, delay: stagger(0.03), easing: [0.22, 1, 0.36, 1] }
   );
 }
 

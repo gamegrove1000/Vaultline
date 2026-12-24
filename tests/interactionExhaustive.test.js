@@ -40,11 +40,11 @@ test('Exhaustive Audit 3: Every modal/sheet and viewer has both open and close w
   assert.match(js, /onCloseOverlay/);
 });
 
-test('Exhaustive Audit 4: CSS has no WebView scroll-locking rules or heavy blur/shadow lag', () => {
+test('Exhaustive Audit 4: CSS has no WebView scroll-locking rules and strictly tier-gates backdrop blur', () => {
   const css = fs.readFileSync('src/styles/base.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const htmlBodySection = css.split('.v-display-xl')[0];
   assert.equal(/overflow-x:\s*hidden/i.test(htmlBodySection), false, 'html/body must not use overflow-x: hidden');
-  assert.equal(/backdrop-filter/i.test(css), false, 'backdrop-filter causes Android WebView tile lag');
+  assert.match(css, /\[data-glass-tier='low'\][\s\S]*backdrop-filter:\s*none/i, 'LOW tier must disable backdrop-filter');
   assert.match(css, /-webkit-overflow-scrolling:\s*touch/);
   assert.match(css, /overscroll-behavior-y:\s*contain/);
 });

@@ -17,6 +17,7 @@ html {
   min-height: 100%;
   background-color: var(--bg-void);
   color: var(--text-primary);
+  accent-color: var(--brass);
   font-family: var(--font-body);
   font-size: 15.5px;
   line-height: 1.5;
@@ -605,7 +606,7 @@ body::before {
   transition: background-color 190ms cubic-bezier(0.22, 1, 0.36, 1), color 190ms ease, transform 130ms ease;
 }
 .v-bottom-nav button:active {
-  transform: scale(0.94);
+  transform: scale(0.97);
 }
 
 .v-bottom-nav button.active {
@@ -613,31 +614,127 @@ body::before {
   background: var(--brass);
 }
 
-/* Modals / Bottom Sheets */
+/* Modals / Spring Bottom Sheets (Part 2.3 & 2.4: 28px radius, drag handle, scroll containment) */
 .v-modal-backdrop {
   position: fixed;
   inset: 0;
   z-index: 70;
-  background: rgba(4, 7, 20, 0.74);
+  background: rgba(4, 7, 20, 0.72);
   display: flex;
   align-items: flex-end;
   justify-content: center;
   padding: 12px 10px calc(12px + env(safe-area-inset-bottom));
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 
 .v-sheet {
   width: 100%;
   max-width: 520px;
-  max-height: 86dvh;
+  max-height: 88dvh;
   overflow-y: auto;
+  overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  background: var(--bg-sky-mid);
-  border: 1px solid var(--border-hairline);
-  border-radius: 26px;
-  padding: 20px;
+  background: var(--bg-surface);
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-sheet);
+  box-shadow: inset 0 1px 0 var(--glass-edge), var(--shadow-soft);
+  padding: 10px 20px 20px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  will-change: transform;
+}
+
+.v-sheet-handle {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 6px 0 8px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.v-sheet-handle__bar {
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--text-faint);
+  opacity: 0.7;
+}
+
+/* Tiered Glass Surfaces: at most 3 blurred surfaces (.v-bottom-nav, .v-sheet, .v-glass-hero) on HIGH/MEDIUM; solid translucent on LOW */
+:root[data-glass-tier='high'] .v-bottom-nav,
+:root[data-glass-tier='high'] .v-sheet,
+:root[data-glass-tier='high'] .v-glass-hero,
+:root[data-glass-tier='medium'] .v-bottom-nav,
+:root[data-glass-tier='medium'] .v-sheet,
+:root[data-glass-tier='medium'] .v-glass-hero {
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+:root[data-glass-tier='low'] .v-bottom-nav,
+:root[data-glass-tier='low'] .v-sheet,
+:root[data-glass-tier='low'] .v-glass-hero {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:root[data-glass-tier='low'] .moon-orbit-outer,
+:root[data-glass-tier='low'] .moon-orbit-inner,
+:root[data-glass-tier='low'] .moon-aura-pulse {
+  animation: none !important;
+}
+
+/* Photos Right-Edge Time Scrubber & Jump-to-Date Wheel Pickers (Part 2.5) */
+.v-scrubber-rail {
+  position: absolute;
+  top: 8px;
+  right: 0;
+  bottom: 8px;
+  width: 24px;
+  z-index: 15;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.v-scrubber-thumb {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  width: 6px;
+  height: 44px;
+  border-radius: 999px;
+  background: var(--brass);
+  opacity: 0.85;
+  will-change: transform;
+}
+
+.v-scrubber-bubble {
+  position: absolute;
+  top: 0;
+  right: 30px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-active);
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  white-space: nowrap;
+  box-shadow: var(--shadow-soft);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.v-wheel-picker {
+  min-height: 156px;
+  border-radius: 18px;
+  text-align: center;
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  padding: 6px;
 }
 
 .v-skeleton {
