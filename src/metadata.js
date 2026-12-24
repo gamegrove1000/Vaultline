@@ -137,16 +137,27 @@ export async function restoreDateTakenInFile(blob, metadata) {
 }
 
 /**
- * Generate a crisp 1280px HD JPEG preview for a photo File in the browser
- * so older photos remain sharp and viewable even when the laptop is offline.
+ * Generate a lightweight ~100-150 KB JPEG preview for a photo.
+ * Uses Android's native MediaStore.loadThumbnail binary when `nativeId` + `nativeThumbFn`
+ * are available, falling back to a fast resized canvas JPEG otherwise.
  */
-export async function createPhotoThumbnail(file) {
+export async function createPhotoThumbnail(file, { nativeId = null, mediaType = 'image', nativeThumbFn = null } = {}) {
+  // 1. Prefer system MediaStore.loadThumbnail binary when available
+  if (nativeId && typeof nativeThumbFn === 'function') {
+    try {
+      const nativeBlob = await nativeThumbFn({ id: nativeId, mediaType, size: 720 });
+      if (nativeBlob && nativeBlob.size > 0) return nativeBlob;
+    } catch {
+      // fall back to canvas below
+    }
+  }
+
   if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') {
     return null;
   }
   try {
     const bitmap = await createImageBitmap(file);
-    const maxW = 1280;
+    const maxW = 960;
     const scale = bitmap.width > maxW ? maxW / bitmap.width : 1;
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
@@ -155,9 +166,13 @@ export async function createPhotoThumbnail(file) {
     ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     bitmap.close();
 
-    return await new Promise((resolve) => {
-      canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.82);
-    });
+    const toJpeg = (q) => new Promise((resolve) => canvas.toBlob((blob) => resolve(blob), 'image/jpeg', q));
+    let blob = await toJpeg(0.78);
+    // Keep preview in the ~100-150 KB sweet spot
+    if (blob && blob.size > 155 * 1024) {
+      blob = await toJpeg(0.62);
+    }
+    return blob;
   } catch {
     return null;
   }

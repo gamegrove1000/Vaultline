@@ -1,15 +1,13 @@
-import { deriveKeyWithSalt, encryptMetadata, encryptImageFile } from './crypto.js';
-import { extractPhotoMetadata, createPhotoThumbnail } from './metadata.js';
-import { uploadEncryptedStreamToR2 } from './r2Upload.js';
-import { ITEM_STATUSES } from './itemStatus.js';
+import { unlockAccountKey } from './crypto.js';
 import { requestTransferToLaptop } from './transferCommands.js';
-import { perfTracker } from './perfMonitor.js';
+import { UploadManager } from './uploadManager.js';
 import { supabase } from './supabaseClient.js';
 
 /**
  * Unified send pipeline used by both the gallery selection bar ("Send to laptop")
- * and shared batches. Never deletes anything from the phone.
- * Scopes R2 object paths per user (`users/<uid>/...`) and syncs item index to the real backend.
+ * and Upload batches. Never deletes anything from the phone.
+ * Delegates file batches to UploadManager (single PUT <= 20 MB, 8 MB 3-parallel multipart > 20 MB,
+ * parallel original + preview, adaptive concurrency, 1 MB Web Worker slicing, watchdogs & retries).
  */
 export async function sendItemsToDestination({
   files = [],
@@ -22,6 +20,7 @@ export async function sendItemsToDestination({
   hostOnline = false,
   queueStorage,
   workerUrl = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_WORKER_URL : '',
+  fetchFn = fetch,
   onProgress = () => {},
 }) {
   const results = { sent: 0, skippedDuplicates: 0, failed: [], destination };
@@ -40,103 +39,59 @@ export async function sendItemsToDestination({
     return results;
   }
 
-  // Case B: Sending new File objects through VLT3 encrypt + dedupe + chunked upload
+  // Case B: Sending new File objects through the fast UploadManager pipeline
   if (!files.length) return results;
-  const keyInfo = accountKey ? { accountKey } : await deriveKeyWithSalt(password);
-  const existing = queueStorage ? await queueStorage.getAllVaultItems() : [];
-  const seenHashes = new Set(existing.map((i) => i.sha256).filter(Boolean));
+  const resolvedKey =
+    accountKey instanceof Uint8Array && accountKey.length === 32
+      ? accountKey
+      : (await unlockAccountKey(password)).accountKey;
 
-  let userId = null;
-  let jwt = null;
+  let cachedUserId = null;
+  let cachedJwt = null;
   if (supabase?.auth) {
     try {
       const { data } = await supabase.auth.getSession();
-      userId = data?.session?.user?.id || null;
-      jwt = data?.session?.access_token || null;
+      cachedUserId = data?.session?.user?.id || null;
+      cachedJwt = data?.session?.access_token || null;
     } catch {}
   }
 
-  for (let i = 0; i < files.length; i += 1) {
-    const f = files[i];
-    onProgress({ current: i + 1, total: files.length });
-    try {
-      const meta = await perfTracker.timeStage('hash', () => extractPhotoMetadata(f));
-      const hashKey = meta.sha256 || `${f.name}:${f.size}:${f.lastModified}`;
-      if (seenHashes.has(hashKey)) {
-        results.skippedDuplicates += 1;
-        continue;
-      }
-      const thumbBlob = await perfTracker.timeStage('makePreview', () => createPhotoThumbnail(f));
-      const encMeta = await perfTracker.timeStage('encrypt', () => encryptMetadata(meta, null, keyInfo));
-      const encThumb = thumbBlob
-        ? (await perfTracker.timeStage('encrypt', () => encryptImageFile(new File([thumbBlob], 'thumb.jpg', { type: 'image/jpeg' }), null, keyInfo))).encryptedBlob
-        : null;
-      const id = `ph-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      let r2Key = null;
-      if (workerUrl && destination !== 'phone') {
-        r2Key = userId ? `u/${userId}/${id}.vlt3` : `${id}.vlt3`;
-        await perfTracker.timeStage('upload', () =>
-          uploadEncryptedStreamToR2({
-            file: f,
-            password: null,
-            prederived: keyInfo,
-            workerUrl,
-            accessToken: jwt || '',
-            objectKey: r2Key,
-          })
-        );
-      }
+  const manager = new UploadManager({
+    workerUrl,
+    getAccessToken: async () => cachedJwt,
+    getUserId: async () => cachedUserId,
+    getAccountKey: () => resolvedKey,
+    destination,
+    familyLaptopId,
+    familyClient,
+    queueStorage,
+    fetchFn,
+    onStateChange: (snap) => {
+      onProgress({
+        current: snap.stats.completed + snap.stats.active,
+        total: snap.stats.total,
+        snapshot: snap,
+      });
+    },
+  });
 
-      if (familyClient && userId && destination !== 'phone') {
-        const up = await familyClient.upsertVaultItem({
-          id,
-          sha256: hashKey,
-          size_bytes: f.size,
-          storage_status: ITEM_STATUSES.VAULT_ONLY,
-          destination,
-          family_laptop_id: destination === 'family' ? familyLaptopId : null,
-          r2_key: r2Key,
-        });
-        if (up?.quotaExceeded) {
-          results.failed.push({ index: i, error: up.message });
-          results.message = up.message;
-          break;
-        }
-      }
+  await manager.enqueueFiles(files, { destination, familyLaptopId });
+  const finalSnap = await manager.start();
 
-      if (queueStorage) {
-        await queueStorage.saveVaultItem({
-          id,
-          sha256: hashKey,
-          localSizeBytes: f.size,
-          mediaType: f.type?.startsWith('video/') ? 'video' : 'image',
-          filename: f.name,
-          storageStatus: ITEM_STATUSES.VAULT_ONLY,
-          r2Key,
-          encryptedThumbBlob: encThumb,
-          encryptedMetadataBlob: encMeta,
-          displayDateTaken: meta.dateTaken,
-          createdAt: Date.now(),
-        });
-      }
-      seenHashes.add(hashKey);
-      results.sent += 1;
-      perfTracker.markItemDone();
-    } catch (err) {
-      results.failed.push({ index: i, error: err?.message || 'Upload failed' });
-    }
-  }
+  results.sent = finalSnap.stats.done;
+  results.skippedDuplicates = finalSnap.stats.skipped;
+  results.failed = finalSnap.items
+    .filter((it) => it.status === 'failed')
+    .map((it) => ({ id: it.id, filename: it.filename, error: it.error }));
 
-  if (!results.message) {
-    if (results.failed.length > 0) {
-      results.message = `${results.failed.length} photos did not go through. Tap to try again`;
-    } else if (destination === 'phone') {
-      results.message = `${results.sent} photos are safe on this phone.`;
-    } else {
-      results.message = hostOnline
-        ? `${results.sent} photos are safe in the cloud and moving to your laptop.`
-        : `${results.sent} photos are safe in the cloud. They will move when the laptop turns on.`;
-    }
+  if (results.failed.length > 0) {
+    results.message = `${results.failed.length} photos did not go through. Tap to try again`;
+  } else if (destination === 'phone') {
+    results.message = `${results.sent} photos are safe on this phone.`;
+  } else {
+    results.message = hostOnline
+      ? `${results.sent} photos are safe in the cloud and moving to your laptop.`
+      : `${results.sent} photos are safe in the cloud. They will move when the laptop turns on.`;
   }
   return results;
 }

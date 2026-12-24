@@ -11,6 +11,7 @@ import { getBiometricStatus, saveBiometricPassword, unlockWithBiometricPrompt } 
 import { EncryptedThumbCache } from './thumbCache.js';
 import { VirtualGalleryController, decryptBlobOffThread } from './spaGallery.js';
 import { initWorkerPoolKey } from './workerDecryptClient.js';
+import { initUploadCryptoKey, clearUploadCryptoKey } from './uploadCryptoClient.js';
 import { buildJustifiedVirtualRows, filterPhotos, groupPhotosByMonthYear } from './galleryLogic.js';
 import {
   unlockAccountKey,
@@ -386,6 +387,7 @@ async function unlockPhotosSession(password) {
   appState.sessionCacheKey = accountKey;
   appState.unlockedPassword = password;
   initWorkerPoolKey(accountKey);
+  initUploadCryptoKey(accountKey);
   await saveBiometricPassword(password);
 
   const rawItems = await appState.queueStorage.getAllVaultItems();
@@ -1609,6 +1611,7 @@ function initSettingsAndAuthUI(router) {
   const lockVaultWithReverseAnimation = async () => {
     appState.accountKey = null;
     appState.unlockedPassword = null;
+    clearUploadCryptoKey();
     document.getElementById('spa-unlock-card')?.classList.remove('hidden');
     document.getElementById('spa-gallery-content')?.classList.add('hidden');
     await vaultOpening.playLockClosing();

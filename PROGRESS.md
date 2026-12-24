@@ -231,3 +231,9 @@
   - Hardened `worker/r2-worker.js` to require verified Supabase user JWTs on every request (with 60s SHA-256-keyed in-memory TTL cache), removed static `WORKER_AUTH_TOKEN` bypass, enforced `u/<user_id>/...` owner-only namespace with strict key validation (`400`/`403`), added `PUT /object` (<=20 MB) and `DELETE /object`, locked down CORS allowlist + `Access-Control-Max-Age: 86400`, added per-user `429` rate limit, and left `authorizeFamilyLaptopAccess` extension point.
   - Updated `worker/wrangler.toml` to `subern-storage` with `ALLOWED_ORIGINS`.
   - Added `scripts/verify-worker-auth.mjs` and `CLOUDFLARE_DEPLOY_STEPS.md`.
+
+- **Fast Upload Pipeline (Part 2) Complete:**
+  - Added `src/uploadCryptoWorker.js` and `src/uploadCryptoClient.js` for 1 MB-sliced off-thread reading, SHA-256 hashing, and `VLT3` locking using the session `accountKey` derived once (zero Argon2id per photo).
+  - Upgraded `src/r2Upload.js` with `uploadLockedBlobToR2`: single `PUT /object` for `<= 20 MB` (15s `AbortController` timeout) and 8 MB / 3-concurrent resumable multipart with progress-based timeouts and `/multipart/abort` on cancel for `> 20 MB`.
+  - Upgraded `src/metadata.js` (`createPhotoThumbnail`) to prefer native `MediaStore.loadThumbnail` binary when available with a ~100–150 KB canvas fallback.
+  - Built `src/uploadManager.js` (`UploadManager`) and routed `src/shareSender.js` through it: parallel original + preview uploads, adaptive concurrency (4 Wi-Fi / 2 mobile data, pause < 15% battery), 20s per-step watchdog, backoff retries (`1s, 3s, 8s`), failure isolation, IndexedDB persistence + idempotent `u/<uid>/<sha256>.vlt3` keys for restart/network resume without duplicates, wake lock, and foreground service trigger for long runs.
