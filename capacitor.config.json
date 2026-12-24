@@ -1,6 +1,6 @@
 {
-  "appId": "com.vaultline.app",
-  "appName": "Vaultline",
+  "appId": "com.subern.app",
+  "appName": "Subern",
   "webDir": "dist",
   "plugins": {
     "SplashScreen": {

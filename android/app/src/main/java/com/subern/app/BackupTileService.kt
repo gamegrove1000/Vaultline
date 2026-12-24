@@ -1,4 +1,4 @@
-package com.vaultline.app
+package com.subern.app
 
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService

@@ -1,4 +1,4 @@
-package com.vaultline.app
+package com.subern.app
 
 import android.Manifest
 import android.app.Activity

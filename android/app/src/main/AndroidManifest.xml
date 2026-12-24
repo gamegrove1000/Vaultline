@@ -35,8 +35,8 @@
         <!-- Lightweight Share Sheet Receiver (no heavy WebView boot) -->
         <activity
             android:name=".ShareReceiverActivity"
-            android:label="Send to Vaultline"
-            android:theme="@style/Theme.Vaultline.ShareSheet"
+            android:label="Send to Subern"
+            android:theme="@style/Theme.Subern.ShareSheet"
             android:exported="true"
             android:excludeFromRecents="true"
             android:taskAffinity="">

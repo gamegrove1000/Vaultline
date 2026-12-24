@@ -1,4 +1,4 @@
-package com.vaultline.app
+package com.subern.app
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -23,11 +23,11 @@ import java.util.concurrent.Executors
 class ShareUploadService : Service() {
 
     companion object {
-        const val ACTION_START_SHARE_UPLOAD = "com.vaultline.app.START_SHARE_UPLOAD"
+        const val ACTION_START_SHARE_UPLOAD = "com.subern.app.START_SHARE_UPLOAD"
         const val EXTRA_URIS = "extra_uris"
         const val EXTRA_DESTINATION = "extra_destination"
         const val EXTRA_FORCE_MOBILE = "extra_force_mobile"
-        private const val CHANNEL_ID = "vaultline_share_upload"
+        private const val CHANNEL_ID = "subern_share_upload"
         private const val NOTIF_ID = 4102
     }
 
@@ -65,7 +65,7 @@ class ShareUploadService : Service() {
         val total = uris.size
         if (total == 0) return
 
-        val prefs = getSharedPreferences("vaultline_dedupe_hashes", Context.MODE_PRIVATE)
+        val prefs = getSharedPreferences("subern_dedupe_hashes", Context.MODE_PRIVATE)
         val stagingDir = File(filesDir, "share_queue").apply { mkdirs() }
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
@@ -123,7 +123,7 @@ class ShareUploadService : Service() {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (nm.getNotificationChannel(CHANNEL_ID) == null) {
                 nm.createNotificationChannel(
-                    NotificationChannel(CHANNEL_ID, "Vaultline Share Uploads", NotificationManager.IMPORTANCE_LOW)
+                    NotificationChannel(CHANNEL_ID, "Subern Share Uploads", NotificationManager.IMPORTANCE_LOW)
                 )
             }
         }
@@ -132,7 +132,7 @@ class ShareUploadService : Service() {
     private fun buildNotification(text: String, max: Int, progress: Int, ongoing: Boolean) =
         NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_upload)
-            .setContentTitle("Vaultline")
+            .setContentTitle("Subern")
             .setContentText(text)
             .setOngoing(ongoing)
             .setProgress(max, progress, false)

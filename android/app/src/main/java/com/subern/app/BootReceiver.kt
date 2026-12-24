@@ -1,4 +1,4 @@
-package com.vaultline.app
+package com.subern.app
 
 import android.content.BroadcastReceiver
 import android.content.Context

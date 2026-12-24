@@ -1,4 +1,4 @@
-package com.vaultline.app
+package com.subern.app
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -49,14 +49,14 @@ class AutoBackupWorker(
     }
 
     private fun createForegroundInfo(text: String): ForegroundInfo {
-        val channelId = "vaultline_backup_channel"
+        val channelId = "subern_backup_channel"
         val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(channelId) == null) {
             val ch = NotificationChannel(channelId, "Photo Backup", NotificationManager.IMPORTANCE_LOW)
             nm.createNotificationChannel(ch)
         }
         val notif = NotificationCompat.Builder(applicationContext, channelId)
-            .setContentTitle("Vaultline")
+            .setContentTitle("Subern")
             .setContentText(text)
             .setSmallIcon(android.R.drawable.stat_sys_upload)
             .setOngoing(true)
@@ -71,11 +71,11 @@ class AutoBackupWorker(
     }
 
     companion object {
-        const val PREFS = "vaultline_autobackup_prefs"
+        const val PREFS = "subern_autobackup_prefs"
         private const val NOTIF_ID = 4401
-        private const val PERIODIC_WORK = "vaultline_daily_catchup"
-        private const val TRIGGER_WORK = "vaultline_mediastore_trigger"
-        private const val IMMEDIATE_WORK = "vaultline_immediate_backup"
+        private const val PERIODIC_WORK = "subern_daily_catchup"
+        private const val TRIGGER_WORK = "subern_mediastore_trigger"
+        private const val IMMEDIATE_WORK = "subern_immediate_backup"
 
         private fun buildConstraints(wifiOnly: Boolean, chargingOnly: Boolean): Constraints {
             return Constraints.Builder()

@@ -57,9 +57,9 @@ test('Launch Check 3 & 4 & 5: Unified shareSender deduplicates, handles online/o
   });
   assert.match(offlineRes.message, /when (it|the laptop) turns on/i);
 
-  const shareKotlin = readFileSync('android/app/src/main/java/com/vaultline/app/ShareReceiverActivity.kt', 'utf8');
-  const serviceKotlin = readFileSync('android/app/src/main/java/com/vaultline/app/ShareUploadService.kt', 'utf8');
-  assert.match(shareKotlin, /Open Vaultline to sign in/);
+  const shareKotlin = readFileSync('android/app/src/main/java/com/subern/app/ShareReceiverActivity.kt', 'utf8');
+  const serviceKotlin = readFileSync('android/app/src/main/java/com/subern/app/ShareUploadService.kt', 'utf8');
+  assert.match(shareKotlin, /Open Subern to sign in/);
   assert.match(shareKotlin, /BiometricPrompt/);
   assert.match(serviceKotlin, /SHA-256/);
   assert.doesNotMatch(serviceKotlin, /createDeleteRequest|contentResolver\.delete/);

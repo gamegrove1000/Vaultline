@@ -1,4 +1,4 @@
-package com.vaultline.app;
+package com.subern.app;
 
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -23,8 +23,8 @@ import javax.crypto.spec.GCMParameterSpec;
 
 @CapacitorPlugin(name = "VaultBiometric")
 public class BiometricPlugin extends Plugin {
-    private static final String KEY_ALIAS = "vaultline_biometric_key_v1";
-    private static final String PREFS_NAME = "vaultline_bio_prefs";
+    private static final String KEY_ALIAS = "subern_biometric_key_v1";
+    private static final String PREFS_NAME = "subern_bio_prefs";
     private static final String PREF_CIPHER = "bio_cipher";
     private static final String PREF_IV = "bio_iv";
 

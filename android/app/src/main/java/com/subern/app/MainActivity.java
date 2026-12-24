@@ -1,4 +1,4 @@
-package com.vaultline.app;
+package com.subern.app;
 
 import android.content.Intent;
 import android.os.Bundle;
@@ -31,7 +31,7 @@ public class MainActivity extends BridgeActivity {
                 String msg = throwable != null && throwable.getMessage() != null ? throwable.getMessage() : "Native error";
                 // Scrub file paths / filenames before saving locally for next-launch upload
                 msg = msg.replaceAll("[A-Za-z0-9._-]+\\.(jpg|jpeg|png|mp4|mov|vlt1|vlt2|vlt3)", "[redacted-file]");
-                getSharedPreferences("vaultline_native_crash", MODE_PRIVATE)
+                getSharedPreferences("subern_native_crash", MODE_PRIVATE)
                     .edit()
                     .putString("last_error", msg.substring(0, Math.min(msg.length(), 300)))
                     .putLong("last_crash_ms", System.currentTimeMillis())
@@ -49,12 +49,12 @@ public class MainActivity extends BridgeActivity {
 
     private void publishSharingShortcut() {
         try {
-            Set<String> categories = new HashSet<>(Collections.singletonList("com.vaultline.app.category.SEND_TO_LAPTOP"));
+            Set<String> categories = new HashSet<>(Collections.singletonList("com.subern.app.category.SEND_TO_LAPTOP"));
             Intent targetIntent = new Intent(this, ShareReceiverActivity.class);
             targetIntent.setAction(Intent.ACTION_SEND);
             ShortcutInfoCompat shortcut = new ShortcutInfoCompat.Builder(this, "direct_send_to_laptop")
                 .setShortLabel("Send to laptop")
-                .setLongLabel("Send to laptop with Vaultline")
+                .setLongLabel("Send to laptop with Subern")
                 .setIcon(IconCompat.createWithResource(this, R.mipmap.ic_launcher))
                 .setIntent(targetIntent)
                 .setLongLived(true)
@@ -69,7 +69,7 @@ public class MainActivity extends BridgeActivity {
     private void handleShortcutIntent(Intent intent) {
         if (intent == null) return;
         String action = intent.getAction();
-        if ("com.vaultline.app.ACTION_BACKUP_NOW".equals(action)) {
+        if ("com.subern.app.ACTION_BACKUP_NOW".equals(action)) {
             try {
                 AutoBackupWorker.Companion.runNow(this);
             } catch (Throwable ignored) {}

@@ -232,4 +232,11 @@
   - Created `src/legacyCrypto.js` containing the `"LEGACY: do not rename, it would break decryption"` comment and exporting all legacy file/meta/wrap magic headers, `LEGACY_KEY_CHECK_PLAINTEXT`, `LEGACY_KEY_CHECK_AAD`, `LEGACY_KDF_CONTEXT_FILE`, `LEGACY_KDF_CONTEXT_META`, `LEGACY_RECOVERY_AUTH_PREFIX`, worker compatibility keys/peppers, and legacy storage/host migration prefixes.
   - Updated `src/crypto.js` to import all format/KDF/key-check constants from `src/legacyCrypto.js` and removed all remaining legacy brand literals (`subern_flag_legacy_crypto`, error text) with zero logic changes.
   - Added `tests/legacyCrypto.test.js` proving raw byte-exact `VLT1`, `VLT2`, `VLT3`, `VLTM`, `VLM3`, `VLTW`, `keyCheck`, and `recovery_auth_hash` blobs still decrypt and verify identically.
-- **Next:** Part 3 (Android & iOS Native App rename to `com.subern.app`).
+- **Part 3 (Android & iOS Native App Rename to `com.subern.app`) — Complete:**
+  - Removed legacy `Vaultline-Release.apk` via `git rm` after verifying side-by-side co-installation with `com.subern.app`.
+  - Updated `capacitor.config.json`, `android/app/src/main/assets/capacitor.config.json`, and `ios/App/App/capacitor.config.json` to `appId: "com.subern.app"`, `appName: "Subern"`.
+  - Moved all 8 Kotlin/Java files from `android/app/src/main/java/com/vaultline/app/` to `android/app/src/main/java/com/subern/app/` and updated packages, `AndroidManifest.xml` (`"Send to Subern"`, `Theme.Subern.ShareSheet`), `build.gradle` (`namespace = "com.subern.app"`, `applicationId "com.subern.app"`, `versionCode 2`, `versionName "0.1.0"`), `proguard-rules.pro`, `strings.xml`, `styles.xml`, `shortcuts.xml`, Keystore alias (`subern_biometric_key_v1`), WorkManager unique names (`subern_*`), notification channels (`subern_*`), and SharedPreferences names (`subern_*`), keeping all existing vault door launcher/splash icons.
+  - Updated `ios/App/App/Info.plist` (`Subern`) and `ios/App/App.xcodeproj/project.pbxproj` (`PRODUCT_BUNDLE_IDENTIFIER = com.subern.app`).
+  - Updated `tests/launchReady.test.js` paths (`com/subern/app/`) and `"Open Subern to sign in"`.
+  - Verified `npm.cmd test` (**119/119** pass), `npm.cmd run android:sync`, `gradlew.bat assembleDebug assembleRelease` (`app-debug.apk` & `app-release.apk`), and ADB side-by-side co-installation (`com.vaultline.app` + `com.subern.app`) & crash-free launch on `Medium_Phone_API_37.0`.
+- **Next:** Part 4 (Web App, PWA & Storage Migration).

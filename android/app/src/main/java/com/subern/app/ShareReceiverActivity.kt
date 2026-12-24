@@ -1,4 +1,4 @@
-package com.vaultline.app
+package com.subern.app
 
 import android.content.Context
 import android.content.Intent
@@ -45,7 +45,7 @@ class ShareReceiverActivity : AppCompatActivity() {
             return
         }
 
-        val prefs = getSharedPreferences("vaultline_share_prefs", Context.MODE_PRIVATE)
+        val prefs = getSharedPreferences("subern_share_prefs", Context.MODE_PRIVATE)
         currentDest = prefs.getString("destination", "personal") ?: "personal"
         val isSignedIn = prefs.getBoolean("signed_in", true)
         val isLocked = prefs.getBoolean("vault_locked", false)
@@ -177,13 +177,13 @@ class ShareReceiverActivity : AppCompatActivity() {
 
         if (!isSignedIn) {
             val note = TextView(this).apply {
-                text = "Open Vaultline to sign in"
+                text = "Open Subern to sign in"
                 setTextColor(Color.parseColor("#9AA7C7"))
                 textSize = 15f
                 setPadding(0, 8, 0, 24)
             }
             sheet.addView(note)
-            val openBtn = makePillButton("Open Vaultline", true) {
+            val openBtn = makePillButton("Open Subern", true) {
                 startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 finish()
             }
@@ -215,7 +215,7 @@ class ShareReceiverActivity : AppCompatActivity() {
                     "family" -> "phone"
                     else -> "personal"
                 }
-                getSharedPreferences("vaultline_share_prefs", Context.MODE_PRIVATE)
+                getSharedPreferences("subern_share_prefs", Context.MODE_PRIVATE)
                     .edit().putString("destination", currentDest).apply()
                 destText.text = destLabel(currentDest)
             }
@@ -294,7 +294,7 @@ class ShareReceiverActivity : AppCompatActivity() {
             }
         )
         val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Unlock Vaultline")
+            .setTitle("Unlock Subern")
             .setNegativeButtonText("Cancel")
             .build()
         prompt.authenticate(info)

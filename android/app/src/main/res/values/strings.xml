@@ -1,11 +1,11 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Vaultline</string>
-    <string name="title_activity_main">Vaultline</string>
-    <string name="package_name">com.vaultline.app</string>
-    <string name="custom_url_scheme">com.vaultline.app</string>
+    <string name="app_name">Subern</string>
+    <string name="title_activity_main">Subern</string>
+    <string name="package_name">com.subern.app</string>
+    <string name="custom_url_scheme">com.subern.app</string>
     <string name="shortcut_send_photos_short">Send photos</string>
-    <string name="shortcut_send_photos_long">Send photos to Vaultline</string>
+    <string name="shortcut_send_photos_long">Send photos to Subern</string>
     <string name="shortcut_backup_now_short">Back up now</string>
     <string name="shortcut_backup_now_long">Back up photos now</string>
     <string name="tile_backup_now">Back up now</string>

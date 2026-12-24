@@ -1,5 +1,5 @@
-# Keep Vaultline native plugins, workers, receivers, and Capacitor bridge methods
--keep class com.vaultline.app.** { *; }
+# Keep Subern native plugins, workers, receivers, and Capacitor bridge methods
+-keep class com.subern.app.** { *; }
 -keep class com.capacitorjs.plugins.** { *; }
 -keep class com.getcapacitor.** { *; }
 -keep @com.getcapacitor.annotation.CapacitorPlugin class * { *; }
