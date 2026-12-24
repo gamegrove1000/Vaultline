@@ -450,10 +450,18 @@ export class VaultOpeningController {
     if (THREE && els.canvas) {
       try {
         this.dispose3D();
-        els.canvas.classList.remove('hidden');
-        els.canvas.style.opacity = '1';
+        // Always mount a brand-new <canvas> element so previous forceContextLoss() never leaves a dead/blank WebGL context on Android WebView
+        const freshCanvas = document.createElement('canvas');
+        freshCanvas.id = 'vault-opening-canvas';
+        freshCanvas.style.opacity = '1';
+        els.canvas.replaceWith(freshCanvas);
+        els.canvas = freshCanvas;
         els.svgFallback?.classList.add('hidden');
-        this.webglCtrl = createVaultDoorWebGLController(THREE, els.canvas, { tier });
+        this.webglCtrl = createVaultDoorWebGLController(THREE, freshCanvas, { tier });
+        const gl = this.webglCtrl.renderer?.getContext?.();
+        if (!gl || gl.isContextLost?.()) {
+          throw new Error('WebGL context unavailable or lost');
+        }
         this.webglCtrl.rig.resetToFaceOn();
         this.webglCtrl.render();
 

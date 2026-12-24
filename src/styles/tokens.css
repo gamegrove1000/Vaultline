@@ -53,16 +53,16 @@
   --radius-pill: 999px;
 }
 
-/* Smooth 20-second blend enabled after initial paint so launch never flashes */
+/* Crisp, synchronized theme transition (background, cards, and text always switch together) */
 :root.sky-blend-ready {
   transition:
-    --bg-void 20s linear,
-    --bg-sky-mid 20s linear,
-    --bg-sky-deep 20s linear,
-    --text-primary 20s linear,
-    --text-muted 20s linear,
-    --brass 20s linear,
-    --brass-ink 20s linear;
+    --bg-void 260ms ease,
+    --bg-sky-mid 260ms ease,
+    --bg-sky-deep 260ms ease,
+    --text-primary 260ms ease,
+    --text-muted 260ms ease,
+    --brass 260ms ease,
+    --brass-ink 260ms ease;
 }
 
 /* PHASE 1: DAWN (05:00 - 08:00) — Warm Amber & Soft Cream Dawn */
@@ -160,33 +160,33 @@
   --success-dim: rgba(121, 217, 173, 0.16);
 }
 
-/* PHASE 4: NIGHT (20:00 - 05:00) & Explicit Dark — Deep Indigo-to-Near-Black Sky, Warm Cream, Warm Gold, Deep Red Highlights */
+/* PHASE 4: NIGHT (20:00 - 05:00) & Explicit Dark — Deep Velvet Obsidian Sky, Warm Ivory Text, Warm Gold & Crimson Accents */
 :root[data-theme='dark'],
 :root[data-sky-phase='night'] {
   color-scheme: dark;
-  --bg-void: #070914;
-  --bg-sky-mid: #10162e;
-  --bg-sky-deep: #182040;
-  --bg-surface: rgba(20, 26, 52, 0.6);
-  --bg-elevated: rgba(31, 40, 74, 0.72);
-  --bg-nav: rgba(10, 14, 30, 0.84);
+  --bg-void: #090a10;
+  --bg-sky-mid: #10121c;
+  --bg-sky-deep: #171a28;
+  --bg-surface: rgba(24, 26, 38, 0.92);
+  --bg-elevated: rgba(31, 34, 49, 0.96);
+  --bg-nav: rgba(16, 18, 28, 0.94);
 
-  --text-primary: #f5efe6;
-  --text-muted: #b9bdd0;
-  --text-faint: #787f99;
+  --text-primary: #f7f3ec;
+  --text-muted: #c6bfb5;
+  --text-faint: #918a80;
 
   --brass: #e6b15c;
   --brass-soft: #f2c67d;
   --brass-ink: #17120a;
   --brass-dim: rgba(230, 177, 92, 0.16);
   --accent-warm: #e6b15c;
-  --sky-glow-1: rgba(230, 177, 92, 0.13);
-  --sky-glow-2: rgba(143, 36, 38, 0.16);
+  --sky-glow-1: rgba(230, 177, 92, 0.11);
+  --sky-glow-2: rgba(143, 36, 38, 0.14);
 
-  --glass-edge: rgba(255, 246, 232, 0.16);
-  --border-hairline: rgba(245, 239, 230, 0.12);
+  --glass-edge: rgba(247, 243, 236, 0.12);
+  --border-hairline: rgba(247, 243, 236, 0.12);
   --border-active: rgba(230, 177, 92, 0.45);
-  --shadow-soft: 0 18px 44px rgba(2, 4, 12, 0.56);
+  --shadow-soft: 0 18px 44px rgba(0, 0, 0, 0.56);
 
   --danger: #f07b82;
   --danger-dim: rgba(240, 123, 130, 0.17);
