@@ -303,6 +303,7 @@ function createWindow({ hidden = false } = {}) {
     height: 600,
     show: !hidden,
     title: 'Subern Laptop',
+    icon: path.join(__dirname, 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,

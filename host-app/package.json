@@ -20,6 +20,8 @@
       "preload.js",
       "renderer.js",
       "index.html",
+      "icon.png",
+      "icon.ico",
       "tray-icon.png",
       "syncEngine.js",
       "importEngine.js",
@@ -39,6 +41,7 @@
       }
     ],
     "win": {
+      "icon": "icon.ico",
       "target": "nsis",
       "artifactName": "Subern-Laptop-Setup-${version}.${ext}"
     },
@@ -47,6 +50,7 @@
       "uninstallDisplayName": "Subern Laptop"
     },
     "mac": {
+      "icon": "icon.png",
       "target": "dmg",
       "artifactName": "Subern-Laptop-${version}.${ext}"
     }
