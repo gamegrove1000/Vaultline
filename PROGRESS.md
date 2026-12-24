@@ -221,6 +221,7 @@
 
 - **3D Vault Journey — Parts 8, 9, 10 & Final Checks (Mechanical Sounds, Perf/Memory Recorder, Accessibility & VAULT_JOURNEY_REPORT.md):** Wired `Opening animation` (`Auto`/`Full`/`Quick`/`Off`), `Mechanical sounds` (OFF by default), `Haptic feedback`, `Lock door now` (0.8s closing sequence + `InactivityAutoLock`), `3D graphics tier` override (`Auto`/`High`/`Medium`/`Low`), `3D & motion recorder` under `Settings > Advanced`, TalkBack live announcements (`"Vault unlocked"` / `"Vault locked"`), Android `enableOnBackInvokedCallback="true"`, `tests/vaultJourney.test.js`, and `VAULT_JOURNEY_REPORT.md`.
 
+<<<<<<< HEAD
 ## Subern Rename Progress
 - **Part 1 (Baseline Fix & Inventory) — Complete:**
   - Completed case-insensitive repo-wide inventory across code, configs, Android, iOS, Electron laptop app, Cloudflare Worker, SQL, docs, scripts, package names, and folders (3 matching paths; 131 raw matched files / 512 lines; 341 primary non-derived lines excluding logs & Capacitor synced `assets/public/` copies).
@@ -263,3 +264,34 @@
   - Updated `package.json` & `package-lock.json` (`"name": "subern"`), created `README.md`, and updated all 18 historical `.md` report/spec files and `PROGRESS.md` with zero remaining legacy brand occurrences outside `src/legacyCrypto.js`, `RENAME_PLAN.md`, and git history.
   - Re-ran web builds (`npm run build` & `VITE_RELEASE_BUILD=true`), Capacitor Android sync (`npm run android:sync`), iOS `public/` sync, Android Debug & Release APKs (`assembleDebug assembleRelease`), Laptop `electron-builder --win --dir` (`Subern Laptop.exe`), and full unit test suites (root + `host-app`).
 - **Status:** All 7 parts of the **Subern** rename are complete. Follow `RENAME_MANUAL_STEPS.md` when ready to update live Cloudflare, Supabase, GitHub, Web Hosting, and Google Play dashboards.
+=======
+- **Upload Diagnosis (Part 0) Complete:**
+  - Added granular upload step timings (`read`, `preview`, `lock`, `request`, `response`) to `src/perfMonitor.js` and Settings > Advanced > Performance timings.
+  - Added 256 KB locked-blob **Upload check** (`src/uploadCheck.js`, `index.html`, `src/appShell.js`) under Settings > Advanced > Connection check (PUT -> GET -> byte verify -> DELETE with per-step timings and exact HTTP status or "network or CORS blocked").
+  - Ran pre-fix diagnostics and documented exact root causes of the first-photo stall in `UPLOAD_DIAGNOSIS.md`.
+
+- **Secure Cloud Helper / Worker (Part 1) Complete:**
+  - Removed all `VITE_WORKER_TOKEN` references from app source (`src/r2Upload.js`, `src/shareSender.js`, `src/main.js`).
+  - Hardened `worker/r2-worker.js` to require verified Supabase user JWTs on every request (with 60s SHA-256-keyed in-memory TTL cache), removed static `WORKER_AUTH_TOKEN` bypass, enforced `u/<user_id>/...` owner-only namespace with strict key validation (`400`/`403`), added `PUT /object` (<=20 MB) and `DELETE /object`, locked down CORS allowlist + `Access-Control-Max-Age: 86400`, added per-user `429` rate limit, and left `authorizeFamilyLaptopAccess` extension point.
+  - Updated `worker/wrangler.toml` to `subern-storage` with `ALLOWED_ORIGINS`.
+  - Added `scripts/verify-worker-auth.mjs` and `CLOUDFLARE_DEPLOY_STEPS.md`.
+
+- **Fast Upload Pipeline (Part 2) Complete:**
+  - Added `src/uploadCryptoWorker.js` and `src/uploadCryptoClient.js` for 1 MB-sliced off-thread reading, SHA-256 hashing, and `VLT3` locking using the session `accountKey` derived once (zero Argon2id per photo).
+  - Upgraded `src/r2Upload.js` with `uploadLockedBlobToR2`: single `PUT /object` for `<= 20 MB` (15s `AbortController` timeout) and 8 MB / 3-concurrent resumable multipart with progress-based timeouts and `/multipart/abort` on cancel for `> 20 MB`.
+  - Upgraded `src/metadata.js` (`createPhotoThumbnail`) to prefer native `MediaStore.loadThumbnail` binary when available with a ~100–150 KB canvas fallback.
+  - Built `src/uploadManager.js` (`UploadManager`) and routed `src/shareSender.js` through it: parallel original + preview uploads, adaptive concurrency (4 Wi-Fi / 2 mobile data, pause < 15% battery), 20s per-step watchdog, backoff retries (`1s, 3s, 8s`), failure isolation, IndexedDB persistence + idempotent `u/<uid>/<sha256>.vlt3` keys for restart/network resume without duplicates, wake lock, and foreground service trigger for long runs.
+
+- **Upload Experience (Part 3) Complete:**
+  - Built `src/uploadSheet.js` and upgraded the `#spa-upload-modal` sheet in `index.html` and `src/appShell.js`:
+    - Big overall SVG progress ring (`"3 of 9"`), plain-language step sentence (`"Locking photo 4"`, `"Sending photo 4"`), live speed & ETA, and per-photo thumbnail strip with spinner/tick/warning badges.
+    - Pause/Resume, Cancel, and `"Keep going in the background"` controls + floating background progress pill (`#upload-bg-pill`). Closing the sheet or switching tabs never stops uploads.
+    - Per-photo failure row with real reason + individual `Retry` button, plus 20s `"Still working, slow connection"` banner with `Retry`.
+    - Light haptic tick per finished photo, success haptic at completion, and plain finish line (`"9 photos are safe in the cloud"`).
+    - Main thread kept responsive via `requestAnimationFrame`-coalesced rendering and Web Worker 1 MB slicing.
+
+- **Upload Proof & Release Gate (Part 4) Complete:**
+  - Added `tests/uploadPipelineAndAuth.test.js` covering 9 small photos, corrupt file isolation, Wi-Fi cut/restore resume without duplicates, app restart resume, slow network timeout/backoff/stall notice, >20 MB 8 MB/3-parallel multipart + abort on cancel, 256 KB Upload Check, and 401/403/400 enforcement.
+  - Added `VITE_WORKER_TOKEN`/`WORKER_AUTH_TOKEN` bundle scanning, `scripts/verify-worker-auth.mjs`, and `tests/uploadPipelineAndAuth.test.js` to `scripts/release-check.mjs` (`npm run release:check`).
+  - Recorded real before/after per-step benchmarks for 1, 10, and 100 fake photos in `UPLOAD_PERF_REPORT.md`.
+>>>>>>> subagent-Upload-Pipeline---Worker-Auth-Specialist-self-e9ce63db

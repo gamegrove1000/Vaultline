@@ -185,14 +185,16 @@ function getPairedHostDevice() {
   return getPairedDevices().find((d) => d.type === 'host' && !d.revoked) || null;
 }
 
-function fetchWorkerObject(key) {
+async function fetchWorkerObject(key) {
   const baseUrl = getStorageApiUrl();
   if (!baseUrl) {
-    return Promise.reject(new Error(MISSING_STORAGE_API_URL_MESSAGE));
+    throw new Error(MISSING_STORAGE_API_URL_MESSAGE);
   }
-  const tok = import.meta.env?.VITE_WORKER_TOKEN || '';
+  const { supabase } = await import('./supabaseClient.js');
+  const { data } = supabase?.auth ? await supabase.auth.getSession() : { data: null };
+  const jwt = data?.session?.access_token || '';
   return fetch(`${baseUrl}/object?key=${encodeURIComponent(key)}`, {
-    headers: tok ? { Authorization: `Bearer ${tok}` } : {},
+    headers: jwt ? { Authorization: `Bearer ${jwt}` } : {},
   }).then((r) => {
     if (!r.ok) throw new Error(`Download failed (${r.status})`);
     return r.blob();

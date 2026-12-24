@@ -7,29 +7,48 @@ import {
 const SAFE_KEY_RE = /^[a-zA-Z0-9._/-]{1,256}$/;
 export const PRESIGN_TTL_MS = 5 * 60 * 1000;
 export const DEFAULT_MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
+export const MAX_SINGLE_PUT_BYTES = 21 * 1024 * 1024; // 20 MB file + VLT3 header/framing headroom
 const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 const SYSTEM_STATE_KEY = LEGACY_WORKER_SYSTEM_STATE_KEY;
 const RATE_WINDOW_MS = 15 * 60 * 1000;
 const MAX_FAILED_ATTEMPTS = 5;
 const MAX_IP_FAILED_ATTEMPTS = 30;
+const JWT_CACHE_TTL_MS = 60 * 1000;
+const JWT_CACHE_MAX_ENTRIES = 500;
+const USER_RATE_LIMIT_MAX_DEFAULT = 240;
+const USER_RATE_LIMIT_WINDOW_MS_DEFAULT = 60 * 1000;
+
+const jwtCache = new Map(); // sha256(jwt) -> { user, expiresAt }
+const userRateBuckets = new Map(); // userId -> number[] timestamps
+
+export function clearJwtCache() {
+  jwtCache.clear();
+}
+
+export function clearUserRateLimitCache() {
+  userRateBuckets.clear();
+}
 
 export function isValidR2Key(key) {
   if (typeof key !== 'string' || !SAFE_KEY_RE.test(key)) return false;
-  if (key.startsWith('/') || key.includes('..') || key.startsWith('_system/')) return false;
+  if (
+    key.startsWith('/') ||
+    key.endsWith('/') ||
+    key.includes('..') ||
+    key.includes('//') ||
+    key.startsWith('_system/')
+  ) {
+    return false;
+  }
   return true;
 }
 
-export function isAuthorizedWorkerRequest(request, env) {
-  const expected = env?.WORKER_AUTH_TOKEN;
-  if (!expected) return false;
-  const auth = request.headers.get('Authorization') || '';
-  const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
-  if (token.length !== expected.length) return false;
-  let diff = 0;
-  for (let i = 0; i < token.length; i++) {
-    diff |= token.charCodeAt(i) ^ expected.charCodeAt(i);
-  }
-  return diff === 0;
+/**
+ * Legacy static shared-token auth has been removed for security.
+ * All storage and API requests MUST authenticate with a verified Supabase user JWT.
+ */
+export function isAuthorizedWorkerRequest() {
+  return false;
 }
 
 export function validateScopedLink({ linkKey, requestKey, expiresAt, contentLength, maxBytes = DEFAULT_MAX_UPLOAD_BYTES, nowMs = Date.now() }) {
@@ -73,63 +92,119 @@ async function sha256Hex(text) {
   return [...new Uint8Array(dig)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-function parseAllowedOrigins(env) {
-  const allowed = new Set();
+const ALLOWED_LOCAL_ORIGINS = new Set([
+  'https://localhost',
+  'capacitor://localhost',
+  'http://localhost:5173',
+  'http://localhost',
+]);
+
+export function getAllowedOrigins(env) {
+  const allowed = new Set(ALLOWED_LOCAL_ORIGINS);
+  if (env?.ALLOWED_ORIGIN) {
+    const single = String(env.ALLOWED_ORIGIN).trim();
+    if (single && single !== '*') allowed.add(single);
+  }
   if (env?.ALLOWED_ORIGINS) {
     for (const raw of String(env.ALLOWED_ORIGINS).split(',')) {
       const trimmed = raw.trim();
       if (trimmed && trimmed !== '*') allowed.add(trimmed);
     }
   }
-  if (env?.ALLOWED_ORIGIN) {
-    const single = String(env.ALLOWED_ORIGIN).trim();
-    if (single && single !== '*') allowed.add(single);
-  }
   return allowed;
 }
 
 export function getCorsHeaders(env, request) {
   const reqOrigin = request?.headers?.get?.('Origin') || '';
-  const allowed = parseAllowedOrigins(env);
+  const allowed = getAllowedOrigins(env);
   const headers = {
-    'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Device-Id',
+    'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Device-Id',
+    'Access-Control-Max-Age': '86400',
+    Vary: 'Origin',
   };
   if (reqOrigin && allowed.has(reqOrigin)) {
     headers['Access-Control-Allow-Origin'] = reqOrigin;
-    headers['Vary'] = 'Origin';
   }
   return headers;
 }
 
-function jsonResponse(data, status = 200, env = {}, request = null) {
+function jsonResponse(data, status = 200, env = {}, request = null, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { 'Content-Type': 'application/json', ...getCorsHeaders(env, request) },
+    headers: { 'Content-Type': 'application/json', ...getCorsHeaders(env, request), ...extraHeaders },
   });
+}
+
+export function checkPerUserRateLimit(userId, env = {}, nowMs = Date.now()) {
+  const maxReqs = Math.max(1, Number(env?.USER_RATE_LIMIT_MAX || USER_RATE_LIMIT_MAX_DEFAULT));
+  const windowMs = Math.max(1000, Number(env?.USER_RATE_LIMIT_WINDOW_MS || USER_RATE_LIMIT_WINDOW_MS_DEFAULT));
+  const cutoff = nowMs - windowMs;
+  const list = (userRateBuckets.get(userId) || []).filter((ts) => ts > cutoff);
+  if (list.length >= maxReqs) {
+    userRateBuckets.set(userId, list);
+    const retryAfterSec = Math.max(1, Math.ceil((list[0] + windowMs - nowMs) / 1000));
+    return { allowed: false, retryAfterSec };
+  }
+  list.push(nowMs);
+  userRateBuckets.set(userId, list);
+  if (userRateBuckets.size > 5000) {
+    const firstKey = userRateBuckets.keys().next().value;
+    if (firstKey) userRateBuckets.delete(firstKey);
+  }
+  return { allowed: true, retryAfterSec: 0 };
 }
 
 async function verifySupabaseJwt(request, env) {
   const auth = request.headers.get('Authorization') || '';
   const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
   if (!token) return null;
-  if (!env?.SUPABASE_URL || !env?.SUPABASE_ANON_KEY) return null;
-  // Fast skip if it's the static legacy worker token (not a JWT)
-  if (!token.includes('.')) return null;
+  // Must be a 3-part JWT; reject legacy static bearer tokens immediately
+  if (token.split('.').length !== 3) return null;
 
-  const verifyFn = env.verifyUserFn || (async (jwt) => {
-    const res = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, {
-      headers: {
-        apikey: env.SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${jwt}`,
-      },
-    });
-    if (!res.ok) return null;
-    return res.json();
-  });
+  const cacheKey = await sha256Hex(token);
+  const cached = jwtCache.get(cacheKey);
+  const now = Date.now();
+  if (cached && cached.expiresAt > now) {
+    return cached.user;
+  }
 
-  const user = await verifyFn(token);
-  return user?.id ? { id: user.id, email: user.email || '' } : null;
+  let user = null;
+  if (typeof env?.verifyJwtFn === 'function') {
+    // Optional JWKS / local verifier hook
+    user = await env.verifyJwtFn(token);
+  } else if (typeof env?.verifyUserFn === 'function') {
+    user = await env.verifyUserFn(token);
+  } else {
+    if (!env?.SUPABASE_URL || !env?.SUPABASE_ANON_KEY) return null;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    try {
+      const res = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, {
+        headers: {
+          apikey: env.SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${token}`,
+        },
+        signal: controller.signal,
+      });
+      if (res.ok) {
+        user = await res.json();
+      }
+    } catch {
+      user = null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  if (!user?.id) return null;
+  const normalized = { id: String(user.id), email: String(user.email || '') };
+  if (jwtCache.size >= JWT_CACHE_MAX_ENTRIES) {
+    const firstKey = jwtCache.keys().next().value;
+    if (firstKey) jwtCache.delete(firstKey);
+  }
+  jwtCache.set(cacheKey, { user: normalized, expiresAt: now + JWT_CACHE_TTL_MS });
+  return normalized;
 }
 
 function createEmptyState() {
@@ -167,35 +242,53 @@ async function saveSystemState(bucket, state) {
 }
 
 /**
- * Enforce R2 object key authorization when called with a Supabase user JWT.
- * - users/<uid>/... : write by <uid> only; read by <uid> OR active family laptop owner storing <uid>'s locked backups.
- * - groups/<groupId>/... : write/read by active group members (or group owner) only.
+ * Extension point for future family laptop delegated read access to `u/<member_id>/...`.
+ * Currently denies cross-user access on `u/...` until the family laptop sync prompt fills this in.
+ */
+export function authorizeFamilyLaptopAccess({ state, userId, targetUserId, key, mode }) {
+  if (!state || !userId || !targetUserId || mode !== 'read') return false;
+  // Legacy `users/<uid>/...` path supports active family laptop read-only sync
+  if (key.startsWith('users/')) {
+    const ownedLaptopIds = new Set(
+      (state.familyLaptops || []).filter((l) => l.owner_id === userId).map((l) => l.id)
+    );
+    return (state.familyLaptopMembers || []).some(
+      (m) => ownedLaptopIds.has(m.laptop_id) && m.user_id === targetUserId && m.status === 'active'
+    );
+  }
+  // Future prompt hook: enable delegated family-laptop reads for `u/<targetUserId>/...` here.
+  return false;
+}
+
+/**
+ * Enforce R2 object key authorization when called with a verified Supabase user JWT.
+ * - u/<user_id>/... : owner-only read, write, and delete (with family-laptop extension point).
+ * - users/<user_id>/... : legacy personal namespace (owner-only write/delete; family-laptop read).
+ * - groups/<groupId>/... : active family group members/owner only.
+ * Any key outside the caller's authorized namespace is rejected with 403.
  */
 export function canAccessObjectKey({ state, userId, key, mode = 'read' }) {
-  if (!userId) return false;
+  if (!userId || typeof key !== 'string') return false;
+  if (key.startsWith('u/')) {
+    const parts = key.split('/');
+    const targetUid = parts[1];
+    if (!targetUid || parts.length < 3 || !parts[2]) return false;
+    if (targetUid === userId) return true;
+    return authorizeFamilyLaptopAccess({ state, userId, targetUserId: targetUid, key, mode });
+  }
   if (key.startsWith('users/')) {
     const parts = key.split('/');
     const targetUid = parts[1];
-    if (!targetUid) return false;
+    if (!targetUid || parts.length < 3 || !parts[2]) return false;
     if (targetUid === userId) return true;
-    if (mode === 'read') {
-      // Allow family laptop owner ONLY to download active member's encrypted blobs
-      const ownedLaptopIds = new Set(
-        state.familyLaptops.filter((l) => l.owner_id === userId).map((l) => l.id)
-      );
-      const isActiveMemberOnOwnedLaptop = state.familyLaptopMembers.some(
-        (m) => ownedLaptopIds.has(m.laptop_id) && m.user_id === targetUid && m.status === 'active'
-      );
-      return isActiveMemberOnOwnedLaptop;
-    }
-    return false;
+    return authorizeFamilyLaptopAccess({ state, userId, targetUserId: targetUid, key, mode });
   }
   if (key.startsWith('groups/')) {
     const parts = key.split('/');
     const groupId = parts[1];
-    if (!groupId) return false;
-    const isOwner = state.familyGroups.some((g) => g.id === groupId && g.owner_id === userId);
-    const isActiveMember = state.familyGroupMembers.some(
+    if (!groupId || parts.length < 3 || !parts[2]) return false;
+    const isOwner = (state?.familyGroups || []).some((g) => g.id === groupId && g.owner_id === userId);
+    const isActiveMember = (state?.familyGroupMembers || []).some(
       (m) => m.group_id === groupId && m.user_id === userId && m.status === 'active'
     );
     return isOwner || isActiveMember;
@@ -961,16 +1054,18 @@ export default {
 
         let r2Deleted = 0;
         if (env.VAULT_BUCKET?.list) {
-          let cursor;
-          do {
-            const listed = await env.VAULT_BUCKET.list({ prefix: `users/${authed.id}/`, cursor });
-            const keys = (listed.objects || []).map((o) => o.key);
-            for (const k of keys) {
-              await env.VAULT_BUCKET.delete(k);
-              r2Deleted += 1;
-            }
-            cursor = listed.truncated ? listed.cursor : undefined;
-          } while (cursor);
+          for (const prefix of [`u/${authed.id}/`, `users/${authed.id}/`]) {
+            let cursor;
+            do {
+              const listed = await env.VAULT_BUCKET.list({ prefix, cursor });
+              const keys = (listed.objects || []).map((o) => o.key);
+              for (const k of keys) {
+                await env.VAULT_BUCKET.delete(k);
+                r2Deleted += 1;
+              }
+              cursor = listed.truncated ? listed.cursor : undefined;
+            } while (cursor);
+          }
         }
 
         const state = await loadSystemState(env.VAULT_BUCKET);
@@ -1256,13 +1351,26 @@ export default {
     }
 
     const jwtUser = await verifySupabaseJwt(request, env);
-    const hasLegacyWorkerToken = isAuthorizedWorkerRequest(request, env);
 
-    // Authenticated RPC endpoints require a verified Supabase user JWT!
+    // Every storage & RPC endpoint requires a verified Supabase user JWT (no shared static token)
+    if (!jwtUser) {
+      return jsonResponse({ ok: false, error: 'Unauthorized: valid login token required' }, 401, env, request);
+    }
+
+    // Per-user sliding-window rate limit
+    const rate = checkPerUserRateLimit(jwtUser.id, env);
+    if (!rate.allowed) {
+      return jsonResponse(
+        { ok: false, error: 'Too many requests. Please wait a moment and try again.' },
+        429,
+        env,
+        request,
+        { 'Retry-After': String(rate.retryAfterSec) }
+      );
+    }
+
+    // Authenticated RPC endpoints
     if (url.pathname.startsWith('/api/rpc/')) {
-      if (!jwtUser) {
-        return jsonResponse({ ok: false, error: 'Unauthorized: valid Supabase login token required' }, 401, env, request);
-      }
       const action = url.pathname.slice('/api/rpc/'.length);
       const body = request.method === 'POST' ? await request.json().catch(() => ({})) : {};
       let result;
@@ -1285,20 +1393,42 @@ export default {
       return jsonResponse(result, httpStatus, env, request);
     }
 
-    if (!jwtUser && !hasLegacyWorkerToken) {
-      return jsonResponse({ error: 'Unauthorized' }, 401, env, request);
-    }
-
-    // Helper enforcing per-user & per-group R2 path rules whenever authenticated via Supabase user JWT
+    // Helper enforcing strict key syntax + per-user namespace (u/<user_id>/...)
     async function enforceKeyMembership(key, mode) {
       if (!isValidR2Key(key)) return { ok: false, status: 400, error: 'Invalid object key' };
-      if (jwtUser) {
-        const state = await loadSystemState(env.VAULT_BUCKET);
-        if (!canAccessObjectKey({ state, userId: jwtUser.id, key, mode })) {
-          return { ok: false, status: 403, error: 'Forbidden: you do not have access to this path' };
-        }
+      const needsState = key.startsWith('users/') || key.startsWith('groups/');
+      const state = needsState && env.VAULT_BUCKET ? await loadSystemState(env.VAULT_BUCKET) : null;
+      if (!canAccessObjectKey({ state, userId: jwtUser.id, key, mode })) {
+        return { ok: false, status: 403, error: 'Forbidden: you do not have access to this path' };
       }
       return { ok: true };
+    }
+
+    // Single-request upload for locked files <= 20 MB
+    if (request.method === 'PUT' && url.pathname === '/object') {
+      const key = url.searchParams.get('key');
+      const gate = await enforceKeyMembership(key, 'write');
+      if (!gate.ok) return jsonResponse({ error: gate.error }, gate.status, env, request);
+      const declaredLen = Number(request.headers.get('Content-Length') || 0);
+      if (declaredLen > MAX_SINGLE_PUT_BYTES) {
+        return jsonResponse({ error: 'Object exceeds 20 MB single-upload limit. Use multipart upload.' }, 413, env, request);
+      }
+      const bodyBuf = await request.arrayBuffer();
+      if (bodyBuf.byteLength > MAX_SINGLE_PUT_BYTES) {
+        return jsonResponse({ error: 'Object exceeds 20 MB single-upload limit. Use multipart upload.' }, 413, env, request);
+      }
+      await env.VAULT_BUCKET.put(key, bodyBuf, {
+        httpMetadata: { contentType: 'application/octet-stream' },
+      });
+      return jsonResponse({ ok: true, key, size: bodyBuf.byteLength }, 200, env, request);
+    }
+
+    if (request.method === 'DELETE' && url.pathname === '/object') {
+      const key = url.searchParams.get('key');
+      const gate = await enforceKeyMembership(key, 'delete');
+      if (!gate.ok) return jsonResponse({ error: gate.error }, gate.status, env, request);
+      await env.VAULT_BUCKET.delete(key);
+      return jsonResponse({ ok: true, deleted: true, key }, 200, env, request);
     }
 
     if (request.method === 'POST' && url.pathname === '/multipart/create') {

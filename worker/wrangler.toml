@@ -6,7 +6,7 @@ compatibility_date = "2025-01-01"
 SUPABASE_URL = "https://gspbrggtqdnbnrlzibbx.supabase.co"
 SUPABASE_ANON_KEY = "sb_publishable_GkS0YmvmitBT-7sAMJ9XeA_SbRGvccI"
 APP_BASE_URL = "https://subern.app"
-ALLOWED_ORIGINS = "https://subern.app,http://localhost:5173,http://localhost:4173,http://localhost,https://localhost,capacitor://localhost"
+ALLOWED_ORIGINS = "https://subern.app,https://www.subern.app,https://localhost,capacitor://localhost,http://localhost:5173,http://localhost:4173,http://localhost"
 
 [[r2_buckets]]
 binding = "VAULT_BUCKET"

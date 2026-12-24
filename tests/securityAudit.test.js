@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { isValidR2Key, isAuthorizedWorkerRequest, getCorsHeaders } from '../worker/r2-worker.js';
+import worker, {
+  isValidR2Key,
+  isAuthorizedWorkerRequest,
+  getCorsHeaders,
+  clearJwtCache,
+  clearUserRateLimitCache,
+} from '../worker/r2-worker.js';
 import { DevicePairingStore, generateDeviceKeypair, PAIRING_TTL_MS } from '../src/deviceCrypto.js';
 import { generateRecoveryAndMasterKey } from '../src/crypto.js';
 
@@ -16,23 +22,62 @@ function createMemoryDeviceStorage() {
   };
 }
 
-test('Worker rejects unauthenticated requests and path traversal R2 keys', async () => {
+test('Worker rejects unauthenticated requests, static tokens, cross-user keys, and path traversal R2 keys', async () => {
+  clearJwtCache();
+  clearUserRateLimitCache();
+
   assert.equal(isValidR2Key('../etc/passwd'), false);
   assert.equal(isValidR2Key('/leading-slash.vlt2'), false);
-  assert.equal(isValidR2Key('abc-123_photo.vlt2'), true);
+  assert.equal(isValidR2Key('u/user-1/bad key!.vlt3'), false);
+  assert.equal(isValidR2Key('u/user-1/abc-123_photo.vlt3'), true);
 
-  const env = { WORKER_AUTH_TOKEN: 'super-secret-token', ALLOWED_ORIGIN: 'https://vault.example' };
-  const unauthReq = new Request('https://worker.example/object?key=abc.vlt2');
+  const store = new Map();
+  const env = {
+    ALLOWED_ORIGINS: 'https://localhost,https://subern.app',
+    VAULT_BUCKET: {
+      async get(k) {
+        const v = store.get(k);
+        return v ? { body: v } : null;
+      },
+      async put(k, v) {
+        store.set(k, new Uint8Array(v));
+      },
+      async delete(k) {
+        store.delete(k);
+      },
+    },
+    verifyUserFn: async (jwt) => {
+      if (jwt === 'hdr.user1.sig') return { id: 'user-1', email: 'u1@example.com' };
+      return null;
+    },
+  };
+
+  // No token -> 401
+  const unauthReq = new Request('https://worker.example/object?key=u/user-1/abc.vlt3');
   assert.equal(isAuthorizedWorkerRequest(unauthReq, env), false);
-
   const res401 = await worker.fetch(unauthReq, env);
   assert.equal(res401.status, 401);
 
+  // Legacy static shared token (non-JWT) -> 401
+  const staticReq = new Request('https://worker.example/object?key=u/user-1/abc.vlt3', {
+    headers: { Authorization: 'Bearer super-secret-static-token' },
+  });
+  const resStatic401 = await worker.fetch(staticReq, env);
+  assert.equal(resStatic401.status, 401);
+
+  // Bad key (path traversal) -> 400
   const badKeyReq = new Request('https://worker.example/object?key=../secret', {
-    headers: { Authorization: 'Bearer super-secret-token' },
+    headers: { Authorization: 'Bearer hdr.user1.sig' },
   });
   const res400 = await worker.fetch(badKeyReq, env);
   assert.equal(res400.status, 400);
+
+  // Another user's namespace -> 403
+  const otherUserReq = new Request('https://worker.example/object?key=u/user-2/secret.vlt3', {
+    headers: { Authorization: 'Bearer hdr.user1.sig' },
+  });
+  const res403 = await worker.fetch(otherUserReq, env);
+  assert.equal(res403.status, 403);
 });
 
 test('Worker CORS strictly honours ALLOWED_ORIGINS / ALLOWED_ORIGIN and never emits wildcard or unknown origins', async () => {
