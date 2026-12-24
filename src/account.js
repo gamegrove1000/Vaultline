@@ -1,14 +1,16 @@
 import sodium from 'libsodium-wrappers-sumo';
 import {
-  generateRecoveryAndMasterKey,
   recoveryPhraseToMasterKey,
-  createKeyCheck,
   verifyMasterKey,
-  wrapMasterKey,
   unwrapMasterKey,
 } from './crypto.js';
-import { supabase } from './supabaseClient.js';
-import { RateLimiter } from './rateLimit.js';
+import { supabase, sessionManager } from './supabaseClient.js';
+import {
+  atomicSignup,
+  signInWithRetry,
+  atomicChangePassword,
+  rewrapMasterKeyAfterReset,
+} from './authService.js';
 import { initFriendlyInteractions } from './smoothMotion.js';
 
 initFriendlyInteractions();
@@ -24,96 +26,16 @@ export function createNewLaptopSecurityNotice(email, laptopName = 'New Laptop') 
   return {
     to: email,
     subject: 'A new laptop was added to your account',
-    body: `A new laptop (${laptopName}) signed into your Vaultline account.`,
+    body: `A new laptop (${laptopName}) signed into your Subern account.`,
     disconnectActionLabel: "This wasn't me",
   };
 }
 
-const authLimiter = new RateLimiter({
-  maxAttempts: 5,
-  windowMs: 15 * 60 * 1000,
-  lockoutMs: 15 * 60 * 1000,
-});
-
-const STORAGE_KEY = 'vaultline_accounts_v1';
-
-function loadAccounts() {
-  try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-  } catch {
-    return {};
-  }
-}
-
-async function saveAccountRecord(email, password, record) {
-  // Always keep local cache for offline fallback
-  const accounts = loadAccounts();
-  accounts[email] = record;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(accounts));
-
-  if (supabase) {
-    const { data: signUpData, error: signUpErr } = await supabase.auth.signUp({
-      email,
-      password,
-    });
-    if (signUpErr) throw new Error(signUpErr.message);
-
-    const userId = signUpData.user?.id;
-    if (userId) {
-      const { error: dbErr } = await supabase.from('vault_accounts').upsert({
-        user_id: userId,
-        wrapped_master_key: record.wrappedMasterKey,
-        key_check: record.keyCheck,
-      });
-      if (dbErr && !/schema cache/i.test(dbErr.message)) throw new Error(dbErr.message);
-    }
-  }
-}
-
-async function fetchAccountRecord(email, password = null) {
-  if (supabase && password) {
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) throw new Error(error.message);
-    const { data: row, error: rowErr } = await supabase
-      .from('vault_accounts')
-      .select('wrapped_master_key, key_check')
-      .eq('user_id', data.user.id)
-      .single();
-    if (rowErr || !row) {
-      const local = loadAccounts()[email];
-      if (local) return local;
-      throw new Error('Account key record not found.');
-    }
-    return {
-      wrappedMasterKey: row.wrapped_master_key,
-      keyCheck: row.key_check,
-    };
-  }
-  return loadAccounts()[email] || null;
-}
-
-async function updateAccountWrappedKey(email, newPassword, newWrappedMasterKey, keyCheck) {
-  const accounts = loadAccounts();
-  accounts[email] = { wrappedMasterKey: newWrappedMasterKey, keyCheck };
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(accounts));
-
-  if (supabase) {
-    const { data: userData } = await supabase.auth.getUser();
-    if (userData?.user) {
-      await supabase.auth.updateUser({ password: newPassword });
-      await supabase
-        .from('vault_accounts')
-        .update({ wrapped_master_key: newWrappedMasterKey, updated_at: new Date().toISOString() })
-        .eq('user_id', userData.user.id);
-    }
-  }
-}
-
 let activeEmail = null;
+let activeUserId = null;
 let activeMasterKey = null;
 let pendingPhraseWords = [];
 let challengeIndices = [];
-let openTimer = null;
 
 const loggedOutView = document.getElementById('logged-out-view');
 const recoverySetupView = document.getElementById('recovery-setup-view');
@@ -157,55 +79,59 @@ const changePasswordBtn = document.getElementById('change-password-btn');
 const changePasswordStatus = document.getElementById('change-password-status');
 
 function setStatus(el, msg, isOk) {
+  if (!el) return;
   el.textContent = msg;
   el.className = `status-line ${isOk ? 'status-ok' : 'status-err'}`;
 }
 
 function showLoggedOutPanel(panel) {
-  loginBox.classList.add('hidden');
-  signupBox.classList.add('hidden');
-  recoverBox.classList.add('hidden');
-  panel.classList.remove('hidden');
+  loginBox?.classList.add('hidden');
+  signupBox?.classList.add('hidden');
+  recoverBox?.classList.add('hidden');
+  panel?.classList.remove('hidden');
 }
 
-function enterLoggedInState(email, masterKey, redirectWithMoment = false) {
+function enterLoggedInState(email, userId, masterKey, redirectWithMoment = false) {
   setSetupDot(3);
   activeEmail = email;
+  activeUserId = userId;
   activeMasterKey = masterKey;
-  currentUserEmailEl.textContent = email;
+  if (currentUserEmailEl) currentUserEmailEl.textContent = email;
 
-  loggedOutView.classList.add('hidden');
-  recoverySetupView.classList.add('hidden');
-  loggedInView.classList.remove('hidden');
+  loggedOutView?.classList.add('hidden');
+  recoverySetupView?.classList.add('hidden');
+  loggedInView?.classList.remove('hidden');
 
   if (redirectWithMoment) {
     window.location.href = '/index.html';
   }
 }
 
-function showRecoveryPhraseConfirmation(email, masterKey, phrase) {
+function showRecoveryPhraseConfirmation(email, userId, masterKey, phrase) {
   setSetupDot(2);
   activeEmail = email;
+  activeUserId = userId;
   activeMasterKey = masterKey;
   pendingPhraseWords = phrase.split(' ');
 
-  phraseGrid.replaceChildren();
-  pendingPhraseWords.forEach((word, i) => {
-    const cell = document.createElement('div');
-    cell.className = 'phrase-cell';
-    cell.style.setProperty('--word-idx', String(i));
-    const num = document.createElement('span');
-    num.className = 'v-mono-label phrase-num';
-    num.textContent = String(i + 1).padStart(2, '0');
-    const w = document.createElement('span');
-    w.className = 'v-mono-data';
-    w.textContent = word;
-    cell.appendChild(num);
-    cell.appendChild(w);
-    phraseGrid.appendChild(cell);
-  });
+  if (phraseGrid) {
+    phraseGrid.replaceChildren();
+    pendingPhraseWords.forEach((word, i) => {
+      const cell = document.createElement('div');
+      cell.className = 'phrase-cell';
+      cell.style.setProperty('--word-idx', String(i));
+      const num = document.createElement('span');
+      num.className = 'v-mono-label phrase-num';
+      num.textContent = String(i + 1).padStart(2, '0');
+      const w = document.createElement('span');
+      w.className = 'v-mono-data';
+      w.textContent = word;
+      cell.appendChild(num);
+      cell.appendChild(w);
+      phraseGrid.appendChild(cell);
+    });
+  }
 
-  // Pick 3 random distinct word positions to confirm
   const pool = Array.from({ length: 12 }, (_, i) => i);
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -213,196 +139,190 @@ function showRecoveryPhraseConfirmation(email, masterKey, phrase) {
   }
   challengeIndices = pool.slice(0, 3).sort((a, b) => a - b);
 
-  confirmWordsGrid.replaceChildren();
-  const inputs = [];
-  for (const idx of challengeIndices) {
-    const wrap = document.createElement('div');
-    wrap.className = 'line-field';
-    const lbl = document.createElement('label');
-    lbl.className = 'v-mono-label';
-    lbl.textContent = `Word #${String(idx + 1).padStart(2, '0')}`;
-    const inp = document.createElement('input');
-    inp.className = 'line-input';
-    inp.type = 'text';
-    inp.autocomplete = 'off';
-    inp.placeholder = '...';
-    inp.addEventListener('input', () => {
-      const allMatch = challengeIndices.every(
-        (wordIdx, k) => inputs[k].value.trim().toLowerCase() === pendingPhraseWords[wordIdx]
-      );
-      confirmPhraseContinueBtn.disabled = !allMatch;
-      phraseConfirmStatus.textContent = allMatch ? 'Words verified.' : '';
-      phraseConfirmStatus.className = 'status-line status-ok';
-    });
-    inputs.push(inp);
-    wrap.appendChild(lbl);
-    wrap.appendChild(inp);
-    confirmWordsGrid.appendChild(wrap);
+  if (confirmWordsGrid) {
+    confirmWordsGrid.replaceChildren();
+    const inputs = [];
+    for (const idx of challengeIndices) {
+      const wrap = document.createElement('div');
+      wrap.className = 'line-field';
+      const lbl = document.createElement('label');
+      lbl.className = 'v-mono-label';
+      lbl.textContent = `Word #${String(idx + 1).padStart(2, '0')}`;
+      const inp = document.createElement('input');
+      inp.className = 'line-input';
+      inp.type = 'text';
+      inp.autocomplete = 'off';
+      inp.placeholder = '...';
+      inp.addEventListener('input', () => {
+        const allMatch = challengeIndices.every(
+          (wordIdx, k) => inputs[k].value.trim().toLowerCase() === pendingPhraseWords[wordIdx]
+        );
+        if (confirmPhraseContinueBtn) confirmPhraseContinueBtn.disabled = !allMatch;
+        if (phraseConfirmStatus) {
+          phraseConfirmStatus.textContent = allMatch ? 'Words verified.' : '';
+          phraseConfirmStatus.className = 'status-line status-ok';
+        }
+      });
+      inputs.push(inp);
+      wrap.appendChild(lbl);
+      wrap.appendChild(inp);
+      confirmWordsGrid.appendChild(wrap);
+    }
   }
 
-  confirmPhraseContinueBtn.disabled = true;
-  loggedOutView.classList.add('hidden');
-  recoverySetupView.classList.remove('hidden');
+  if (confirmPhraseContinueBtn) confirmPhraseContinueBtn.disabled = true;
+  loggedOutView?.classList.add('hidden');
+  recoverySetupView?.classList.remove('hidden');
 }
 
-document.getElementById('copy-phrase-btn').addEventListener('click', async () => {
+document.getElementById('copy-phrase-btn')?.addEventListener('click', async () => {
   await navigator.clipboard.writeText(pendingPhraseWords.join(' '));
   setStatus(phraseConfirmStatus, 'Recovery phrase copied to clipboard.', true);
 });
 
-document.getElementById('print-phrase-btn').addEventListener('click', () => {
+document.getElementById('print-phrase-btn')?.addEventListener('click', () => {
   window.print();
 });
 
-confirmPhraseContinueBtn.addEventListener('click', () => {
-  enterLoggedInState(activeEmail, activeMasterKey, true);
+confirmPhraseContinueBtn?.addEventListener('click', () => {
+  enterLoggedInState(activeEmail, activeUserId, activeMasterKey, true);
 });
 
-document.getElementById('show-signup-btn').addEventListener('click', () => {
-  signupStatus.textContent = '';
+document.getElementById('show-signup-btn')?.addEventListener('click', () => {
+  if (signupStatus) signupStatus.textContent = '';
   showLoggedOutPanel(signupBox);
 });
 
-document.getElementById('show-recover-btn').addEventListener('click', () => {
-  recoverStatus.textContent = '';
+document.getElementById('show-recover-btn')?.addEventListener('click', () => {
+  if (recoverStatus) recoverStatus.textContent = '';
   showLoggedOutPanel(recoverBox);
 });
 
-document.getElementById('back-to-login-from-signup').addEventListener('click', () => {
-  loginStatus.textContent = '';
+document.getElementById('back-to-login-from-signup')?.addEventListener('click', () => {
+  if (loginStatus) loginStatus.textContent = '';
   showLoggedOutPanel(loginBox);
 });
 
-document.getElementById('back-to-login-from-recover').addEventListener('click', () => {
-  loginStatus.textContent = '';
+document.getElementById('back-to-login-from-recover')?.addEventListener('click', () => {
+  if (loginStatus) loginStatus.textContent = '';
   showLoggedOutPanel(loginBox);
 });
 
-signupBtn.addEventListener('click', async () => {
+signupBtn?.addEventListener('click', async () => {
   const email = signupEmail.value.trim().toLowerCase();
   const password = signupPassword.value;
-  if (!email) return setStatus(signupStatus, 'Enter your Gmail or email address.', false);
-  if (!password) return setStatus(signupStatus, 'Enter a passphrase.', false);
-  if (!consentTerms?.checked || !consentAge?.checked) {
-    return setStatus(signupStatus, 'Confirm the Privacy/Terms and age consent checkboxes.', false);
+  if (!email) return setStatus(signupStatus, 'Enter your email address.', false);
+  if (!password) return setStatus(signupStatus, 'Enter a password.', false);
+  if (consentTerms && !consentTerms.checked) {
+    return setStatus(signupStatus, 'Confirm the Privacy/Terms consent checkbox.', false);
   }
-  if (!supabase && loadAccounts()[email]) {
-    return setStatus(signupStatus, 'An archive with this email already exists.', false);
-  }
-  const signupCheck = authLimiter.checkAllowed(`signup:${email}`);
-  if (!signupCheck.allowed) {
-    const mins = Math.max(1, Math.ceil(signupCheck.retryAfterMs / 60000));
-    return setStatus(signupStatus, `Too many attempts. Try again in ${mins} minute(s).`, false);
+  if (consentAge && !consentAge.checked) {
+    return setStatus(signupStatus, 'Confirm the age consent checkbox.', false);
   }
 
   signupBtn.disabled = true;
-  setStatus(signupStatus, 'Creating account and generating keys...', true);
+  setStatus(signupStatus, 'Creating account and verifying keys...', true);
   try {
-    const { phrase, masterKey } = await generateRecoveryAndMasterKey();
-    const wrappedMasterKey = await wrapMasterKey(masterKey, password);
-    const keyCheck = await createKeyCheck(masterKey);
-    await saveAccountRecord(email, password, { wrappedMasterKey, keyCheck });
-    authLimiter.recordSuccess(`signup:${email}`);
+    const res = await atomicSignup({ email, password, supabaseClient: supabase });
+    if (!res.ok) {
+      return setStatus(signupStatus, res.message, false);
+    }
     signupPassword.value = '';
-    showRecoveryPhraseConfirmation(email, masterKey, phrase);
-  } catch (err) {
-    authLimiter.recordFailure(`signup:${email}`);
-    setStatus(signupStatus, err.message, false);
+    showRecoveryPhraseConfirmation(email, res.user.id, res.masterKey, res.phrase);
   } finally {
     signupBtn.disabled = false;
   }
 });
 
-loginBtn.addEventListener('click', async () => {
+loginBtn?.addEventListener('click', async () => {
   const email = loginEmail.value.trim().toLowerCase();
   const password = loginPassword.value;
   if (!email || !password) {
-    return setStatus(loginStatus, 'Enter your email and passphrase.', false);
-  }
-  const loginCheck = authLimiter.checkAllowed(`login:${email}`);
-  if (!loginCheck.allowed) {
-    const mins = Math.max(1, Math.ceil(loginCheck.retryAfterMs / 60000));
-    return setStatus(loginStatus, `Too many failed attempts. Locked for ${mins} minute(s).`, false);
+    return setStatus(loginStatus, 'Enter your email and password.', false);
   }
 
   loginBtn.disabled = true;
-  setStatus(loginStatus, 'Signing in and deriving key...', true);
+  setStatus(loginStatus, 'Signing in...', true);
   try {
-    const record = await fetchAccountRecord(email, password);
-    if (!record) {
-      authLimiter.recordFailure(`login:${email}`);
-      return setStatus(loginStatus, 'No archive found for that email.', false);
+    const res = await signInWithRetry({ email, password, supabaseClient: supabase });
+    if (!res.ok) {
+      return setStatus(loginStatus, res.message, false);
     }
-    const masterKey = await unwrapMasterKey(record.wrappedMasterKey, password);
-    authLimiter.recordSuccess(`login:${email}`);
+    if (res.missingVaultAccount || !res.vaultAccount?.wrapped_master_key) {
+      return setStatus(loginStatus, 'Account key record missing. Open Subern and use Repair with your 12 Keys.', false);
+    }
+    const masterKey = await unwrapMasterKey(res.vaultAccount.wrapped_master_key, password);
     loginPassword.value = '';
-    enterLoggedInState(email, masterKey, true);
-  } catch (err) {
-    authLimiter.recordFailure(`login:${email}`);
-    setStatus(loginStatus, err.message, false);
+    enterLoggedInState(email, res.user.id, masterKey, true);
+  } catch {
+    setStatus(loginStatus, 'Wrong email or password. Check both and try again.', false);
   } finally {
     loginBtn.disabled = false;
   }
 });
 
-recoverBtn.addEventListener('click', async () => {
+recoverBtn?.addEventListener('click', async () => {
   const email = recoverEmail.value.trim().toLowerCase();
   const phrase = recoverPhrase.value;
   const newPassword = recoverNewPassword.value;
-
-  if (!email) return setStatus(recoverStatus, 'Enter your email address.', false);
-  if (!newPassword) return setStatus(recoverStatus, 'Enter a new passphrase.', false);
-
-  const record = loadAccounts()[email];
-  if (!record) {
-    return setStatus(recoverStatus, 'No local archive found for that email.', false);
-  }
-  const recoverCheck = authLimiter.checkAllowed(`recover:${email}`);
-  if (!recoverCheck.allowed) {
-    const mins = Math.max(1, Math.ceil(recoverCheck.retryAfterMs / 60000));
-    return setStatus(recoverStatus, `Too many failed recovery attempts. Locked for ${mins} minute(s).`, false);
+  if (!email || !newPassword) {
+    return setStatus(recoverStatus, 'Enter your email and a new password.', false);
   }
 
   recoverBtn.disabled = true;
-  setStatus(recoverStatus, 'Verifying recovery words...', true);
+  setStatus(recoverStatus, 'Verifying your 12 Keys...', true);
   try {
+    const { data } = supabase ? await supabase.auth.getUser() : { data: null };
+    if (!data?.user?.id) {
+      return setStatus(recoverStatus, 'Sign in or use the password reset link from your email first.', false);
+    }
     const restoredMasterKey = await recoveryPhraseToMasterKey(phrase);
-    const matches = await verifyMasterKey(restoredMasterKey, record.keyCheck);
-    if (!matches) {
+    const { data: row } = await supabase
+      .from('vault_accounts')
+      .select('key_check')
+      .eq('user_id', data.user.id)
+      .maybeSingle();
+
+    const rewrap = await rewrapMasterKeyAfterReset({
+      supabaseClient: supabase,
+      userId: data.user.id,
+      masterKey: restoredMasterKey,
+      newPassword,
+      existingKeyCheck: row?.key_check || null,
+    });
+    if (!rewrap.ok) {
       await sodium.ready;
       sodium.memzero(restoredMasterKey);
-      throw new Error('Those twelve words do not match this archive.');
+      return setStatus(recoverStatus, rewrap.message, false);
     }
-
-    const newWrappedMasterKey = await wrapMasterKey(restoredMasterKey, newPassword);
-    await updateAccountWrappedKey(email, newPassword, newWrappedMasterKey, record.keyCheck);
-    authLimiter.recordSuccess(`recover:${email}`);
     recoverNewPassword.value = '';
-    enterLoggedInState(email, restoredMasterKey, true);
+    enterLoggedInState(email, data.user.id, restoredMasterKey, true);
   } catch (err) {
-    authLimiter.recordFailure(`recover:${email}`);
     setStatus(recoverStatus, err.message, false);
   } finally {
     recoverBtn.disabled = false;
   }
 });
 
-testPhraseBtn.addEventListener('click', async () => {
-  if (!activeEmail) return;
-  const record = loadAccounts()[activeEmail];
-  if (!record) return;
-
+testPhraseBtn?.addEventListener('click', async () => {
+  if (!activeUserId || !supabase) return;
   testPhraseBtn.disabled = true;
   setStatus(testPhraseStatus, 'Verifying...', true);
   try {
+    const { data: row } = await supabase
+      .from('vault_accounts')
+      .select('key_check')
+      .eq('user_id', activeUserId)
+      .single();
+    if (!row?.key_check) return setStatus(testPhraseStatus, 'Account key record not found.', false);
     const candidateKey = await recoveryPhraseToMasterKey(testPhraseInput.value);
-    const ok = await verifyMasterKey(candidateKey, record.keyCheck);
+    const ok = await verifyMasterKey(candidateKey, row.key_check);
     await sodium.ready;
     sodium.memzero(candidateKey);
     if (ok) {
-      setStatus(testPhraseStatus, 'Confirmed. These twelve words unlock your archive. Nothing was changed.', true);
+      setStatus(testPhraseStatus, 'Confirmed. These twelve words unlock your account. Nothing was changed.', true);
     } else {
-      setStatus(testPhraseStatus, 'These twelve words do not match this archive.', false);
+      setStatus(testPhraseStatus, 'These twelve words do not match this account.', false);
     }
   } catch (err) {
     setStatus(testPhraseStatus, err.message, false);
@@ -411,56 +331,44 @@ testPhraseBtn.addEventListener('click', async () => {
   }
 });
 
-changePasswordBtn.addEventListener('click', async () => {
-  if (!activeEmail) return;
-  const record = loadAccounts()[activeEmail];
-  if (!record) return;
-
+changePasswordBtn?.addEventListener('click', async () => {
+  if (!activeUserId) return;
   const currentPassword = currentPasswordInput.value;
   const newPassword = newPasswordInput.value;
   if (!currentPassword || !newPassword) {
-    return setStatus(changePasswordStatus, 'Enter both current and new passphrases.', false);
+    return setStatus(changePasswordStatus, 'Enter both current and new passwords.', false);
   }
 
   changePasswordBtn.disabled = true;
-  setStatus(changePasswordStatus, 'Re-wrapping master key...', true);
+  setStatus(changePasswordStatus, 'Updating password safely...', true);
   try {
-    const verifiedMasterKey = await unwrapMasterKey(record.wrappedMasterKey, currentPassword);
-    const newWrappedMasterKey = await wrapMasterKey(verifiedMasterKey, newPassword);
-    await updateAccountWrappedKey(activeEmail, newPassword, newWrappedMasterKey, record.keyCheck);
-    await sodium.ready;
-    sodium.memzero(verifiedMasterKey);
+    const res = await atomicChangePassword({
+      supabaseClient: supabase,
+      userId: activeUserId,
+      currentPassword,
+      newPassword,
+    });
+    if (!res.ok) {
+      return setStatus(changePasswordStatus, res.message, false);
+    }
     currentPasswordInput.value = '';
     newPasswordInput.value = '';
-    setStatus(changePasswordStatus, 'Passphrase updated. Master key unchanged.', true);
-  } catch (err) {
-    setStatus(changePasswordStatus, err.message, false);
+    setStatus(changePasswordStatus, res.message, true);
   } finally {
     changePasswordBtn.disabled = false;
   }
 });
 
-document.getElementById('logout-btn').addEventListener('click', async () => {
+document.getElementById('logout-btn')?.addEventListener('click', async () => {
   if (activeMasterKey) {
     await sodium.ready;
     sodium.memzero(activeMasterKey);
   }
   activeEmail = null;
+  activeUserId = null;
   activeMasterKey = null;
-  loggedInView.classList.add('hidden');
-  loggedOutView.classList.remove('hidden');
+  await sessionManager.explicitSignOut();
+  loggedInView?.classList.add('hidden');
+  loggedOutView?.classList.remove('hidden');
   showLoggedOutPanel(loginBox);
 });
-
-const deleteAccountBtn = document.getElementById('delete-account-btn');
-if (deleteAccountBtn) {
-  deleteAccountBtn.addEventListener('click', async () => {
-    if (!activeEmail) return;
-    if (!window.confirm('Delete your account and all vault data within 30 days?')) return;
-    const accounts = loadAccounts();
-    delete accounts[activeEmail];
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(accounts));
-    document.getElementById('logout-btn').click();
-    setStatus(loginStatus, 'Account deletion scheduled (within 30 days).', true);
-  });
-}
