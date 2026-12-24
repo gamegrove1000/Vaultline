@@ -4,14 +4,38 @@ migrateSyncStorage();
 import { LEGACY_RECOVERY_AUTH_PREFIX } from './legacyCrypto.js';
 import { getStorageApiUrl, MISSING_STORAGE_API_URL_MESSAGE } from './config.js';
 import { applyTheme, getSavedTheme } from './theme.js';
-import { initSharedRuntime, appState } from './appState.js';
+import { initSharedRuntime, appState, lockSessionKeys } from './appState.js';
 import { SpaRouter } from './spaRouter.js';
 import { initNativeChrome, hideSplashWhenReady, hapticLight, hapticSuccess, hapticWarning } from './nativeBridge.js';
 import { ITEM_STATUSES } from './itemStatus.js';
 import { isDeviceOnline } from './deviceCrypto.js';
 import { requestTransferToLaptop, loadLaptopTransferStatus, formatLastSeenPlain } from './transferCommands.js';
 import { showToast } from './uiFeedback.js';
-import { getBiometricStatus, saveBiometricPassword, unlockWithBiometricPrompt } from './biometricUnlock.js';
+import {
+  getBiometricStatus,
+  saveBiometricMasterKey,
+  unlockMasterKeyWithBiometric,
+  clearBiometricMasterKey,
+  getAutoLockMinutes,
+  setAutoLockMinutes,
+  shouldAutoLockAfterBackground,
+  resolveScreenState,
+} from './biometricUnlock.js';
+import {
+  atomicSignup,
+  signInWithRetry,
+  classifyAuthError,
+  resendConfirmationEmail,
+  requestPasswordResetEmail,
+  validateNewPasswordStrength,
+  atomicChangePassword,
+  repairMissingVaultAccount,
+  rewrapMasterKeyAfterReset,
+  isEasyRecoveryEnabledLocal,
+  toggleEasyRecovery,
+  recoverMasterKeyViaEasyRecovery,
+  EASY_RECOVERY_CONSENT_TEXT,
+} from './authService.js';
 import { EncryptedThumbCache } from './thumbCache.js';
 import { VirtualGalleryController, decryptBlobOffThread } from './spaGallery.js';
 import { initWorkerPoolKey } from './workerDecryptClient.js';
@@ -56,7 +80,7 @@ import { verifyBackupSample, EXPORT_SAFETY_NOTE } from './exportData.js';
 import { PrivateCrashReporter, isCrashReportingEnabled, setCrashReportingEnabled } from './crashReporter.js';
 import { evaluateAppUpdate, PLAY_STORE_URL } from './appUpdate.js';
 import { TwoFactorController, TWO_FA_EXPLANATION } from './twoFactorAuth.js';
-import { supabase } from './supabaseClient.js';
+import { supabase, sessionManager, formatAuthEventLog, logAuthEvent } from './supabaseClient.js';
 import { InactivityAutoLock } from './securityAuth.js';
 import {
   initVaultCapabilityProbe,
@@ -370,28 +394,44 @@ function updateSelectionBar() {
   if (lbl) lbl.textContent = `${selectedIds.size} selected`;
 }
 
-async function unlockPhotosSession(password) {
+async function unlockPhotosSession(passwordOrMasterKey, { offerBiometric = true } = {}) {
   if (!runtimeReady) throw new Error('Still starting up. Please wait a moment.');
-  if (!password) throw new Error('Enter your password.');
+  if (!passwordOrMasterKey) throw new Error('Enter your password.');
 
-  let savedSalt = null;
-  try {
-    const rawSalt = localStorage.getItem('subern_account_salt_v3');
-    if (rawSalt) savedSalt = appState.sodium.from_base64(rawSalt);
-  } catch {
-    savedSalt = null;
+  let accountKey = null;
+  let passwordForLegacy = null;
+
+  if (passwordOrMasterKey instanceof Uint8Array && passwordOrMasterKey.length === 32) {
+    accountKey = passwordOrMasterKey;
+  } else {
+    passwordForLegacy = String(passwordOrMasterKey);
+    let savedSalt = null;
+    try {
+      const rawSalt = localStorage.getItem('subern_account_salt_v3');
+      if (rawSalt) savedSalt = appState.sodium.from_base64(rawSalt);
+    } catch {
+      savedSalt = null;
+    }
+    const derived = await unlockAccountKey(passwordForLegacy, savedSalt);
+    accountKey = derived.accountKey;
+    try {
+      if (!savedSalt) localStorage.setItem('subern_account_salt_v3', appState.sodium.to_base64(derived.salt));
+    } catch {}
   }
-  const { accountKey, salt } = await unlockAccountKey(password, savedSalt);
-  try {
-    if (!savedSalt) localStorage.setItem('subern_account_salt_v3', appState.sodium.to_base64(salt));
-  } catch {}
 
   appState.accountKey = accountKey;
   appState.sessionCacheKey = accountKey;
-  appState.unlockedPassword = password;
+  appState.unlockedPassword = passwordForLegacy;
   initWorkerPoolKey(accountKey);
   initUploadCryptoKey(accountKey);
-  await saveBiometricPassword(password);
+
+  // Store ONLY the 32-byte master key wrapped in Android Keystore (never a password!)
+  if (offerBiometric && passwordForLegacy) {
+    const bio = await getBiometricStatus().catch(() => ({ available: false, hasSaved: false }));
+    if (bio.available && !bio.hasSaved) {
+      saveBiometricMasterKey(accountKey).catch(() => {});
+    }
+  }
 
   const rawItems = await appState.queueStorage.getAllVaultItems();
   const next = [];
@@ -564,9 +604,9 @@ function initPhotosView() {
     bioBtn.addEventListener('click', async () => {
       warmUpVaultAudio();
       try {
-        const pw = await unlockWithBiometricPrompt();
-        if (pw) {
-          await unlockPhotosSession(pw);
+        const masterKey = await unlockMasterKeyWithBiometric();
+        if (masterKey) {
+          await unlockPhotosSession(masterKey, { offerBiometric: false });
           await vaultOpening.mountColdStartGate({ forceShow: true });
           await vaultOpening.playUnlockOpening({ modeOverride: 'full' });
         }
@@ -1129,6 +1169,12 @@ function initSettingsAndAuthUI(router) {
   const forgotSubmitBtn = document.getElementById('forgot-submit-btn');
   const forgotSendEmailBtn = document.getElementById('forgot-send-email-btn');
   const forgotCancelBtn = document.getElementById('forgot-cancel-btn');
+  const resendConfirmBtn = document.getElementById('auth-resend-confirm-btn');
+  const sendReportBtn = document.getElementById('auth-send-report-btn');
+
+  let countdownInterval = null;
+  let initialSessionResolved = false;
+  let missingVaultAccount = false;
 
   const newKeysBox = document.getElementById('account-new-keys-box');
   const keysWordsEl = document.getElementById('account-keys-words');
@@ -1165,7 +1211,14 @@ function initSettingsAndAuthUI(router) {
     }
   }
 
-  function showAuthFeedback(msg, isError = false) {
+  function showAuthFeedback(msg, isError = false, { canResend = false, canReport = false, retryAfterSec = 0 } = {}) {
+    if (countdownInterval) {
+      clearInterval(countdownInterval);
+      countdownInterval = null;
+    }
+    resendConfirmBtn?.classList.toggle('hidden', !canResend);
+    sendReportBtn?.classList.toggle('hidden', !canReport);
+
     if (!feedbackBox) return;
     if (!msg) {
       feedbackBox.classList.add('hidden');
@@ -1176,7 +1229,39 @@ function initSettingsAndAuthUI(router) {
     feedbackBox.style.color = isError ? 'var(--danger)' : 'var(--success)';
     feedbackBox.style.background = isError ? 'var(--danger-dim)' : 'var(--success-dim)';
     feedbackBox.classList.remove('hidden');
+
+    if (retryAfterSec > 0) {
+      let rem = Math.ceil(retryAfterSec);
+      countdownInterval = setInterval(() => {
+        rem -= 1;
+        if (rem <= 0) {
+          clearInterval(countdownInterval);
+          countdownInterval = null;
+          feedbackBox.textContent = 'You can try again now.';
+        } else {
+          feedbackBox.textContent = `Too many tries. Please wait ${rem} seconds.`;
+        }
+      }, 1000);
+    }
   }
+
+  resendConfirmBtn?.addEventListener('click', async () => {
+    const email = (emailIn?.value || '').trim().toLowerCase();
+    resendConfirmBtn.disabled = true;
+    const res = await resendConfirmationEmail(email, { supabaseClient: supabase });
+    showAuthFeedback(res.message, !res.ok);
+    resendConfirmBtn.disabled = false;
+  });
+
+  sendReportBtn?.addEventListener('click', async () => {
+    const report = buildSanitizedCrashReport(recentErrors);
+    try {
+      await navigator.clipboard?.writeText(report);
+      showToast('Safe error report copied');
+    } catch {
+      showToast('Safe error report ready');
+    }
+  });
 
   function setAuthMode(nextMode) {
     authMode = nextMode === 'signup' ? 'signup' : 'signin';
@@ -1221,12 +1306,29 @@ function initSettingsAndAuthUI(router) {
   }
 
   async function syncAuthUi({ autoRouteIfGuest = false } = {}) {
-    let user = null;
-    if (supabase?.auth) {
-      const { data } = await supabase.auth.getSession().catch(() => ({ data: null }));
-      user = data?.session?.user || null;
-    }
+    // PART 2: Never redirect to login before getSession() finishes!
+    const session = await sessionManager.waitForInitialSession().catch(() => null);
+    initialSessionResolved = true;
+    const user = session?.user || null;
     isSignedInUser = Boolean(user);
+    missingVaultAccount = false;
+
+    if (user && supabase) {
+      const { data: accRow } = await supabase
+        .from('vault_accounts')
+        .select('user_id')
+        .eq('user_id', user.id)
+        .maybeSingle()
+        .catch(() => ({ data: { user_id: user.id } }));
+      if (accRow === null) missingVaultAccount = true;
+    }
+
+    const screenState = resolveScreenState({
+      sessionLoading: !initialSessionResolved,
+      session,
+      accountKey: appState.accountKey,
+      missingVaultAccount,
+    });
 
     if (user) {
       guestCard?.classList.add('hidden');
@@ -1241,6 +1343,19 @@ function initSettingsAndAuthUI(router) {
       if (settingsOpenLoginBtn) settingsOpenLoginBtn.textContent = 'Manage account';
       if (currentPhrase) renderMy12Keys(currentPhrase, false);
       await familyClient.registerDevice({ id: getOrCreateThisDeviceId(), name: 'My Phone', type: 'phone' }).catch(() => {});
+
+      // PART 3: Valid session with no key in memory -> LOCK screen (never login screen!)
+      if (screenState === 'repair_keys') {
+        document.getElementById('vault-repair-box')?.classList.remove('hidden');
+        await vaultOpening.mountColdStartGate({ forceShow: true }).catch(() => {});
+      } else if (screenState === 'lock') {
+        document.getElementById('vault-repair-box')?.classList.add('hidden');
+        if (localStorage.getItem('subern_pending_reset_rewrap_v1') === '1') {
+          const box = document.getElementById('vault-reset-rewrap-box');
+          box?.classList.remove('hidden');
+          document.getElementById('vault-reset-easy-btn')?.classList.toggle('hidden', !isEasyRecoveryEnabledLocal());
+        }
+      }
     } else {
       guestCard?.classList.remove('hidden');
       signedCard?.classList.add('hidden');
@@ -1253,12 +1368,22 @@ function initSettingsAndAuthUI(router) {
       const skipped = (() => {
         try { return sessionStorage.getItem(GUEST_SKIP_KEY) === '1'; } catch { return false; }
       })();
-      if (autoRouteIfGuest && !skipped && router && appState.activeTab !== 'login') {
+      if (autoRouteIfGuest && initialSessionResolved && !skipped && router && appState.activeTab !== 'login') {
         router.navigate('login');
       }
     }
     updateChromeForAuthRoute();
   }
+
+  // Single onAuthStateChange subscriber via sessionManager
+  sessionManager.subscribe((event) => {
+    if (event === 'SIGNED_OUT') {
+      lockSessionKeys();
+      syncAuthUi({ autoRouteIfGuest: false }).catch(() => {});
+    } else if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+      syncAuthUi({ autoRouteIfGuest: false }).catch(() => {});
+    }
+  });
 
   async function handleAuthSubmit() {
     if (authBusy) return;
@@ -1301,33 +1426,48 @@ function initSettingsAndAuthUI(router) {
       let sessionTokens = null;
       let returnedVaultAcc = null;
       let alreadyExisted = false;
-      let errMessage = '';
+      let classifiedErr = null;
 
       if (!WORKER_BASE_URL) {
-        errMessage = MISSING_STORAGE_API_URL_MESSAGE;
+        classifiedErr = classifyAuthError(new Error(MISSING_STORAGE_API_URL_MESSAGE));
       } else {
-        try {
-          const res = await fetch(`${WORKER_BASE_URL}${endpoint}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email, password, ...signupKeyBundle }),
-          });
-          const payload = await res.json().catch(() => null);
-          if (payload?.ok && payload?.session?.access_token) {
-            sessionTokens = payload.session;
-            returnedVaultAcc = payload.vault_account || null;
-            alreadyExisted = Boolean(payload.alreadyExisted);
-          } else if (payload?.message) {
-            errMessage = payload.message;
+        // PART 4: Retry once automatically on a transient network failure, classify clearly
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          try {
+            const res = await fetch(`${WORKER_BASE_URL}${endpoint}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email, password, ...signupKeyBundle }),
+            });
+            const payload = await res.json().catch(() => null);
+            if (payload?.ok && payload?.session?.access_token) {
+              sessionTokens = payload.session;
+              returnedVaultAcc = payload.vault_account || null;
+              alreadyExisted = Boolean(payload.alreadyExisted);
+              classifiedErr = null;
+              break;
+            }
+            classifiedErr = classifyAuthError({
+              status: res.status,
+              message: payload?.message || payload?.error || `HTTP ${res.status}`,
+            });
+            if (classifiedErr.errorType !== 'offline' || attempt === 1) break;
+          } catch (netErr) {
+            classifiedErr = classifyAuthError(netErr);
+            if (classifiedErr.errorType !== 'offline' || attempt === 1) break;
           }
-        } catch {
-          errMessage = 'No internet. Try again when you are online.';
+          await new Promise((r) => setTimeout(r, 400));
         }
       }
 
       if (!sessionTokens) {
         hapticWarning();
-        showAuthFeedback(errMessage || 'Could not sign in. Check your email and password and try again.', true);
+        const errInfo = classifiedErr || classifyAuthError(new Error('invalid_credentials'));
+        showAuthFeedback(errInfo.message, true, {
+          canResend: errInfo.canResend,
+          canReport: errInfo.canReport,
+          retryAfterSec: errInfo.retryAfterSec,
+        });
         return;
       }
 
@@ -1471,13 +1611,15 @@ function initSettingsAndAuthUI(router) {
       showAuthFeedback('Enter your account email first.', true);
       return;
     }
-    if (supabase?.auth?.resetPasswordForEmail) {
-      const { error } = await supabase.auth.resetPasswordForEmail(email);
-      if (error) {
-        showAuthFeedback('Email link unavailable right now — use your 12 Keys above to reset immediately.', true);
-      } else {
-        showAuthFeedback('Password reset link sent to your email.', false);
-      }
+    forgotSendEmailBtn.disabled = true;
+    const orig = forgotSendEmailBtn.textContent;
+    forgotSendEmailBtn.textContent = 'Sending...';
+    try {
+      const res = await requestPasswordResetEmail(email, { supabaseClient: supabase });
+      showAuthFeedback(res.message, !res.ok, { retryAfterSec: res.retryAfterSec || 0 });
+    } finally {
+      forgotSendEmailBtn.disabled = false;
+      forgotSendEmailBtn.textContent = orig;
     }
   });
 
@@ -1542,8 +1684,59 @@ function initSettingsAndAuthUI(router) {
     router?.navigate('home');
   });
 
+  // PART 5.6: Atomic Password Change (re-wrap with version check -> updateUser -> rollback on failure)
+  const changePwCurrent = document.getElementById('account-change-pw-current');
+  const changePwNew = document.getElementById('account-change-pw-new');
+  const changePwConfirm = document.getElementById('account-change-pw-confirm');
+  const changePwBtn = document.getElementById('account-change-pw-btn');
+  const changePwStatus = document.getElementById('account-change-pw-status');
+
+  changePwBtn?.addEventListener('click', async () => {
+    const cur = changePwCurrent?.value || '';
+    const next = changePwNew?.value || '';
+    const conf = changePwConfirm?.value || '';
+    const check = validateNewPasswordStrength(next, conf);
+    if (!cur) {
+      if (changePwStatus) changePwStatus.textContent = 'Enter your current password.';
+      return;
+    }
+    if (!check.valid) {
+      if (changePwStatus) changePwStatus.textContent = check.message;
+      return;
+    }
+    changePwBtn.disabled = true;
+    if (changePwStatus) changePwStatus.textContent = 'Updating password safely...';
+    try {
+      const sess = sessionManager.getSession();
+      const res = await atomicChangePassword({
+        supabaseClient: supabase,
+        userId: sess?.user?.id,
+        currentPassword: cur,
+        newPassword: next,
+      });
+      if (changePwStatus) changePwStatus.textContent = res.message;
+      if (res.ok) {
+        if (changePwCurrent) changePwCurrent.value = '';
+        if (changePwNew) changePwNew.value = '';
+        if (changePwConfirm) changePwConfirm.value = '';
+        hapticSuccess();
+      } else {
+        hapticWarning();
+      }
+    } finally {
+      changePwBtn.disabled = false;
+    }
+  });
+
+  // PART 3: Separate "Lock now" (keeps session & Keystore key) vs "Sign out" (wipes session AND Keystore key)
+  document.getElementById('account-lock-now-btn')?.addEventListener('click', () => {
+    lockVaultWithReverseAnimation().catch(() => {});
+  });
+
   document.getElementById('account-signout-btn')?.addEventListener('click', async () => {
-    await supabase?.auth?.signOut().catch(() => {});
+    lockSessionKeys();
+    await clearBiometricMasterKey();
+    await sessionManager.explicitSignOut();
     if (emailIn) emailIn.value = '';
     if (pwIn) pwIn.value = '';
     await syncAuthUi();
@@ -1577,7 +1770,10 @@ function initSettingsAndAuthUI(router) {
   document.getElementById('account-delete-btn')?.addEventListener('click', confirmAndDeleteMyAccount);
   syncAuthUi({ autoRouteIfGuest: true }).catch(() => {});
 
-  // Connection check under Settings > Advanced (Part 6)
+  // Connection check + scrubbed Auth Event Log under Settings > Advanced (Part 2 & Part 6)
+  const authLogOut = document.getElementById('settings-auth-log-output');
+  if (authLogOut) authLogOut.textContent = formatAuthEventLog();
+
   document.getElementById('settings-conn-check-btn')?.addEventListener('click', async () => {
     const out = document.getElementById('settings-conn-check-output');
     if (out) out.textContent = 'Testing...';
@@ -1591,6 +1787,7 @@ function initSettingsAndAuthUI(router) {
         line('Device registered', res.deviceRegistered),
       ].join('\n');
     }
+    if (authLogOut) authLogOut.textContent = formatAuthEventLog();
   });
 
   // Upload check (256 KB locked test blob: PUT -> GET -> verify -> DELETE)
@@ -1674,18 +1871,177 @@ function initSettingsAndAuthUI(router) {
   gateBioBtn?.addEventListener('click', async () => {
     warmUpVaultAudio();
     try {
-      const pw = await unlockWithBiometricPrompt();
-      if (!pw) {
+      const masterKey = await unlockMasterKeyWithBiometric();
+      if (!masterKey) {
         await vaultOpening.playFailedUnlockJiggle();
         return;
       }
-      await unlockPhotosSession(pw);
+      await unlockPhotosSession(masterKey, { offerBiometric: false });
       await vaultOpening.playUnlockOpening();
     } catch {
       if (gateMsg) gateMsg.textContent = 'Fingerprint not recognised.';
       await vaultOpening.playFailedUnlockJiggle();
     }
   });
+
+  // PART 3: Missing vault_accounts repair flow using 12 Keys
+  const repairPhraseIn = document.getElementById('vault-repair-phrase');
+  const repairPwIn = document.getElementById('vault-repair-pw');
+  const repairBtn = document.getElementById('vault-repair-btn');
+  const repairMsg = document.getElementById('vault-repair-msg');
+
+  repairBtn?.addEventListener('click', async () => {
+    const sess = sessionManager.getSession();
+    repairBtn.disabled = true;
+    if (repairMsg) repairMsg.textContent = 'Restoring your keys...';
+    try {
+      const res = await repairMissingVaultAccount({
+        supabaseClient: supabase,
+        userId: sess?.user?.id,
+        phrase: repairPhraseIn?.value || '',
+        password: repairPwIn?.value || '',
+      });
+      if (!res.ok) {
+        if (repairMsg) repairMsg.textContent = res.message;
+        return;
+      }
+      if (repairPhraseIn) repairPhraseIn.value = '';
+      if (repairPwIn) repairPwIn.value = '';
+      document.getElementById('vault-repair-box')?.classList.add('hidden');
+      await unlockPhotosSession(res.masterKey, { offerBiometric: false });
+      await vaultOpening.playUnlockOpening();
+    } finally {
+      repairBtn.disabled = false;
+    }
+  });
+
+  // PART 5.4 & 5.5: Post-email-reset re-wrap (trusted device Keystore OR 12 Keys OR opt-in Easy Recovery)
+  const resetKeysIn = document.getElementById('vault-reset-rewrap-keys');
+  const resetPwIn = document.getElementById('vault-reset-rewrap-pw');
+  const resetRewrapBtn = document.getElementById('vault-reset-rewrap-btn');
+  const resetEasyBtn = document.getElementById('vault-reset-easy-btn');
+
+  resetRewrapBtn?.addEventListener('click', async () => {
+    const sess = sessionManager.getSession();
+    const newPw = resetPwIn?.value || '';
+    if (!newPw || newPw.length < 8) {
+      if (gateMsg) gateMsg.textContent = 'Enter your new password (8+ characters).';
+      return;
+    }
+    resetRewrapBtn.disabled = true;
+    try {
+      let mk = null;
+      const typedPhrase = (resetKeysIn?.value || '').trim();
+      if (typedPhrase) {
+        mk = await recoveryPhraseToMasterKey(typedPhrase);
+      } else {
+        // Trusted device automatic Keystore unlock
+        mk = await unlockMasterKeyWithBiometric().catch(() => null);
+      }
+      if (!mk) {
+        if (gateMsg) gateMsg.textContent = 'Your login is reset. To open your photos, enter your Keys.';
+        return;
+      }
+      const res = await rewrapMasterKeyAfterReset({
+        supabaseClient: supabase,
+        userId: sess?.user?.id,
+        masterKey: mk,
+        newPassword: newPw,
+      });
+      if (!res.ok) {
+        if (gateMsg) gateMsg.textContent = res.message;
+        return;
+      }
+      try { localStorage.removeItem('subern_pending_reset_rewrap_v1'); } catch {}
+      document.getElementById('vault-reset-rewrap-box')?.classList.add('hidden');
+      await unlockPhotosSession(mk, { offerBiometric: false });
+      await vaultOpening.playUnlockOpening();
+    } catch {
+      if (gateMsg) gateMsg.textContent = 'Your login is reset. To open your photos, enter your Keys.';
+    } finally {
+      resetRewrapBtn.disabled = false;
+    }
+  });
+
+  resetEasyBtn?.addEventListener('click', async () => {
+    const sess = sessionManager.getSession();
+    const newPw = resetPwIn?.value || '';
+    if (!newPw || newPw.length < 8) {
+      if (gateMsg) gateMsg.textContent = 'Enter your new password first.';
+      return;
+    }
+    resetEasyBtn.disabled = true;
+    try {
+      const rec = await recoverMasterKeyViaEasyRecovery({ supabaseClient: supabase });
+      if (!rec.ok || !rec.masterKey) {
+        if (gateMsg) gateMsg.textContent = rec.message;
+        return;
+      }
+      const res = await rewrapMasterKeyAfterReset({
+        supabaseClient: supabase,
+        userId: sess?.user?.id,
+        masterKey: rec.masterKey,
+        newPassword: newPw,
+      });
+      if (!res.ok) {
+        if (gateMsg) gateMsg.textContent = res.message;
+        return;
+      }
+      try { localStorage.removeItem('subern_pending_reset_rewrap_v1'); } catch {}
+      document.getElementById('vault-reset-rewrap-box')?.classList.add('hidden');
+      await unlockPhotosSession(rec.masterKey, { offerBiometric: false });
+      await vaultOpening.playUnlockOpening();
+    } finally {
+      resetEasyBtn.disabled = false;
+    }
+  });
+
+  // PART 3: Configurable Auto-lock timer (default 5 minutes in background)
+  const autoLockSelect = document.getElementById('settings-autolock-select');
+  if (autoLockSelect) {
+    autoLockSelect.value = String(getAutoLockMinutes());
+    autoLockSelect.addEventListener('change', () => {
+      const mins = setAutoLockMinutes(autoLockSelect.value);
+      autoLocker.timeoutMs = mins > 0 ? mins * 60 * 1000 : 24 * 60 * 60 * 1000;
+      showToast(mins > 0 ? `Auto-lock after ${mins} min in background` : 'Auto-lock turned off');
+    });
+  }
+
+  // PART 5.5: Opt-in Easy Recovery toggle (OFF by default, never enabled silently)
+  const chkEasyRecovery = document.getElementById('chk-easy-recovery');
+  const easyRecoveryPrivacyEl = document.getElementById('settings-easy-recovery-privacy');
+  if (chkEasyRecovery) {
+    const syncEasyUi = (on) => {
+      chkEasyRecovery.checked = Boolean(on);
+      easyRecoveryPrivacyEl?.classList.toggle('hidden', !on);
+    };
+    syncEasyUi(isEasyRecoveryEnabledLocal());
+    chkEasyRecovery.addEventListener('change', async () => {
+      const wantOn = Boolean(chkEasyRecovery.checked);
+      if (wantOn) {
+        const confirmed = typeof window !== 'undefined' && window.confirm
+          ? window.confirm(`${EASY_RECOVERY_CONSENT_TEXT}\n\nTurn on Easy Recovery?`)
+          : false;
+        if (!confirmed) {
+          syncEasyUi(false);
+          return;
+        }
+      }
+      const res = await toggleEasyRecovery({
+        enabled: wantOn,
+        explicitUserConsent: wantOn,
+        masterKeyBytes: appState.accountKey,
+        supabaseClient: supabase,
+      });
+      if (!res.ok) {
+        syncEasyUi(!wantOn);
+        showToast(res.message);
+      } else {
+        syncEasyUi(wantOn);
+        showToast(wantOn ? 'Easy Recovery turned on' : 'Easy Recovery turned off (server copy removed)');
+      }
+    });
+  }
 
   gateEnterBtn?.addEventListener('click', async () => {
     warmUpVaultAudio();
@@ -1720,9 +2076,9 @@ function initSettingsAndAuthUI(router) {
   }
 
   const lockVaultWithReverseAnimation = async () => {
-    appState.accountKey = null;
-    appState.unlockedPassword = null;
+    lockSessionKeys();
     clearUploadCryptoKey();
+    logAuthEvent('VAULT_LOCKED', 'keys wiped from memory; session preserved');
     document.getElementById('spa-unlock-card')?.classList.remove('hidden');
     document.getElementById('spa-gallery-content')?.classList.add('hidden');
     await vaultOpening.playLockClosing();
@@ -1730,10 +2086,17 @@ function initSettingsAndAuthUI(router) {
 
   document.getElementById('settings-lock-now-btn')?.addEventListener('click', lockVaultWithReverseAnimation);
 
+  // Auto-lock after chosen background duration (default 5 minutes)
+  sessionManager.onAppResume(({ awayMs }) => {
+    if ((appState.accountKey || appState.unlockedPassword) && shouldAutoLockAfterBackground(awayMs)) {
+      lockVaultWithReverseAnimation().catch(() => {});
+    }
+  });
+
   const autoLocker = new InactivityAutoLock({
-    timeoutMs: 10 * 60 * 1000,
+    timeoutMs: Math.max(1, getAutoLockMinutes()) * 60 * 1000,
     onLock: () => {
-      if (appState.accountKey || appState.unlockedPassword) {
+      if (getAutoLockMinutes() > 0 && (appState.accountKey || appState.unlockedPassword)) {
         lockVaultWithReverseAnimation().catch(() => {});
       }
     },
@@ -1990,19 +2353,19 @@ async function bootApp() {
   router.init();
   setTimeout(() => { hideSplashWhenReady().catch(() => {}); }, 800);
 
+  // Initialize single session lifecycle BEFORE routing decisions
+  sessionManager.init().catch(() => {});
+
   // Initialize 3D capability probe, non-blocking Home depth scene, shared figurines, and cold-start gate
   initVaultCapabilityProbe()
     .then(async () => {
       await homeDepthScene.init();
       homeDepthScene.setRouteActive(appState.activeTab === 'home');
       await figurineManager.init();
-      let hasAccount = isSignedInUser;
-      if (!hasAccount && supabase?.auth) {
-        const sess = await supabase.auth.getSession().catch(() => null);
-        hasAccount = Boolean(sess?.data?.session?.user);
-      }
-      if (hasAccount) {
-        await vaultOpening.mountColdStartGate();
+      const sess = await sessionManager.waitForInitialSession().catch(() => null);
+      const hasAccount = Boolean(sess?.user) || isSignedInUser;
+      if (hasAccount && !appState.accountKey) {
+        await vaultOpening.mountColdStartGate({ forceShow: true });
       }
     })
     .catch((e) => recordSafeError(e));

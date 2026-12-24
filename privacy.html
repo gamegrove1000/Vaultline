@@ -14,12 +14,20 @@
         <p style="margin:0;"><strong>Notice:</strong> DRAFT, must be reviewed by a lawyer before public release.</p>
       </div>
       <div class="v-card" style="display:flex; flex-direction:column; gap:10px;">
-        <p style="margin:0;"><strong>Private by Design:</strong> Every photo, video, and note is locked on your device before leaving it. Subern cannot see your photos or recover lost Keys.</p>
+        <p style="margin:0;"><strong>Private by Design:</strong> Every photo, video, and note is locked on your device before leaving it. In default Private mode, Subern cannot see your photos or recover lost Keys.</p>
+        <p id="privacy-easy-recovery-clause" class="hidden" style="margin:0; padding:10px 12px; border-radius:10px; background:var(--bg-elevated);"><strong>Easy Recovery (Opt-In Active):</strong> You have turned on Easy Recovery. A copy of your photo key is wrapped with a Subern server-held secret so we can help you get your photos back after a verified email password reset. This means our service could technically unlock your photos, though they remain locked from other people, and every recovery use is logged. You can turn Easy Recovery off at any time in Settings to delete the server copy.</p>
         <p style="margin:0;"><strong>What We Store:</strong> Your account email, locked key wrapper, locked file sizes, verification checks, and connected device names needed to move your files safely.</p>
         <p style="margin:0;"><strong>No Ad Trackers:</strong> Zero third-party advertising trackers are used.</p>
         <p style="margin:0;"><strong>Account Deletion:</strong> You can delete your account and all cloud files, previews, and database rows anytime in Settings or on our deletion page.</p>
         <p style="margin:0;"><strong>Contact:</strong> For privacy questions or requests, email <a href="mailto:support@subern.app">support@subern.app</a>.</p>
       </div>
     </main>
+    <script>
+      try {
+        if (localStorage.getItem('subern_easy_recovery_enabled_v1') === 'true') {
+          document.getElementById('privacy-easy-recovery-clause')?.classList.remove('hidden');
+        }
+      } catch {}
+    </script>
   </body>
 </html>

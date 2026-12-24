@@ -98,3 +98,16 @@ npm.cmd run verify:supabase
   npm.cmd run release:check
   ```
   *(Uses local `.env.test`, which is listed in `.gitignore` and never committed to GitHub.)*
+
+
+---
+
+## Step 5: Email Password Reset & Optional Easy Recovery Edge Function
+
+1. Follow **`EMAIL_SETUP.md`** to connect your custom SMTP domain, set `VITE_APP_BASE_URL` (e.g. `https://subern.app`), add `https://subern.app/reset-password` to Redirect URLs, and paste the branded Subern templates from `supabase/email-templates/`.
+2. *(Optional — only needed if you want users to be able to opt into Easy Recovery)* Deploy the Edge Function and set its server-only wrapping secret:
+   ```powershell
+   npx supabase secrets set EASY_RECOVERY_SECRET="$(openssl rand -hex 32)"
+   npx supabase functions deploy easy-recovery
+   ```
+   Easy Recovery stays **OFF by default** (`RECOVERY_DEFAULT = "private"`) and requires explicit user consent in Settings.

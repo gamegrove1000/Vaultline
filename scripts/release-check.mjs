@@ -5,20 +5,23 @@ import { execSync } from 'node:child_process';
 console.log('=== SUBERN RELEASE GATE (release:check) ===');
 
 // 1. Run full unit test suite
-console.log('[1/5] Running unit test suite (npm test)...');
+console.log('[1/6] Running unit test suite (npm test)...');
 execSync('npm test', { stdio: 'inherit' });
 
 // 2. Build production release bundle (excludes design.html and admin.html)
-console.log('[2/5] Building production release web bundle (VITE_RELEASE_BUILD=true)...');
+console.log('[2/6] Building production release web bundle (VITE_RELEASE_BUILD=true)...');
 execSync('npx vite build', {
   stdio: 'inherit',
   env: { ...process.env, VITE_RELEASE_BUILD: 'true' },
 });
 
-// 3. Scan dist/ for banned artifacts, secrets, in-memory simulation class, and old nav bar
-console.log('[3/5] Scanning dist/ bundle for security, navigation, and plain-language invariants...');
+// 3. Scan dist/ for banned artifacts, secrets, localStorage account mirror, in-memory family class, and old nav bar
+console.log('[3/6] Scanning dist/ bundle for security, navigation, and plain-language invariants...');
 if (fs.existsSync('dist/design.html') || fs.existsSync('dist/admin.html')) {
   throw new Error('RELEASE GATE FAILED: design.html or admin.html found in dist/');
+}
+if (!fs.existsSync('dist/reset-password.html')) {
+  throw new Error('RELEASE GATE FAILED: dist/reset-password.html missing from production bundle');
 }
 if (fs.existsSync('src/familyHub.js')) {
   throw new Error('RELEASE GATE FAILED: in-memory src/familyHub.js still exists in src/');
@@ -48,7 +51,10 @@ for (const file of distFiles) {
   if (/InMemoryFamilyHubTestHelper|FamilyHubService/.test(txt)) {
     throw new Error(`RELEASE GATE FAILED: In-memory family class found in ${file}`);
   }
-  if (/sb_secret_[A-Za-z0-9_-]{8,}|SUPABASE_SERVICE_ROLE_KEY|CODE_HMAC_SECRET|VITE_WORKER_TOKEN|WORKER_AUTH_TOKEN|"role"\s*:\s*"service_role"|eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.[A-Za-z0-9_-]*c2VydmljZV9yb2xl/i.test(txt)) {
+  if (/localStorage\.setItem\([^)]*accounts_v1/.test(txt)) {
+    throw new Error(`RELEASE GATE FAILED: localStorage account mirror write found in ${file}`);
+  }
+  if (/sb_secret_[A-Za-z0-9_-]{8,}|SUPABASE_SERVICE_ROLE_KEY|CODE_HMAC_SECRET|EASY_RECOVERY_SECRET|VITE_WORKER_TOKEN|WORKER_AUTH_TOKEN|"role"\s*:\s*"service_role"|eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.[A-Za-z0-9_-]*c2VydmljZV9yb2xl/i.test(txt)) {
     throw new Error(`RELEASE GATE FAILED: Secret/service_role/worker-token pattern found in ${file}`);
   }
   for (const sec of leakedSecrets) {

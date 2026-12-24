@@ -1,5 +1,5 @@
 import sodium from 'libsodium-wrappers-sumo';
-import { supabase } from './supabaseClient.js';
+import { supabase, sessionManager } from './supabaseClient.js';
 import { getStorageApiUrl, MISSING_STORAGE_API_URL_MESSAGE } from './config.js';
 
 export const FAMILY_QUOTA_PRESETS = {
@@ -111,6 +111,10 @@ export class RealFamilyClient {
 
   async getAccessToken() {
     if (!this.supabase?.auth) return null;
+    if (this.supabase === supabase) {
+      const fresh = await sessionManager.ensureFreshSession();
+      if (fresh?.access_token) return fresh.access_token;
+    }
     const { data } = await this.supabase.auth.getSession();
     return data?.session?.access_token || null;
   }

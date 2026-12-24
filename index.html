@@ -70,13 +70,53 @@
       <div id="vault-gate-controls" class="vault-gate-controls">
         <div style="display:flex; gap:8px;">
           <input id="vault-gate-pw" class="v-input" type="password" placeholder="Your password" autocomplete="current-password" style="flex:1;" />
-          <button id="vault-gate-unlock-btn" class="v-btn v-btn--primary" type="button">Unlock</button>
+          <button id="vault-gate-unlock-btn" class="v-btn v-btn--primary" type="button">Use password</button>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button id="vault-gate-bio-btn" class="v-btn v-btn--sm hidden" type="button" style="flex:1;">Use fingerprint</button>
+          <button id="vault-gate-bio-btn" class="v-btn v-btn--sm hidden" type="button" style="flex:1;">Unlock with fingerprint</button>
           <button id="vault-gate-enter-btn" class="v-btn v-btn--ghost v-btn--sm" type="button" style="flex:1; color:#f5efe6;">Enter Subern</button>
         </div>
         <p id="vault-gate-msg" class="v-muted" style="margin:0; font-size:0.82rem; text-align:center;"></p>
+
+        <!-- Missing key record repair flow (signed-in user missing vault_accounts) -->
+        <div id="vault-repair-box" class="v-card hidden" style="display:flex; flex-direction:column; gap:8px; margin-top:6px;">
+          <strong style="font-size:0.9rem;">Repair your keys</strong>
+          <p class="v-muted" style="margin:0; font-size:0.82rem;">Your key record is missing on the server. Enter your 12 Keys and password to restore access.</p>
+          <input id="vault-repair-phrase" class="v-input" type="text" placeholder="Enter your 12 Keys separated by spaces" autocomplete="off" />
+          <input id="vault-repair-pw" class="v-input" type="password" placeholder="Your password" autocomplete="current-password" />
+          <button id="vault-repair-btn" class="v-btn v-btn--primary v-btn--sm" type="button">Restore my keys</button>
+          <p id="vault-repair-msg" class="v-muted" style="margin:0; font-size:0.8rem;"></p>
+        </div>
+
+        <!-- Post-email-reset re-wrap flow (Private mode default vs Easy Recovery opt-in) -->
+        <div id="vault-reset-rewrap-box" class="v-card hidden" style="display:flex; flex-direction:column; gap:8px; margin-top:6px;">
+          <strong style="font-size:0.9rem;">Finish password reset</strong>
+          <p id="vault-reset-rewrap-text" class="v-muted" style="margin:0; font-size:0.82rem;">Your login is reset. To open your photos, enter your Keys.</p>
+          <input id="vault-reset-rewrap-keys" class="v-input" type="text" placeholder="Your 12 Keys (if not a trusted phone)" autocomplete="off" />
+          <input id="vault-reset-rewrap-pw" class="v-input" type="password" placeholder="Your new password" autocomplete="new-password" />
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="vault-reset-rewrap-btn" class="v-btn v-btn--primary v-btn--sm" type="button" style="flex:1;">Unlock &amp; save</button>
+            <button id="vault-reset-easy-btn" class="v-btn v-btn--sm hidden" type="button" style="flex:1;">Use Easy Recovery</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Reusable WelcomeMoment Overlay (shown once per approved family join) -->
+    <div id="subern-welcome-overlay" class="v-modal-backdrop hidden" role="dialog" aria-label="Welcome">
+      <div class="v-sheet" style="text-align:center; display:flex; flex-direction:column; align-items:center; gap:14px; padding:28px 22px; box-shadow:0 0 60px rgba(230,177,92,0.28);">
+        <div style="width:76px; height:76px; border-radius:999px; background:radial-gradient(circle, rgba(230,177,92,0.32), rgba(143,36,38,0.12)); display:flex; align-items:center; justify-content:center;">
+          <svg viewBox="0 0 56 56" width="52" height="52" aria-hidden="true">
+            <circle cx="28" cy="28" r="24" fill="none" stroke="#e6b15c" stroke-width="2.5" opacity="0.55" />
+            <path id="welcome-moment-check-path" d="M16 29 L24.5 37 L40 20" fill="none" stroke="#e6b15c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </div>
+        <h2 id="welcome-moment-title" class="v-display-xl" style="margin:0;">You're in</h2>
+        <p id="welcome-moment-body" class="v-muted" style="margin:0; font-size:0.96rem; max-width:300px;"></p>
+        <div style="display:flex; gap:10px; width:100%; margin-top:6px;">
+          <button id="welcome-moment-send-btn" class="v-btn v-btn--primary" type="button" style="flex:1;">Send my photos now</button>
+          <button id="welcome-moment-done-btn" class="v-btn" type="button" style="flex:1;">Done</button>
+        </div>
       </div>
     </div>
 
@@ -185,6 +225,10 @@
             </div>
 
             <p id="auth-feedback-box" class="v-muted hidden" style="margin:0; text-align:center; padding:9px 12px; border-radius:14px; background:var(--bg-surface); font-size:0.86rem;"></p>
+            <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+              <button id="auth-resend-confirm-btn" class="v-btn v-btn--sm hidden" type="button">Resend confirmation email</button>
+              <button id="auth-send-report-btn" class="v-btn v-btn--sm hidden" type="button">Send report</button>
+            </div>
           </div>
 
           <!-- Signed-In Account Profile Card -->
@@ -222,7 +266,17 @@
               <button id="settings-2fa-setup" class="v-btn v-btn--sm" type="button">Set up</button>
             </div>
 
+            <div style="display:flex; flex-direction:column; gap:8px; padding-top:6px; border-top:1px solid var(--border-hairline);">
+              <strong style="font-size:0.9rem;">Change password</strong>
+              <input id="account-change-pw-current" class="v-input" type="password" placeholder="Current password" autocomplete="current-password" />
+              <input id="account-change-pw-new" class="v-input" type="password" placeholder="New password (8+ characters)" autocomplete="new-password" />
+              <input id="account-change-pw-confirm" class="v-input" type="password" placeholder="Confirm new password" autocomplete="new-password" />
+              <button id="account-change-pw-btn" class="v-btn v-btn--sm" type="button">Update password</button>
+              <p id="account-change-pw-status" class="v-muted" style="margin:0; font-size:0.82rem;"></p>
+            </div>
+
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button id="account-lock-now-btn" class="v-btn v-btn--sm" type="button" style="flex:1;">Lock now</button>
               <button id="account-signout-btn" class="v-btn v-btn--sm" type="button" style="flex:1;">Sign out</button>
               <button id="account-delete-btn" class="v-btn v-btn--danger v-btn--sm" type="button" style="flex:1;">Delete account</button>
             </div>
@@ -470,7 +524,15 @@
                 <button id="family-scan-group-qr" class="v-btn v-btn--sm" type="button" style="flex:1;">Scan QR</button>
               </div>
               <input id="family-group-your-name" class="v-input" type="text" placeholder="Your name (e.g. Mom)" />
-              <button id="family-join-submit-btn" class="v-btn v-btn--primary" type="button">Join a family group</button>
+              <button id="family-join-submit-btn" class="v-btn v-btn--primary" type="button" disabled>Join a family group</button>
+              <div id="family-join-checking" class="hidden" style="display:flex; align-items:center; gap:8px; font-size:0.86rem;">
+                <span class="v-spinner" aria-hidden="true"></span>
+                <span id="family-join-checking-text">Checking your code...</span>
+              </div>
+              <div id="family-join-waiting" class="hidden" style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px; border-radius:12px; background:var(--bg-surface);">
+                <span id="family-join-waiting-text" style="font-size:0.86rem;">Waiting for approval...</span>
+                <button id="family-group-cancel-wait-btn" class="v-btn v-btn--sm" type="button">Cancel</button>
+              </div>
               <p id="family-join-status" class="v-muted" style="margin:0;"></p>
             </div>
 
@@ -554,7 +616,15 @@
                 <button id="family-paste-laptop-code" class="v-btn v-btn--sm" type="button" style="flex:1;">Paste code</button>
               </div>
               <input id="family-laptop-your-name" class="v-input" type="text" placeholder="Your phone name (e.g. Mom's Phone)" />
-              <button id="family-laptop-join-btn" class="v-btn v-btn--primary" type="button">Connect to family laptop</button>
+              <button id="family-laptop-join-btn" class="v-btn v-btn--primary" type="button" disabled>Connect to family laptop</button>
+              <div id="family-laptop-checking" class="hidden" style="display:flex; align-items:center; gap:8px; font-size:0.86rem;">
+                <span class="v-spinner" aria-hidden="true"></span>
+                <span id="family-laptop-checking-text">Checking your code...</span>
+              </div>
+              <div id="family-laptop-waiting" class="hidden" style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px; border-radius:12px; background:var(--bg-surface);">
+                <span id="family-laptop-waiting-text" style="font-size:0.86rem;">Waiting for approval...</span>
+                <button id="family-laptop-cancel-wait-btn" class="v-btn v-btn--sm" type="button">Cancel</button>
+              </div>
               <p id="family-laptop-join-status" class="v-muted" style="margin:0;"></p>
             </div>
 
@@ -665,7 +735,27 @@
             <strong>Dark mode</strong>
             <button id="settings-theme-toggle" class="v-btn v-btn--sm" type="button">Dark mode</button>
           </div>
-          <button id="settings-lock-now-btn" class="v-btn v-btn--sm" type="button" style="width:100%;">Lock door now</button>
+          <div class="v-row">
+            <strong>Auto-lock in background</strong>
+            <select id="settings-autolock-select" class="v-input" style="width:auto; min-height:40px; padding:6px 12px;">
+              <option value="1">1 minute</option>
+              <option value="5" selected>5 minutes</option>
+              <option value="15">15 minutes</option>
+              <option value="30">30 minutes</option>
+              <option value="0">Never</option>
+            </select>
+          </div>
+          <label class="v-row" style="cursor:pointer; align-items:flex-start; gap:10px;">
+            <div>
+              <strong>Easy Recovery (opt-in)</strong>
+              <div class="v-muted" style="font-size:0.8rem; margin-top:2px;">We can help you get your photos back, which means our service could technically unlock them. They are still locked from other people.</div>
+            </div>
+            <input id="chk-easy-recovery" type="checkbox" style="width:22px; height:22px; flex-shrink:0;" />
+          </label>
+          <p id="settings-easy-recovery-privacy" class="v-muted hidden" style="margin:0; font-size:0.78rem; padding:8px 10px; border-radius:10px; background:var(--bg-elevated);">
+            Privacy notice (Easy Recovery on): A server-wrapped copy of your photo key is stored so Subern can unlock your photos after a verified email reset. Every use is logged. Turn this switch off anytime to remove the server copy.
+          </p>
+          <button id="settings-lock-now-btn" class="v-btn v-btn--sm" type="button" style="width:100%;">Lock now</button>
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
             <a href="/help.html" class="v-btn v-btn--sm">Help</a>
             <button id="settings-send-feedback" class="v-btn v-btn--sm" type="button">Send feedback</button>
@@ -679,10 +769,12 @@
           <details id="settings-advanced-details">
             <summary style="cursor:pointer; font-weight:600;">Advanced</summary>
             <div style="display:flex; flex-direction:column; gap:10px; margin-top:10px;">
-              <!-- Connection Check -->
+              <!-- Connection Check & Auth Event Log (no tokens, no emails) -->
               <div style="padding:10px; border-radius:12px; background:var(--bg-elevated); display:flex; flex-direction:column; gap:6px;">
                 <strong style="font-size:0.88rem;">Connection check</strong>
                 <pre id="settings-conn-check-output" class="v-muted" style="margin:0; font-size:0.78rem; white-space:pre-wrap;">Tap below to test your connection.</pre>
+                <strong style="font-size:0.8rem; margin-top:4px;">Auth event log (no tokens, no emails)</strong>
+                <pre id="settings-auth-log-output" class="v-muted" style="margin:0; font-size:0.74rem; white-space:pre-wrap;">No auth events recorded yet.</pre>
                 <button id="settings-conn-check-btn" class="v-btn v-btn--sm" type="button">Run connection check</button>
                 <pre id="settings-upload-check-output" class="v-muted" style="margin:4px 0 0; font-size:0.76rem; white-space:pre-wrap;">Upload check: not run yet.</pre>
                 <button id="settings-upload-check-btn" class="v-btn v-btn--sm" type="button">Run upload check (256 KB)</button>

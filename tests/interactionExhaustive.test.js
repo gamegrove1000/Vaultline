@@ -7,7 +7,9 @@ test('Exhaustive Audit 1: Every button, input, and select with an ID in index.ht
   const jsCombined =
     fs.readFileSync('src/appShell.js', 'utf8') +
     '\n' +
-    fs.readFileSync('src/familyUi.js', 'utf8');
+    fs.readFileSync('src/familyUi.js', 'utf8') +
+    '\n' +
+    fs.readFileSync('src/welcomeMoment.js', 'utf8');
 
   const controlMatches = [...html.matchAll(/<(button|input|select)\b[^>]*\bid="([^"]+)"[^>]*>/g)];
   assert.ok(controlMatches.length >= 40, `Expected >=40 controls, found ${controlMatches.length}`);
