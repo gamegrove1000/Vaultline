@@ -13,6 +13,7 @@ import {
 import { deleteAccountAndAllData } from '../src/accountDeletion.js';
 import { RealFamilyClient } from '../src/familyBackend.js';
 import { parseHashRoute } from '../src/spaRouter.js';
+import { LEGACY_RECOVERY_AUTH_PREFIX } from '../src/legacyCrypto.js';
 
 function loadDotEnvTest() {
   if (!fs.existsSync('.env.test')) {
@@ -30,17 +31,19 @@ function loadDotEnvTest() {
 
 async function computeRecoveryAuthHash(masterKeyBytes) {
   const hex = [...masterKeyBytes].map((b) => b.toString(16).padStart(2, '0')).join('');
-  return crypto.createHash('sha256').update(`vaultline-recovery-auth-v1:${hex}`).digest('hex');
+  return crypto.createHash('sha256').update(`${LEGACY_RECOVERY_AUTH_PREFIX}${hex}`).digest('hex');
 }
 
 async function main() {
   const env = loadDotEnvTest();
-  const { SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, WORKER_URL } = env;
+  const { SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY } = env;
+  const WORKER_URL = env.STORAGE_API_URL || env.VITE_STORAGE_API_URL || env.WORKER_URL || env.VITE_WORKER_URL;
+  assert.ok(WORKER_URL, 'Missing STORAGE_API_URL / WORKER_URL in .env.test');
   const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
-  console.log('=== VAULTLINE LIVE AUTH, DB REGISTRATION, FORGOT PASSWORD & DELETE ACCOUNT E2E ===');
+  console.log('=== SUBERN LIVE AUTH, DB REGISTRATION, FORGOT PASSWORD & DELETE ACCOUNT E2E ===');
 
   // 0. Verify Bottom Navigation Bar has dedicated Account tab (Home, Photos, Devices, Account, Settings)
   const indexHtml = fs.readFileSync('index.html', 'utf8');
@@ -53,7 +56,7 @@ async function main() {
   console.log('[PASS 1/6] Dedicated Account section exists in bottom navigation bar (Home, Photos, Devices, Account, Settings)');
 
   const tag = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
-  const email = `auth_lifecycle_${tag}@vaultline.test`;
+  const email = `auth_lifecycle_${tag}@subern.test`;
   const initialPassword = `FirstPass!${tag}`;
   const resetPassword = `NewResetPass!${tag}`;
   let createdUid = null;

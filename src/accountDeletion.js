@@ -1,3 +1,5 @@
+import { getStorageApiUrl, MISSING_STORAGE_API_URL_MESSAGE } from './config.js';
+
 /**
  * End-to-end account and data deletion (in-app and public web page).
  * Removes cloud files, previews, database rows, and local device state.
@@ -5,7 +7,7 @@
 export async function deleteAccountAndAllData({
   userId = null,
   supabase = null,
-  workerUrl = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_WORKER_URL) || 'https://vaultline-r2-worker.gamegroveparam.workers.dev',
+  workerUrl = getStorageApiUrl(),
   accessToken = null,
   queueStorage = null,
   thumbCache = null,
@@ -45,9 +47,11 @@ export async function deleteAccountAndAllData({
     jwt = data?.session?.access_token || null;
   }
 
-  if (jwt && workerUrl && fetchFn) {
+  const cleanUrl = String(workerUrl || '').replace(/\/+$/, '');
+  if (jwt && !cleanUrl) {
+    report.configError = MISSING_STORAGE_API_URL_MESSAGE;
+  } else if (jwt && cleanUrl && fetchFn) {
     try {
-      const cleanUrl = String(workerUrl).replace(/\/$/, '');
       const res = await fetchFn(`${cleanUrl}/api/auth/delete-account`, {
         method: 'POST',
         headers: {

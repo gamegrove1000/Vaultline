@@ -78,7 +78,7 @@ test('Launch Check 7: Release build excludes design.html & admin.html and normal
   assert.match(viteConfig, /VITE_RELEASE_BUILD/);
   assert.match(viteConfig, /if \(!isRelease\)/);
   assert.match(schemaSql, /create table if not exists public\.admin_roles/i);
-  assert.match(schemaSql, /is_vaultline_admin/);
+  assert.match(schemaSql, /is_subern_admin/);
   assert.match(schemaSql, /get_admin_usage_totals/);
 
   const counter = new UsageCounter({ load: async () => ({ u1: { vaultBytes: 100, bandwidthBytes: 100, itemCount: 1 } }), save: async () => {} });

@@ -1,8 +1,14 @@
+import {
+  LEGACY_WORKER_SYSTEM_STATE_KEY,
+  LEGACY_WORKER_CODE_PEPPER,
+  LEGACY_WORKER_HMAC_PEPPER,
+} from '../src/legacyCrypto.js';
+
 const SAFE_KEY_RE = /^[a-zA-Z0-9._/-]{1,256}$/;
 export const PRESIGN_TTL_MS = 5 * 60 * 1000;
 export const DEFAULT_MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
-const SYSTEM_STATE_KEY = '_system/vaultline_backend_state_v2.json';
+const SYSTEM_STATE_KEY = LEGACY_WORKER_SYSTEM_STATE_KEY;
 const RATE_WINDOW_MS = 15 * 60 * 1000;
 const MAX_FAILED_ATTEMPTS = 5;
 const MAX_IP_FAILED_ATTEMPTS = 30;
@@ -53,7 +59,7 @@ async function hmacCodeHash(normalizedCode, secret) {
   const enc = new TextEncoder();
   const cryptoKey = await crypto.subtle.importKey(
     'raw',
-    enc.encode(secret || 'vaultline-server-pepper-v2'),
+    enc.encode(secret || LEGACY_WORKER_CODE_PEPPER),
     { name: 'HMAC', hash: 'SHA-256' },
     false,
     ['sign']
@@ -67,23 +73,33 @@ async function sha256Hex(text) {
   return [...new Uint8Array(dig)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-const ALLOWED_LOCAL_ORIGINS = new Set([
-  'http://localhost:5173',
-  'http://localhost',
-  'https://localhost',
-  'capacitor://localhost',
-]);
+function parseAllowedOrigins(env) {
+  const allowed = new Set();
+  if (env?.ALLOWED_ORIGINS) {
+    for (const raw of String(env.ALLOWED_ORIGINS).split(',')) {
+      const trimmed = raw.trim();
+      if (trimmed && trimmed !== '*') allowed.add(trimmed);
+    }
+  }
+  if (env?.ALLOWED_ORIGIN) {
+    const single = String(env.ALLOWED_ORIGIN).trim();
+    if (single && single !== '*') allowed.add(single);
+  }
+  return allowed;
+}
 
-function getCorsHeaders(env, request) {
+export function getCorsHeaders(env, request) {
   const reqOrigin = request?.headers?.get?.('Origin') || '';
-  const allowOrigin =
-    (env?.ALLOWED_ORIGIN && reqOrigin === env.ALLOWED_ORIGIN && reqOrigin) ||
-    (ALLOWED_LOCAL_ORIGINS.has(reqOrigin) ? reqOrigin : reqOrigin || '*');
-  return {
-    'Access-Control-Allow-Origin': allowOrigin,
+  const allowed = parseAllowedOrigins(env);
+  const headers = {
     'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Device-Id',
   };
+  if (reqOrigin && allowed.has(reqOrigin)) {
+    headers['Access-Control-Allow-Origin'] = reqOrigin;
+    headers['Vary'] = 'Origin';
+  }
+  return headers;
 }
 
 function jsonResponse(data, status = 200, env = {}, request = null) {
@@ -229,7 +245,7 @@ async function handleRpc(action, body, user, request, env) {
   const nowIso = new Date(nowMs).toISOString();
   const rawIp = request.headers.get('CF-Connecting-IP') || body?._testIp || '0.0.0.0';
   const ipHash = await sha256Hex(rawIp);
-  const hmacSecret = env.CODE_HMAC_SECRET || env.WORKER_AUTH_TOKEN || 'vaultline-hmac-pepper';
+  const hmacSecret = env.CODE_HMAC_SECRET || env.WORKER_AUTH_TOKEN || LEGACY_WORKER_HMAC_PEPPER;
 
   if (action === 'connection_check') {
     const myDevices = state.devices.filter((d) => d.user_id === user.id && !d.revoked);

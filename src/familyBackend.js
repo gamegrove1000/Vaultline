@@ -1,5 +1,6 @@
 import sodium from 'libsodium-wrappers-sumo';
 import { supabase } from './supabaseClient.js';
+import { getStorageApiUrl, MISSING_STORAGE_API_URL_MESSAGE } from './config.js';
 
 export const FAMILY_QUOTA_PRESETS = {
   '10gb': 10 * 1024 * 1024 * 1024,
@@ -98,12 +99,12 @@ export async function unwrapGroupKeyForMember(wrappedB64, publicKeyB64, privateK
 export class RealFamilyClient {
   constructor({
     supabaseClient = supabase,
-    workerUrl = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_WORKER_URL) || 'https://vaultline-r2-worker.gamegroveparam.workers.dev',
+    workerUrl = getStorageApiUrl(),
     fetchFn = fetch,
     deviceId = null,
   } = {}) {
     this.supabase = supabaseClient;
-    this.workerUrl = String(workerUrl || '').replace(/\/$/, '');
+    this.workerUrl = String(workerUrl || '').replace(/\/+$/, '');
     this.fetchFn = fetchFn;
     this.deviceId = deviceId;
   }
@@ -115,6 +116,9 @@ export class RealFamilyClient {
   }
 
   async callEdgeRpc(action, payload = {}) {
+    if (!this.workerUrl) {
+      return { ok: false, reason: 'not_configured', message: MISSING_STORAGE_API_URL_MESSAGE };
+    }
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       return { ok: false, reason: 'offline', message: 'No internet. Try again when you are online.' };
     }

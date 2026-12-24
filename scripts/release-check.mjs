@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 
-console.log('=== VAULTLINE RELEASE GATE (release:check) ===');
+console.log('=== SUBERN RELEASE GATE (release:check) ===');
 
 // 1. Run full unit test suite
 console.log('[1/5] Running unit test suite (npm test)...');
@@ -79,7 +79,7 @@ const visibleMainHtml = distIndex
 const placeholders = [...visibleMainHtml.matchAll(/placeholder="([^"]*)"/gi)].map((m) => m[1]).join(' ');
 const textOnly = `${visibleMainHtml.replace(/<[^>]+>/g, ' ')} ${placeholders}`;
 
-// Banned words on normal screens: vault (except Vaultline), queue, hub, hash, sha, host, pairing, encrypt, argon, presigned, RLS
+// Banned words on normal screens: vault, queue, hub, hash, sha, host, pairing, encrypt, argon, presigned, RLS
 const bannedChecks = [
   { name: 'vault', re: /\bvault\b/i },
   { name: 'queue', re: /\bqueue\b/i },

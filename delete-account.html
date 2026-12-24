@@ -3,16 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Delete Account — Vaultline</title>
+    <title>Delete Account — Subern</title>
     <link rel="stylesheet" href="/src/styles/base.css" />
   </head>
   <body style="padding:24px 16px; max-width:560px; margin:0 auto;">
     <main style="display:flex; flex-direction:column; gap:16px;">
-      <a href="/index.html" class="v-btn v-btn--sm" style="align-self:flex-start;">Back to Vaultline</a>
+      <a href="/index.html" class="v-btn v-btn--sm" style="align-self:flex-start;">Back to Subern</a>
       <h1 class="v-display-xl">Delete my account and all my data</h1>
       <div class="v-card" style="display:flex; flex-direction:column; gap:12px;">
         <p class="v-muted" style="margin:0;">
-          Deleting your Vaultline account permanently removes your cloud files, previews, device connections, and database rows.
+          Deleting your Subern account permanently removes your cloud files, previews, device connections, and database rows.
           Photos already saved on your own laptop remain on your computer unless you delete them yourself.
         </p>
         <label class="v-label" for="del-email">Account email</label>
@@ -27,9 +27,10 @@
     </main>
     <script type="module">
       import { deleteAccountAndAllData } from '/src/accountDeletion.js';
+      import { getStorageApiUrl, MISSING_STORAGE_API_URL_MESSAGE } from '/src/config.js';
       import { supabase } from '/src/supabaseClient.js';
 
-      const WORKER_URL = (import.meta.env?.VITE_WORKER_URL || 'https://vaultline-r2-worker.gamegroveparam.workers.dev').replace(/\/$/, '');
+      const STORAGE_API_URL = getStorageApiUrl();
 
       document.getElementById('del-submit')?.addEventListener('click', async () => {
         const email = (document.getElementById('del-email')?.value || '').trim().toLowerCase();
@@ -38,6 +39,10 @@
         const statusEl = document.getElementById('del-status');
         if (confirmVal !== 'DELETE') {
           if (statusEl) statusEl.textContent = 'Please type DELETE to confirm.';
+          return;
+        }
+        if (!STORAGE_API_URL) {
+          if (statusEl) statusEl.textContent = MISSING_STORAGE_API_URL_MESSAGE;
           return;
         }
         if (statusEl) statusEl.textContent = 'Removing your cloud files, previews, and account data...';
@@ -50,7 +55,7 @@
             userId = data?.session?.user?.id || null;
           }
           if (!accessToken && email && password) {
-            const r = await fetch(`${WORKER_URL}/api/auth/signin`, {
+            const r = await fetch(`${STORAGE_API_URL}/api/auth/signin`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ email, password }),
@@ -63,7 +68,7 @@
             accessToken = d.session.access_token;
             userId = d.user?.id || null;
           }
-          const rep = await deleteAccountAndAllData({ userId, accessToken, workerUrl: WORKER_URL, supabase });
+          const rep = await deleteAccountAndAllData({ userId, accessToken, workerUrl: STORAGE_API_URL, supabase });
           if (!rep.authUserDeleted && !userId) {
             if (statusEl) statusEl.textContent = 'Enter your email and password above so we can verify and delete your account.';
             return;

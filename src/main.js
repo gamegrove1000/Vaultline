@@ -49,6 +49,7 @@ import {
 } from './restoreAndFreeSpace.js';
 import { showToast } from './uiFeedback.js';
 import { createEncryptedShare } from './sharing.js';
+import { getStorageApiUrl, getAppBaseUrl, MISSING_STORAGE_API_URL_MESSAGE } from './config.js';
 import { computeLocalTextEmbedding, indexEmbeddingsInBatches, searchByEmbedding } from './smartSearch.js';
 
 const topbar = document.getElementById('topbar');
@@ -185,8 +186,11 @@ function getPairedHostDevice() {
 }
 
 function fetchWorkerObject(key) {
-  const baseUrl = import.meta.env.VITE_WORKER_URL.replace(/\/$/, '');
-  const tok = import.meta.env.VITE_WORKER_TOKEN || '';
+  const baseUrl = getStorageApiUrl();
+  if (!baseUrl) {
+    return Promise.reject(new Error(MISSING_STORAGE_API_URL_MESSAGE));
+  }
+  const tok = import.meta.env?.VITE_WORKER_TOKEN || '';
   return fetch(`${baseUrl}/object?key=${encodeURIComponent(key)}`, {
     headers: tok ? { Authorization: `Bearer ${tok}` } : {},
   }).then((r) => {
@@ -1198,7 +1202,7 @@ const queue = new UploadQueue({
     const encryptedMetadataBlob = await encryptMetadata(metadata, null, activeBatchKey);
 
     await setStage('uploading');
-    const workerUrl = import.meta.env.VITE_WORKER_URL;
+    const workerUrl = getStorageApiUrl();
     let encryptedPhotoBlob = null;
     let r2Key = null;
     let r2ThumbKey = null;
@@ -1392,7 +1396,7 @@ if (shareSelectedBtn) {
     }
     const { shareRecord, url } = await createEncryptedShare({
       items,
-      baseUrl: `${window.location.origin}/share.html`,
+      baseUrl: getAppBaseUrl() ? `${getAppBaseUrl()}/share.html` : '/share.html',
     });
     const allShares = JSON.parse(localStorage.getItem('subern_shares_v1') || '{}');
     allShares[shareRecord.id] = shareRecord;

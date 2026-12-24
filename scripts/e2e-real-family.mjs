@@ -31,7 +31,8 @@ function makeMemStore() {
 
 async function main() {
   const env = loadDotEnvTest();
-  const { SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, WORKER_URL } = env;
+  const { SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY } = env;
+  const WORKER_URL = env.STORAGE_API_URL || env.VITE_STORAGE_API_URL || env.WORKER_URL || env.VITE_WORKER_URL;
   assert.ok(SUPABASE_URL && SUPABASE_ANON_KEY && SUPABASE_SERVICE_ROLE_KEY && WORKER_URL, 'All .env.test vars must be set');
 
   const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
@@ -42,7 +43,7 @@ async function main() {
   const createdUserIds = [];
 
   async function createAndSignInTestUser(roleLabel) {
-    const email = `e2e_${roleLabel}_${runTag}@vaultline.test`;
+    const email = `e2e_${roleLabel}_${runTag}@subern.test`;
     const password = `TestPass!${runTag}_${roleLabel}`;
     const { data: created, error: createErr } = await admin.auth.admin.createUser({
       email,
@@ -63,7 +64,7 @@ async function main() {
     return { id: created.user.id, email, password, sb: userSb, client, jwt: signed.session.access_token, boxKp };
   }
 
-  console.log('=== VAULTLINE LIVE 3-ACCOUNT END-TO-END VERIFICATION ===');
+  console.log('=== SUBERN LIVE 3-ACCOUNT END-TO-END VERIFICATION ===');
   console.log(`Target Supabase: ${SUPABASE_URL}`);
   console.log(`Target R2 Worker: ${WORKER_URL}`);
 

@@ -1,5 +1,6 @@
 import sodium from 'libsodium-wrappers-sumo';
 import { encryptWithKey, decryptWithKey, wrapMasterKey, unwrapMasterKey } from './crypto.js';
+import { getAppBaseUrl } from './config.js';
 
 /**
  * Create an encrypted share link where the share key lives ONLY in the URL `#key=...` fragment
@@ -11,7 +12,7 @@ export async function createEncryptedShare({
   expiresAt = null,
   password = '',
   viewOnly = false,
-  baseUrl = 'https://vaultline.app/share.html',
+  baseUrl = getAppBaseUrl() ? `${getAppBaseUrl()}/share.html` : '/share.html',
 }) {
   await sodium.ready;
   const shareKey = sodium.randombytes_buf(32);

@@ -2,6 +2,7 @@ import './styles/base.css';
 import { migrateSyncStorage, migrateAsyncStorage } from './storageMigration.js';
 migrateSyncStorage();
 import { LEGACY_RECOVERY_AUTH_PREFIX } from './legacyCrypto.js';
+import { getStorageApiUrl, MISSING_STORAGE_API_URL_MESSAGE } from './config.js';
 import { applyTheme, getSavedTheme } from './theme.js';
 import { initSharedRuntime, appState } from './appState.js';
 import { SpaRouter } from './spaRouter.js';
@@ -92,10 +93,7 @@ import {
 } from './onboarding.js';
 
 const TAB_ORDER = ['login', 'home', 'photos', 'devices', 'settings'];
-const WORKER_BASE_URL =
-  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_WORKER_URL
-    ? String(import.meta.env.VITE_WORKER_URL)
-    : 'https://vaultline-r2-worker.gamegroveparam.workers.dev').replace(/\/$/, '');
+const WORKER_BASE_URL = getStorageApiUrl();
 const GUEST_SKIP_KEY = 'subern_guest_skip_v1';
 let isSignedInUser = false;
 const DEST_STORAGE_KEY = 'subern_storage_dest_v1';
@@ -1203,22 +1201,26 @@ function initSettingsAndAuthUI(router) {
       let alreadyExisted = false;
       let errMessage = '';
 
-      try {
-        const res = await fetch(`${WORKER_BASE_URL}${endpoint}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password, ...signupKeyBundle }),
-        });
-        const payload = await res.json().catch(() => null);
-        if (payload?.ok && payload?.session?.access_token) {
-          sessionTokens = payload.session;
-          returnedVaultAcc = payload.vault_account || null;
-          alreadyExisted = Boolean(payload.alreadyExisted);
-        } else if (payload?.message) {
-          errMessage = payload.message;
+      if (!WORKER_BASE_URL) {
+        errMessage = MISSING_STORAGE_API_URL_MESSAGE;
+      } else {
+        try {
+          const res = await fetch(`${WORKER_BASE_URL}${endpoint}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, password, ...signupKeyBundle }),
+          });
+          const payload = await res.json().catch(() => null);
+          if (payload?.ok && payload?.session?.access_token) {
+            sessionTokens = payload.session;
+            returnedVaultAcc = payload.vault_account || null;
+            alreadyExisted = Boolean(payload.alreadyExisted);
+          } else if (payload?.message) {
+            errMessage = payload.message;
+          }
+        } catch {
+          errMessage = 'No internet. Try again when you are online.';
         }
-      } catch {
-        errMessage = 'No internet. Try again when you are online.';
       }
 
       if (!sessionTokens) {
@@ -1244,18 +1246,20 @@ function initSettingsAndAuthUI(router) {
         const wrappedMasterKey = await wrapMasterKey(freshKeys.masterKey, password);
         const keyCheck = await createKeyCheck(freshKeys.masterKey);
         const recoveryAuthHash = await computeRecoveryAuthHash(freshKeys.masterKey);
-        await fetch(`${WORKER_BASE_URL}/api/auth/save-recovery`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${sessionTokens.access_token}`,
-          },
-          body: JSON.stringify({
-            wrapped_master_key: wrappedMasterKey,
-            key_check: keyCheck,
-            recovery_auth_hash: recoveryAuthHash,
-          }),
-        }).catch(() => {});
+        if (WORKER_BASE_URL) {
+          await fetch(`${WORKER_BASE_URL}/api/auth/save-recovery`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${sessionTokens.access_token}`,
+            },
+            body: JSON.stringify({
+              wrapped_master_key: wrappedMasterKey,
+              key_check: keyCheck,
+              recovery_auth_hash: recoveryAuthHash,
+            }),
+          }).catch(() => {});
+        }
         renderMy12Keys(freshKeys.phrase, true);
       }
 
@@ -1296,6 +1300,11 @@ function initSettingsAndAuthUI(router) {
     }
     if (newPassword.length < 6) {
       showAuthFeedback('Choose a new password with at least 6 characters.', true);
+      return;
+    }
+
+    if (!WORKER_BASE_URL) {
+      showAuthFeedback(MISSING_STORAGE_API_URL_MESSAGE, true);
       return;
     }
 

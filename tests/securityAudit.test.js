@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { isValidR2Key, isAuthorizedWorkerRequest } from '../worker/r2-worker.js';
+import worker, { isValidR2Key, isAuthorizedWorkerRequest, getCorsHeaders } from '../worker/r2-worker.js';
 import { DevicePairingStore, generateDeviceKeypair, PAIRING_TTL_MS } from '../src/deviceCrypto.js';
 import { generateRecoveryAndMasterKey } from '../src/crypto.js';
 
@@ -33,6 +33,39 @@ test('Worker rejects unauthenticated requests and path traversal R2 keys', async
   });
   const res400 = await worker.fetch(badKeyReq, env);
   assert.equal(res400.status, 400);
+});
+
+test('Worker CORS strictly honours ALLOWED_ORIGINS / ALLOWED_ORIGIN and never emits wildcard or unknown origins', async () => {
+  const env = {
+    WORKER_AUTH_TOKEN: 'super-secret-token',
+    ALLOWED_ORIGINS: 'https://subern.app, http://localhost:5173',
+    ALLOWED_ORIGIN: 'https://vault.example',
+  };
+
+  const allowedHeaders = getCorsHeaders(env, new Request('https://worker.example/object', {
+    headers: { Origin: 'https://subern.app' },
+  }));
+  assert.equal(allowedHeaders['Access-Control-Allow-Origin'], 'https://subern.app');
+  assert.equal(allowedHeaders.Vary, 'Origin');
+
+  const legacySingleHeaders = getCorsHeaders(env, new Request('https://worker.example/object', {
+    headers: { Origin: 'https://vault.example' },
+  }));
+  assert.equal(legacySingleHeaders['Access-Control-Allow-Origin'], 'https://vault.example');
+
+  const unknownHeaders = getCorsHeaders(env, new Request('https://worker.example/object', {
+    headers: { Origin: 'https://evil.example' },
+  }));
+  assert.equal(unknownHeaders['Access-Control-Allow-Origin'], undefined);
+
+  const missingOriginHeaders = getCorsHeaders(env, new Request('https://worker.example/object'));
+  assert.equal(missingOriginHeaders['Access-Control-Allow-Origin'], undefined);
+
+  const wildcardEnvHeaders = getCorsHeaders(
+    { ALLOWED_ORIGINS: '*' },
+    new Request('https://worker.example/object', { headers: { Origin: 'https://evil.example' } })
+  );
+  assert.equal(wildcardEnvHeaders['Access-Control-Allow-Origin'], undefined);
 });
 
 test('Pairing code expires after 5 minutes and wipes sealed key after one use', async () => {

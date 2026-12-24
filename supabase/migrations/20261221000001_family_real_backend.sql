@@ -1,5 +1,5 @@
 -- ============================================================================
--- VAULTLINE COMPLETE REAL BACKEND & FAMILY SETUP (Supabase SQL Editor / Migration)
+-- SUBERN COMPLETE REAL BACKEND & FAMILY SETUP (Supabase SQL Editor / Migration)
 -- Paste this entire file into Supabase Dashboard -> SQL Editor -> New Query -> Run
 -- ============================================================================
 
@@ -207,7 +207,7 @@ drop policy if exists "users cannot read other admin rows" on public.admin_roles
 create policy "users cannot read other admin rows" on public.admin_roles
   for select using (auth.uid() = user_id);
 
-create or replace function public.is_vaultline_admin()
+create or replace function public.is_subern_admin()
 returns boolean language sql security definer stable set search_path = public as $$
   select exists (select 1 from public.admin_roles where user_id = auth.uid() and role = 'admin');
 $$;
@@ -228,7 +228,7 @@ create policy "users can insert scrubbed crash reports" on public.crash_reports
   for insert with check (auth.uid() is not null);
 drop policy if exists "only admins can read crash reports" on public.crash_reports;
 create policy "only admins can read crash reports" on public.crash_reports
-  for select using (public.is_vaultline_admin());
+  for select using (public.is_subern_admin());
 
 create table if not exists public.app_config (
   key text primary key,
@@ -321,12 +321,12 @@ create policy "Family laptop owner reads member encrypted blobs" on public.vault
 -- SECURITY DEFINER HELPERS & RPC FUNCTIONS (Fixed search_path)
 -- ============================================================================
 
-create or replace function public.normalize_vaultline_code(p_raw text)
+create or replace function public.normalize_subern_code(p_raw text)
 returns text language sql immutable set search_path = public as $$
   select regexp_replace(upper(trim(coalesce(p_raw, ''))), '[^A-Z0-9]', '', 'g');
 $$;
 
-create or replace function public.hash_vaultline_code(p_normalized text)
+create or replace function public.hash_subern_code(p_normalized text)
 returns text language plpgsql security definer set search_path = public, extensions as $$
 declare
   v_secret text;
@@ -335,7 +335,7 @@ begin
   return encode(extensions.hmac(p_normalized, coalesce(v_secret, 'fallback-pepper'), 'sha256'), 'hex');
 end;
 $$;
-revoke all on function public.hash_vaultline_code(text) from public, anon, authenticated;
+revoke all on function public.hash_subern_code(text) from public, anon, authenticated;
 
 create or replace function public.generate_unambiguous_code(p_prefix text)
 returns text language plpgsql security definer set search_path = public, extensions as $$
@@ -401,8 +401,8 @@ begin
   where group_id = p_group_id and revoked_at is null;
 
   v_code := public.generate_unambiguous_code('FAM');
-  v_norm := public.normalize_vaultline_code(v_code);
-  v_hash := public.hash_vaultline_code(v_norm);
+  v_norm := public.normalize_subern_code(v_code);
+  v_hash := public.hash_subern_code(v_norm);
   v_exp := now() + make_interval(secs => greatest(60, coalesce(p_ttl_seconds, 604800)));
 
   insert into public.family_group_codes (group_id, code_hash, expires_at, max_uses)
@@ -421,7 +421,7 @@ create or replace function public.redeem_group_code(
 returns jsonb language plpgsql security definer set search_path = public, extensions as $$
 declare
   v_uid uuid := auth.uid();
-  v_norm text := public.normalize_vaultline_code(p_code);
+  v_norm text := public.normalize_subern_code(p_code);
   v_fails int;
   v_oldest timestamptz;
   v_wait_mins int;
@@ -449,7 +449,7 @@ begin
     return jsonb_build_object('ok', false, 'reason', 'rate_limited', 'message', format('Too many tries. Please wait %s minutes.', v_wait_mins));
   end if;
 
-  v_hash := public.hash_vaultline_code(v_norm);
+  v_hash := public.hash_subern_code(v_norm);
   select * into v_code_row from public.family_group_codes where code_hash = v_hash;
 
   if not found then
@@ -615,8 +615,8 @@ begin
   where laptop_id = p_laptop_id and revoked_at is null;
 
   v_code := public.generate_unambiguous_code('LAP');
-  v_norm := public.normalize_vaultline_code(v_code);
-  v_hash := public.hash_vaultline_code(v_norm);
+  v_norm := public.normalize_subern_code(v_code);
+  v_hash := public.hash_subern_code(v_norm);
   v_exp := now() + make_interval(secs => greatest(60, coalesce(p_ttl_seconds, 86400)));
 
   insert into public.family_laptop_codes (laptop_id, code_hash, expires_at, max_uses)
@@ -633,7 +633,7 @@ create or replace function public.redeem_laptop_code(
 returns jsonb language plpgsql security definer set search_path = public, extensions as $$
 declare
   v_uid uuid := auth.uid();
-  v_norm text := public.normalize_vaultline_code(p_code);
+  v_norm text := public.normalize_subern_code(p_code);
   v_fails int;
   v_oldest timestamptz;
   v_wait_mins int;
@@ -658,7 +658,7 @@ begin
     return jsonb_build_object('ok', false, 'reason', 'rate_limited', 'message', format('Too many tries. Please wait %s minutes.', v_wait_mins));
   end if;
 
-  v_hash := public.hash_vaultline_code(v_norm);
+  v_hash := public.hash_subern_code(v_norm);
   select * into v_code_row from public.family_laptop_codes where code_hash = v_hash;
 
   if not found then

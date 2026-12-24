@@ -1,4 +1,4 @@
--- Vaultline Supabase Schema with strict Row-Level Security (RLS)
+-- Subern Supabase Schema with strict Row-Level Security (RLS)
 -- Every table locks rows to auth.uid() = user_id so database anon access cannot read other users' data.
 
 create table if not exists vault_accounts (
@@ -9,6 +9,7 @@ create table if not exists vault_accounts (
 );
 
 alter table vault_accounts enable row level security;
+drop policy if exists "Users manage own account key" on vault_accounts;
 create policy "Users manage own account key"
   on vault_accounts for all
   using (auth.uid() = user_id)
@@ -27,6 +28,7 @@ create table if not exists vault_items (
 );
 
 alter table vault_items enable row level security;
+drop policy if exists "Users manage own vault items" on vault_items;
 create policy "Users manage own vault items"
   on vault_items for all
   using (auth.uid() = user_id)
@@ -44,6 +46,7 @@ create table if not exists devices (
 );
 
 alter table devices enable row level security;
+drop policy if exists "Users manage own devices" on devices;
 create policy "Users manage own devices"
   on devices for all
   using (auth.uid() = user_id)
@@ -61,6 +64,7 @@ create table if not exists fetch_requests (
 );
 
 alter table fetch_requests enable row level security;
+drop policy if exists "Users manage own fetch requests" on fetch_requests;
 create policy "Users manage own fetch requests"
   on fetch_requests for all
   using (auth.uid() = user_id)
@@ -79,6 +83,7 @@ create table if not exists hubs (
 );
 
 alter table hubs enable row level security;
+drop policy if exists "Owners manage own hubs" on hubs;
 create policy "Owners manage own hubs"
   on hubs for all
   using (auth.uid() = owner_id)
@@ -99,12 +104,15 @@ create table if not exists hub_members (
 );
 
 alter table hub_members enable row level security;
+drop policy if exists "Members read own membership" on hub_members;
 create policy "Members read own membership"
   on hub_members for select
   using (auth.uid() = member_id);
+drop policy if exists "Members can request join or leave" on hub_members;
 create policy "Members can request join or leave"
   on hub_members for insert
   with check (auth.uid() = member_id and status = 'pending');
+drop policy if exists "Hub owners manage their hub members" on hub_members;
 create policy "Hub owners manage their hub members"
   on hub_members for all
   using (exists (select 1 from hubs h where h.id = hub_members.hub_id and h.owner_id = auth.uid()))
@@ -123,12 +131,14 @@ create table if not exists hub_invites (
 );
 
 alter table hub_invites enable row level security;
+drop policy if exists "Hub owners manage own invites" on hub_invites;
 create policy "Hub owners manage own invites"
   on hub_invites for all
   using (exists (select 1 from hubs h where h.id = hub_invites.hub_id and h.owner_id = auth.uid()))
   with check (exists (select 1 from hubs h where h.id = hub_invites.hub_id and h.owner_id = auth.uid()));
 
 -- Hub owner's device can read ONLY encrypted vault_items of active members (never vault_accounts/keys)
+drop policy if exists "Hub owners read active member encrypted blobs only" on vault_items;
 create policy "Hub owners read active member encrypted blobs only"
   on vault_items for select
   using (
@@ -155,10 +165,11 @@ create table if not exists public.admin_roles (
 
 alter table public.admin_roles enable row level security;
 
+drop policy if exists "users cannot read other admin rows" on public.admin_roles;
 create policy "users cannot read other admin rows" on public.admin_roles
   for select using (auth.uid() = user_id);
 
-create or replace function public.is_vaultline_admin()
+create or replace function public.is_subern_admin()
 returns boolean
 language sql
 security definer
@@ -180,7 +191,7 @@ language plpgsql
 security definer
 as $$
 begin
-  if not public.is_vaultline_admin() then
+  if not public.is_subern_admin() then
     raise exception 'Forbidden: admin role required';
   end if;
 
@@ -210,11 +221,13 @@ create table if not exists public.crash_reports (
 
 alter table public.crash_reports enable row level security;
 
+drop policy if exists "users can insert scrubbed crash reports" on public.crash_reports;
 create policy "users can insert scrubbed crash reports" on public.crash_reports
   for insert with check (auth.uid() is not null);
 
+drop policy if exists "only admins can read crash reports" on public.crash_reports;
 create policy "only admins can read crash reports" on public.crash_reports
-  for select using (public.is_vaultline_admin());
+  for select using (public.is_subern_admin());
 
 -- ============================================================================
 -- APP CONFIG / MINIMUM SUPPORTED VERSION (Part 7)
@@ -227,11 +240,13 @@ create table if not exists public.app_config (
 
 alter table public.app_config enable row level security;
 
+drop policy if exists "anyone can read app config" on public.app_config;
 create policy "anyone can read app config" on public.app_config
   for select using (true);
 
+drop policy if exists "only admins can modify app config" on public.app_config;
 create policy "only admins can modify app config" on public.app_config
-  for all using (public.is_vaultline_admin());
+  for all using (public.is_subern_admin());
 
 insert into public.app_config (key, value)
 values ('min_supported_version', '0.1.0')
