@@ -45,6 +45,8 @@ import { sendItemsToDestination } from './shareSender.js';
 import { deleteAccountAndAllData, buildSanitizedCrashReport } from './accountDeletion.js';
 import { perfTracker } from './perfMonitor.js';
 import { runUploadCheck, formatUploadCheckResult } from './uploadCheck.js';
+import { UploadManager } from './uploadManager.js';
+import { renderUploadSheetState } from './uploadSheet.js';
 import { buildBigImportPlan } from './bigImport.js';
 import { verifyBackupSample, EXPORT_SAFETY_NOTE } from './exportData.js';
 import { PrivateCrashReporter, isCrashReportingEnabled, setCrashReportingEnabled } from './crashReporter.js';
@@ -775,15 +777,129 @@ function initUploadModal() {
   const startBtn = document.getElementById('spa-upload-start');
   const fileInput = document.getElementById('spa-upload-files');
   const statusEl = document.getElementById('spa-upload-status');
+  const pauseBtn = document.getElementById('spa-upload-pause');
+  const cancelBtn = document.getElementById('spa-upload-cancel');
+  const bgBtn = document.getElementById('spa-upload-bg');
+  const stallRetryBtn = document.getElementById('spa-upload-stall-retry');
+  const bgPill = document.getElementById('upload-bg-pill');
+
+  const sheetEls = {
+    modal,
+    progressPanel: document.getElementById('upload-progress-panel'),
+    ringArc: document.getElementById('upload-ring-arc'),
+    ringCount: document.getElementById('upload-ring-count'),
+    stepSentence: document.getElementById('upload-step-sentence'),
+    speedEta: document.getElementById('upload-speed-eta'),
+    stallBanner: document.getElementById('upload-stall-banner'),
+    stallText: document.getElementById('upload-stall-text'),
+    thumbStrip: document.getElementById('upload-thumb-strip'),
+    failuresList: document.getElementById('upload-failures-list'),
+    pauseBtn,
+    cancelBtn,
+    bgBtn,
+    bgPill,
+    bgPillLabel: document.getElementById('upload-bg-pill-label'),
+    statusEl,
+  };
+
+  let rafPending = false;
+  let latestSnap = null;
+  const scheduleRender = (snap) => {
+    latestSnap = snap;
+    if (rafPending) return;
+    rafPending = true;
+    const flush = () => {
+      rafPending = false;
+      if (latestSnap) {
+        renderUploadSheetState({
+          snapshot: latestSnap,
+          els: sheetEls,
+          onRetryItem: (itemId) => uploadManager.retryItem(itemId),
+        });
+      }
+    };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(flush);
+    else flush();
+  };
+
+  const uploadManager = new UploadManager({
+    workerUrl: WORKER_BASE_URL,
+    getAccessToken: async () => {
+      if (!supabase?.auth) return null;
+      const { data } = await supabase.auth.getSession().catch(() => ({ data: null }));
+      return data?.session?.access_token || null;
+    },
+    getUserId: async () => {
+      if (!supabase?.auth) return null;
+      const { data } = await supabase.auth.getSession().catch(() => ({ data: null }));
+      return data?.session?.user?.id || null;
+    },
+    getAccountKey: () => appState.accountKey,
+    destination: getStorageDestination(),
+    familyLaptopId: activeFamilyLaptopId,
+    familyClient,
+    queueStorage: appState.queueStorage,
+    onStateChange: scheduleRender,
+    onItemDone: () => {
+      hapticLight();
+    },
+    onAllDone: async (snap) => {
+      if (snap.stats.failed > 0 && snap.stats.completed === 0) {
+        hapticWarning();
+      } else {
+        hapticSuccess();
+        if (snap.stats.completed > 0) {
+          triggerMilestoneMoment('first_backup_complete').catch(() => {});
+        }
+      }
+      if (startBtn) startBtn.disabled = false;
+      await refreshHomeAndDevices().catch(() => {});
+    },
+  });
+
+  // Restore any unfinished uploads persisted before an app restart
+  uploadManager.initFromStorage().catch(() => {});
 
   const openUpload = () => {
     document.getElementById('upload-pw-wrap')?.classList.toggle('hidden', Boolean(appState.unlockedPassword || appState.accountKey));
     modal?.classList.remove('hidden');
+    scheduleRender(uploadManager.getSnapshot());
+  };
+
+  const hideSheetKeepRunning = () => {
+    modal?.classList.add('hidden');
+    scheduleRender(uploadManager.getSnapshot());
   };
 
   document.getElementById('home-open-upload')?.addEventListener('click', openUpload);
   document.getElementById('photos-upload-btn')?.addEventListener('click', openUpload);
-  document.getElementById('spa-upload-close')?.addEventListener('click', () => modal?.classList.add('hidden'));
+  bgPill?.addEventListener('click', openUpload);
+  // Closing the sheet or choosing "Keep going in the background" NEVER stops the upload
+  document.getElementById('spa-upload-close')?.addEventListener('click', hideSheetKeepRunning);
+  bgBtn?.addEventListener('click', () => {
+    hideSheetKeepRunning();
+    showToast('Uploading in the background');
+  });
+
+  pauseBtn?.addEventListener('click', () => {
+    if (uploadManager.paused) {
+      uploadManager.resume();
+    } else {
+      uploadManager.pause('user');
+    }
+    hapticLight();
+  });
+
+  cancelBtn?.addEventListener('click', () => {
+    uploadManager.cancel();
+    if (startBtn) startBtn.disabled = false;
+    hapticWarning();
+  });
+
+  stallRetryBtn?.addEventListener('click', () => {
+    uploadManager.retryAllFailed();
+    hapticLight();
+  });
 
   startBtn?.addEventListener('click', async () => {
     if (uploadBlockedByUpdate) {
@@ -809,34 +925,17 @@ function initUploadModal() {
     }
 
     startBtn.disabled = true;
-    if (statusEl) statusEl.textContent = `Moving ${files.length} ${files.length === 1 ? 'photo' : 'photos'} to the cloud...`;
-
     try {
       if (!appState.accountKey && pw) await unlockPhotosSession(pw);
-      const lapDev = findActivePersonalLaptop();
-      const online = lapDev ? isDeviceOnline({ lastSeen: lapDev.last_seen, revoked: lapDev.revoked }) : false;
-      const res = await sendItemsToDestination({
-        files,
-        password: pw,
-        accountKey: appState.accountKey,
+      await uploadManager.enqueueFiles(files, {
         destination: getStorageDestination(),
         familyLaptopId: activeFamilyLaptopId,
-        familyClient,
-        hostOnline: online,
-        queueStorage: appState.queueStorage,
-        onProgress: ({ current, total }) => {
-          if (statusEl) statusEl.textContent = `Moving ${current} of ${total} to the cloud...`;
-        },
       });
-      hapticSuccess();
-      if (statusEl) statusEl.textContent = res.message || 'Your photos are safe.';
       if (fileInput) fileInput.value = '';
-      triggerMilestoneMoment('first_backup_complete').catch(() => {});
-      await refreshHomeAndDevices();
-    } catch {
+      uploadManager.start();
+    } catch (err) {
       hapticWarning();
-      if (statusEl) statusEl.textContent = 'Some photos did not go through. Tap to try again.';
-    } finally {
+      if (statusEl) statusEl.textContent = err?.message || 'Could not start upload. Tap to try again.';
       startBtn.disabled = false;
     }
   });

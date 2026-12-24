@@ -237,3 +237,11 @@
   - Upgraded `src/r2Upload.js` with `uploadLockedBlobToR2`: single `PUT /object` for `<= 20 MB` (15s `AbortController` timeout) and 8 MB / 3-concurrent resumable multipart with progress-based timeouts and `/multipart/abort` on cancel for `> 20 MB`.
   - Upgraded `src/metadata.js` (`createPhotoThumbnail`) to prefer native `MediaStore.loadThumbnail` binary when available with a ~100–150 KB canvas fallback.
   - Built `src/uploadManager.js` (`UploadManager`) and routed `src/shareSender.js` through it: parallel original + preview uploads, adaptive concurrency (4 Wi-Fi / 2 mobile data, pause < 15% battery), 20s per-step watchdog, backoff retries (`1s, 3s, 8s`), failure isolation, IndexedDB persistence + idempotent `u/<uid>/<sha256>.vlt3` keys for restart/network resume without duplicates, wake lock, and foreground service trigger for long runs.
+
+- **Upload Experience (Part 3) Complete:**
+  - Built `src/uploadSheet.js` and upgraded the `#spa-upload-modal` sheet in `index.html` and `src/appShell.js`:
+    - Big overall SVG progress ring (`"3 of 9"`), plain-language step sentence (`"Locking photo 4"`, `"Sending photo 4"`), live speed & ETA, and per-photo thumbnail strip with spinner/tick/warning badges.
+    - Pause/Resume, Cancel, and `"Keep going in the background"` controls + floating background progress pill (`#upload-bg-pill`). Closing the sheet or switching tabs never stops uploads.
+    - Per-photo failure row with real reason + individual `Retry` button, plus 20s `"Still working, slow connection"` banner with `Retry`.
+    - Light haptic tick per finished photo, success haptic at completion, and plain finish line (`"9 photos are safe in the cloud"`).
+    - Main thread kept responsive via `requestAnimationFrame`-coalesced rendering and Web Worker 1 MB slicing.
