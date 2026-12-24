@@ -12,6 +12,12 @@ import {
 } from './familyBackend.js';
 import { showToast } from './uiFeedback.js';
 import { triggerMilestoneMoment } from './milestones.js';
+import { hapticLight, hapticSuccess, hapticWarning } from './nativeBridge.js';
+import {
+  isCompleteJoinCode,
+  mapJoinFailureReason,
+  showWelcomeMoment,
+} from './welcomeMoment.js';
 
 function formatBytesPlain(bytes) {
   if (bytes === null || bytes === undefined) return 'Unlimited';
@@ -97,6 +103,11 @@ export function initFamilyUi({ familyClient = new RealFamilyClient(), onDestinat
   const scanGroupQrBtn = document.getElementById('family-scan-group-qr');
   const groupYourNameEl = document.getElementById('family-group-your-name');
   const joinSubmitBtn = document.getElementById('family-join-submit-btn');
+  const joinCheckingEl = document.getElementById('family-join-checking');
+  const joinCheckingText = document.getElementById('family-join-checking-text');
+  const joinWaitingEl = document.getElementById('family-join-waiting');
+  const joinWaitingText = document.getElementById('family-join-waiting-text');
+  const groupCancelWaitBtn = document.getElementById('family-group-cancel-wait-btn');
   const joinStatusEl = document.getElementById('family-join-status');
 
   const activeGroupTitle = document.getElementById('family-group-active-title');
@@ -118,6 +129,11 @@ export function initFamilyUi({ familyClient = new RealFamilyClient(), onDestinat
   const pasteLaptopBtn = document.getElementById('family-paste-laptop-code');
   const laptopYourNameEl = document.getElementById('family-laptop-your-name');
   const laptopJoinBtn = document.getElementById('family-laptop-join-btn');
+  const laptopCheckingEl = document.getElementById('family-laptop-checking');
+  const laptopCheckingText = document.getElementById('family-laptop-checking-text');
+  const laptopWaitingEl = document.getElementById('family-laptop-waiting');
+  const laptopWaitingText = document.getElementById('family-laptop-waiting-text');
+  const laptopCancelWaitBtn = document.getElementById('family-laptop-cancel-wait-btn');
   const laptopJoinStatus = document.getElementById('family-laptop-join-status');
 
   const defaultQuotaEl = document.getElementById('family-default-quota');
@@ -154,18 +170,28 @@ export function initFamilyUi({ familyClient = new RealFamilyClient(), onDestinat
     approvalRiskNote?.classList.toggle('hidden', Boolean(chkApproval.checked));
   });
 
-  // Live auto-formatting while typing or pasting codes
+  // Live auto-formatting while typing or pasting codes; button enabled ONLY when complete
+  const syncGroupJoinBtn = () => {
+    if (joinSubmitBtn) joinSubmitBtn.disabled = !isCompleteJoinCode(joinCodeInput?.value || '');
+  };
+  const syncLaptopJoinBtn = () => {
+    if (laptopJoinBtn) laptopJoinBtn.disabled = !isCompleteJoinCode(laptopCodeInput?.value || '');
+  };
+
   joinCodeInput?.addEventListener('input', () => {
     joinCodeInput.value = formatCodeLive(joinCodeInput.value);
+    syncGroupJoinBtn();
   });
   laptopCodeInput?.addEventListener('input', () => {
     laptopCodeInput.value = formatCodeLive(laptopCodeInput.value);
+    syncLaptopJoinBtn();
   });
 
   pasteGroupBtn?.addEventListener('click', async () => {
     try {
       const txt = await navigator.clipboard.readText();
       if (joinCodeInput) joinCodeInput.value = formatCodeLive(txt);
+      syncGroupJoinBtn();
     } catch {
       showToast('Long-press the code box to paste.');
     }
@@ -174,6 +200,7 @@ export function initFamilyUi({ familyClient = new RealFamilyClient(), onDestinat
     try {
       const txt = await navigator.clipboard.readText();
       if (laptopCodeInput) laptopCodeInput.value = formatCodeLive(txt);
+      syncLaptopJoinBtn();
     } catch {
       showToast('Long-press the code box to paste.');
     }
@@ -258,21 +285,73 @@ export function initFamilyUi({ familyClient = new RealFamilyClient(), onDestinat
     showToast('Invite message copied to share on WhatsApp');
   });
 
+  let groupJoinBusy = false;
   joinSubmitBtn?.addEventListener('click', async () => {
+    if (groupJoinBusy) return;
     const rawCode = joinCodeInput?.value || '';
-    if (!rawCode.trim()) {
-      if (joinStatusEl) joinStatusEl.textContent = 'That code did not work. Check it and try again.';
+    if (!isCompleteJoinCode(rawCode)) {
+      hapticWarning();
+      if (joinStatusEl) joinStatusEl.textContent = 'Enter the full code (like FAM-4F7K-92QM).';
       return;
     }
-    const kp = await getOrCreateMemberBoxKeypair();
-    const res = await familyClient.redeemGroupCode({
-      code: rawCode,
-      displayName: groupYourNameEl?.value?.trim() || 'Family member',
-      publicKey: kp.publicKeyB64,
-    });
-    if (joinStatusEl) joinStatusEl.textContent = res.message || '';
-    showToast(res.message || (res.ok ? "You're in" : 'That code did not work. Check it and try again.'));
-    if (res.ok) await refreshFamilyState();
+    groupJoinBusy = true;
+    joinSubmitBtn.disabled = true;
+    joinCheckingEl?.classList.remove('hidden');
+    if (joinCheckingText) joinCheckingText.textContent = 'Checking your code...';
+    if (joinStatusEl) joinStatusEl.textContent = '';
+    hapticLight();
+
+    const slowTimer = setTimeout(() => {
+      if (joinCheckingText) joinCheckingText.textContent = 'This is taking longer than usual. Still checking...';
+    }, 15000);
+
+    try {
+      const kp = await getOrCreateMemberBoxKeypair();
+      const res = await familyClient.redeemGroupCode({
+        code: rawCode,
+        displayName: groupYourNameEl?.value?.trim() || 'Family member',
+        publicKey: kp.publicKeyB64,
+      });
+      if (!res?.ok) {
+        hapticWarning();
+        const msg = mapJoinFailureReason(res, 'group');
+        if (joinStatusEl) joinStatusEl.textContent = msg;
+        showToast(msg);
+      } else {
+        if (res.status === 'pending') {
+          hapticLight();
+          joinWaitingEl?.classList.remove('hidden');
+          if (joinWaitingText) {
+            joinWaitingText.textContent = `Waiting for ${res.owner_name || 'the owner'} to allow you`;
+          }
+          if (joinStatusEl) joinStatusEl.textContent = '';
+        } else {
+          hapticSuccess();
+          showWelcomeMoment({
+            id: res.group_id || currentGroupId || rawCode,
+            kind: 'group',
+            name: res.group_name || 'your Family Group',
+            ownerName: res.owner_name || '',
+            onSendPhotos: () => onOpenFamilyAlbum(res.group_id || currentGroupId),
+          });
+        }
+        await refreshFamilyState();
+      }
+    } finally {
+      clearTimeout(slowTimer);
+      joinCheckingEl?.classList.add('hidden');
+      groupJoinBusy = false;
+      syncGroupJoinBtn();
+    }
+  });
+
+  groupCancelWaitBtn?.addEventListener('click', async () => {
+    if (currentGroupId) {
+      await familyClient.leaveGroup({ groupId: currentGroupId }).catch(() => {});
+    }
+    joinWaitingEl?.classList.add('hidden');
+    if (joinStatusEl) joinStatusEl.textContent = 'Join request cancelled.';
+    await refreshFamilyState();
   });
 
   chkAutoShare?.addEventListener('change', async () => {
@@ -327,19 +406,72 @@ export function initFamilyUi({ familyClient = new RealFamilyClient(), onDestinat
     }
   });
 
+  let laptopJoinBusy = false;
   laptopJoinBtn?.addEventListener('click', async () => {
+    if (laptopJoinBusy) return;
     const rawCode = laptopCodeInput?.value || '';
-    if (!rawCode.trim()) {
-      if (laptopJoinStatus) laptopJoinStatus.textContent = 'That code did not work. Check it and try again.';
+    if (!isCompleteJoinCode(rawCode)) {
+      hapticWarning();
+      if (laptopJoinStatus) laptopJoinStatus.textContent = 'Enter the full code (like LAP-4F7K-92QM).';
       return;
     }
-    const res = await familyClient.redeemLaptopCode({
-      code: rawCode,
-      displayName: laptopYourNameEl?.value?.trim() || 'Family phone',
-    });
-    if (laptopJoinStatus) laptopJoinStatus.textContent = res.message || '';
-    showToast(res.message || 'That code did not work. Check it and try again.');
-    if (res.ok) await refreshFamilyState();
+    laptopJoinBusy = true;
+    laptopJoinBtn.disabled = true;
+    laptopCheckingEl?.classList.remove('hidden');
+    if (laptopCheckingText) laptopCheckingText.textContent = 'Checking your code...';
+    if (laptopJoinStatus) laptopJoinStatus.textContent = '';
+    hapticLight();
+
+    const slowTimer = setTimeout(() => {
+      if (laptopCheckingText) laptopCheckingText.textContent = 'This is taking longer than usual. Still checking...';
+    }, 15000);
+
+    try {
+      const res = await familyClient.redeemLaptopCode({
+        code: rawCode,
+        displayName: laptopYourNameEl?.value?.trim() || 'Family phone',
+      });
+      if (!res?.ok) {
+        hapticWarning();
+        const msg = mapJoinFailureReason(res, 'laptop');
+        if (laptopJoinStatus) laptopJoinStatus.textContent = msg;
+        showToast(msg);
+      } else {
+        if (res.status === 'pending') {
+          hapticLight();
+          laptopWaitingEl?.classList.remove('hidden');
+          if (laptopWaitingText) {
+            laptopWaitingText.textContent = `Waiting for ${res.owner_name || 'the laptop owner'} to allow you`;
+          }
+          if (laptopJoinStatus) laptopJoinStatus.textContent = '';
+        } else {
+          hapticSuccess();
+          showWelcomeMoment({
+            id: res.laptop_id || currentLaptopId || rawCode,
+            kind: 'laptop',
+            name: res.laptop_name || 'Family laptop',
+            ownerName: res.owner_name || '',
+            quotaBytes: res.quota_bytes,
+            onSendPhotos: () => document.getElementById('home-open-upload')?.click(),
+          });
+        }
+        await refreshFamilyState();
+      }
+    } finally {
+      clearTimeout(slowTimer);
+      laptopCheckingEl?.classList.add('hidden');
+      laptopJoinBusy = false;
+      syncLaptopJoinBtn();
+    }
+  });
+
+  laptopCancelWaitBtn?.addEventListener('click', async () => {
+    if (currentLaptopId) {
+      await familyClient.leaveFamilyLaptop({ laptopId: currentLaptopId }).catch(() => {});
+    }
+    laptopWaitingEl?.classList.add('hidden');
+    if (laptopJoinStatus) laptopJoinStatus.textContent = 'Connection request cancelled.';
+    await refreshFamilyState();
   });
 
   downloadBackBtn?.addEventListener('click', () => {
@@ -376,6 +508,21 @@ export function initFamilyUi({ familyClient = new RealFamilyClient(), onDestinat
       if (activeGroupTitle) activeGroupTitle.textContent = `${grp.name} (${grp.album_count || 0} shared)`;
       if (chkAutoShare) chkAutoShare.checked = Boolean(grp.my_auto_share_new);
 
+      if (grp.my_status === 'pending') {
+        joinWaitingEl?.classList.remove('hidden');
+        if (joinWaitingText) joinWaitingText.textContent = `Waiting for ${grp.owner_name} to allow you`;
+      } else {
+        joinWaitingEl?.classList.add('hidden');
+      }
+      if (grp.my_status === 'active' && grp.my_role !== 'owner') {
+        showWelcomeMoment({
+          id: grp.id,
+          kind: 'group',
+          name: grp.name,
+          ownerName: grp.owner_name,
+          onSendPhotos: () => onOpenFamilyAlbum(grp.id),
+        });
+      }
       if (grp.my_status === 'declined' && joinStatusEl) {
         joinStatusEl.textContent = `${grp.owner_name} said no. You can ask again.`;
       }
@@ -479,14 +626,26 @@ export function initFamilyUi({ familyClient = new RealFamilyClient(), onDestinat
         laptopStatusTitle.textContent = `${lap.name} (${online ? 'Online' : 'Off — photos wait safely in cloud'})`;
       }
       if (lap.my_status === 'active') {
+        laptopWaitingEl?.classList.add('hidden');
         if (laptopBadge) laptopBadge.textContent = 'Connected';
         onDestinationChange('family', lap.id);
         if (laptopUsageLine) {
           laptopUsageLine.textContent = `${formatBytesPlain(lap.my_used_bytes)} of ${formatBytesPlain(lap.my_quota_bytes)} used · ${formatMemberBackupStatus(lap.my_last_backup_at)}`;
         }
+        showWelcomeMoment({
+          id: lap.id,
+          kind: 'laptop',
+          name: lap.name,
+          ownerName: lap.owner_name,
+          quotaBytes: lap.my_quota_bytes,
+          onSendPhotos: () => document.getElementById('home-open-upload')?.click(),
+        });
       } else if (lap.my_status === 'pending') {
         if (laptopBadge) laptopBadge.textContent = `Waiting for ${lap.owner_name}`;
+        laptopWaitingEl?.classList.remove('hidden');
+        if (laptopWaitingText) laptopWaitingText.textContent = `Waiting for ${lap.owner_name} to allow you`;
       } else if (lap.my_status === 'declined') {
+        laptopWaitingEl?.classList.add('hidden');
         if (laptopBadge) laptopBadge.textContent = 'Declined';
         if (laptopJoinStatus) laptopJoinStatus.textContent = `${lap.owner_name} said no. You can ask again.`;
       } else if (lap.my_status === 'owner') {

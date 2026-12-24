@@ -83,6 +83,24 @@
       </div>
     </div>
 
+    <!-- Reusable WelcomeMoment Overlay (shown once per approved family join) -->
+    <div id="subern-welcome-overlay" class="v-modal-backdrop hidden" role="dialog" aria-label="Welcome">
+      <div class="v-sheet" style="text-align:center; display:flex; flex-direction:column; align-items:center; gap:14px; padding:28px 22px; box-shadow:0 0 60px rgba(230,177,92,0.28);">
+        <div style="width:76px; height:76px; border-radius:999px; background:radial-gradient(circle, rgba(230,177,92,0.32), rgba(143,36,38,0.12)); display:flex; align-items:center; justify-content:center;">
+          <svg viewBox="0 0 56 56" width="52" height="52" aria-hidden="true">
+            <circle cx="28" cy="28" r="24" fill="none" stroke="#e6b15c" stroke-width="2.5" opacity="0.55" />
+            <path id="welcome-moment-check-path" d="M16 29 L24.5 37 L40 20" fill="none" stroke="#e6b15c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </div>
+        <h2 id="welcome-moment-title" class="v-display-xl" style="margin:0;">You're in</h2>
+        <p id="welcome-moment-body" class="v-muted" style="margin:0; font-size:0.96rem; max-width:300px;"></p>
+        <div style="display:flex; gap:10px; width:100%; margin-top:6px;">
+          <button id="welcome-moment-send-btn" class="v-btn v-btn--primary" type="button" style="flex:1;">Send my photos now</button>
+          <button id="welcome-moment-done-btn" class="v-btn" type="button" style="flex:1;">Done</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Rare Skippable 1.4s 3D Milestone Moment Overlay -->
     <div id="vault-milestone-overlay" class="vault-milestone-overlay hidden" role="status" aria-live="polite">
       <div class="vault-milestone-card">
@@ -468,7 +486,15 @@
                 <button id="family-scan-group-qr" class="v-btn v-btn--sm" type="button" style="flex:1;">Scan QR</button>
               </div>
               <input id="family-group-your-name" class="v-input" type="text" placeholder="Your name (e.g. Mom)" />
-              <button id="family-join-submit-btn" class="v-btn v-btn--primary" type="button">Join a family group</button>
+              <button id="family-join-submit-btn" class="v-btn v-btn--primary" type="button" disabled>Join a family group</button>
+              <div id="family-join-checking" class="hidden" style="display:flex; align-items:center; gap:8px; font-size:0.86rem;">
+                <span class="v-spinner" aria-hidden="true"></span>
+                <span id="family-join-checking-text">Checking your code...</span>
+              </div>
+              <div id="family-join-waiting" class="hidden" style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px; border-radius:12px; background:var(--bg-surface);">
+                <span id="family-join-waiting-text" style="font-size:0.86rem;">Waiting for approval...</span>
+                <button id="family-group-cancel-wait-btn" class="v-btn v-btn--sm" type="button">Cancel</button>
+              </div>
               <p id="family-join-status" class="v-muted" style="margin:0;"></p>
             </div>
 
@@ -552,7 +578,15 @@
                 <button id="family-paste-laptop-code" class="v-btn v-btn--sm" type="button" style="flex:1;">Paste code</button>
               </div>
               <input id="family-laptop-your-name" class="v-input" type="text" placeholder="Your phone name (e.g. Mom's Phone)" />
-              <button id="family-laptop-join-btn" class="v-btn v-btn--primary" type="button">Connect to family laptop</button>
+              <button id="family-laptop-join-btn" class="v-btn v-btn--primary" type="button" disabled>Connect to family laptop</button>
+              <div id="family-laptop-checking" class="hidden" style="display:flex; align-items:center; gap:8px; font-size:0.86rem;">
+                <span class="v-spinner" aria-hidden="true"></span>
+                <span id="family-laptop-checking-text">Checking your code...</span>
+              </div>
+              <div id="family-laptop-waiting" class="hidden" style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px; border-radius:12px; background:var(--bg-surface);">
+                <span id="family-laptop-waiting-text" style="font-size:0.86rem;">Waiting for approval...</span>
+                <button id="family-laptop-cancel-wait-btn" class="v-btn v-btn--sm" type="button">Cancel</button>
+              </div>
               <p id="family-laptop-join-status" class="v-muted" style="margin:0;"></p>
             </div>
 
