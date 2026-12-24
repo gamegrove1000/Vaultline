@@ -1365,13 +1365,16 @@ function initSettingsAndAuthUI(router) {
     missingVaultAccount = false;
 
     if (user && supabase) {
-      const { data: accRow } = await supabase
-        .from('vault_accounts')
-        .select('user_id')
-        .eq('user_id', user.id)
-        .maybeSingle()
-        .catch(() => ({ data: { user_id: user.id } }));
-      if (accRow === null) missingVaultAccount = true;
+      try {
+        const { data: accRow, error: accErr } = await supabase
+          .from('vault_accounts')
+          .select('user_id')
+          .eq('user_id', user.id)
+          .maybeSingle();
+        if (!accErr && accRow === null) missingVaultAccount = true;
+      } catch {
+        // ignore transient offline errors when checking vault_accounts
+      }
     }
 
     const screenState = resolveScreenState({
@@ -1577,6 +1580,10 @@ function initSettingsAndAuthUI(router) {
         await vaultOpening.mountColdStartGate({ forceShow: true });
         await vaultOpening.playUnlockOpening({ modeOverride: 'full' });
       }
+    } catch (authErr) {
+      recordSafeError(authErr);
+      hapticWarning();
+      showAuthFeedback(authErr?.message || 'Sign in failed. Please try again.', true);
     } finally {
       authBusy = false;
       if (submitBtn) {
