@@ -245,3 +245,8 @@
     - Per-photo failure row with real reason + individual `Retry` button, plus 20s `"Still working, slow connection"` banner with `Retry`.
     - Light haptic tick per finished photo, success haptic at completion, and plain finish line (`"9 photos are safe in the cloud"`).
     - Main thread kept responsive via `requestAnimationFrame`-coalesced rendering and Web Worker 1 MB slicing.
+
+- **Upload Proof & Release Gate (Part 4) Complete:**
+  - Added `tests/uploadPipelineAndAuth.test.js` covering 9 small photos, corrupt file isolation, Wi-Fi cut/restore resume without duplicates, app restart resume, slow network timeout/backoff/stall notice, >20 MB 8 MB/3-parallel multipart + abort on cancel, 256 KB Upload Check, and 401/403/400 enforcement.
+  - Added `VITE_WORKER_TOKEN`/`WORKER_AUTH_TOKEN` bundle scanning, `scripts/verify-worker-auth.mjs`, and `tests/uploadPipelineAndAuth.test.js` to `scripts/release-check.mjs` (`npm run release:check`).
+  - Recorded real before/after per-step benchmarks for 1, 10, and 100 fake photos in `UPLOAD_PERF_REPORT.md`.

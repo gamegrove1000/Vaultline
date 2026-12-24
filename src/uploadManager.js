@@ -584,15 +584,17 @@ export class UploadManager {
     }
 
     this.emit();
-    this._runPromise = this._drainQueue().finally(() => {
-      this.running = false;
-      this._stopStallMonitor();
-      this._releaseWakeLock();
-      this.emit();
-      if (!this.paused && !this.cancelled) {
-        this.onAllDone(this.getSnapshot());
-      }
-    });
+    this._runPromise = this._drainQueue()
+      .finally(() => {
+        this.running = false;
+        this._stopStallMonitor();
+        this._releaseWakeLock();
+        this.emit();
+        if (!this.paused && !this.cancelled) {
+          this.onAllDone(this.getSnapshot());
+        }
+      })
+      .then(() => this.getSnapshot());
     return this._runPromise;
   }
 

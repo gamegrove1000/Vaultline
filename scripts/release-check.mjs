@@ -48,8 +48,8 @@ for (const file of distFiles) {
   if (/InMemoryFamilyHubTestHelper|FamilyHubService/.test(txt)) {
     throw new Error(`RELEASE GATE FAILED: In-memory family class found in ${file}`);
   }
-  if (/sb_secret_[A-Za-z0-9_-]{8,}|SUPABASE_SERVICE_ROLE_KEY|CODE_HMAC_SECRET|"role"\s*:\s*"service_role"|eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.[A-Za-z0-9_-]*c2VydmljZV9yb2xl/i.test(txt)) {
-    throw new Error(`RELEASE GATE FAILED: Secret/service_role key pattern found in ${file}`);
+  if (/sb_secret_[A-Za-z0-9_-]{8,}|SUPABASE_SERVICE_ROLE_KEY|CODE_HMAC_SECRET|VITE_WORKER_TOKEN|WORKER_AUTH_TOKEN|"role"\s*:\s*"service_role"|eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.[A-Za-z0-9_-]*c2VydmljZV9yb2xl/i.test(txt)) {
+    throw new Error(`RELEASE GATE FAILED: Secret/service_role/worker-token pattern found in ${file}`);
   }
   for (const sec of leakedSecrets) {
     if (txt.includes(sec)) {
@@ -101,6 +101,11 @@ for (const b of bannedChecks) {
   }
 }
 console.log('[PASS] Bundle security, single-nav, and plain-language checks passed!');
+
+// 4b. Run Upload Pipeline & Worker Auth verification checks
+console.log('[3b/6] Running Upload Pipeline & Worker Auth verification suite...');
+execSync('node scripts/verify-worker-auth.mjs', { stdio: 'inherit' });
+execSync('node --test tests/uploadPipelineAndAuth.test.js', { stdio: 'inherit' });
 
 // 5. Run live backend E2E verifications (Auth/DB/Forgot-Password/Delete-Account + 3-Account Family)
 console.log('[4/6] Running live Auth, DB Registration, Forgot Password & Delete Account E2E test...');
