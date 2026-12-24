@@ -1,4 +1,4 @@
-# Vaultline Design System
+# Subern Design System
 
 **Direction:** One cohesive, warm, native-feeling photo app with zero jarring reloads.
 

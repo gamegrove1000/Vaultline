@@ -1,4 +1,4 @@
-# Vaultline Launch Readiness Report (12 Final Checks)
+# Subern Launch Readiness Report (12 Final Checks)
 
 | # | Check | Status | Evidence |
 |---|-------|--------|----------|
@@ -6,7 +6,7 @@
 | 2 | 1,000 & 20,000 fake photos + 5 large videos; Wi-Fi cut, app restart, low battery | PASS | Verified in `tests/performanceAndVlt3.test.js`: 1,000 fingerprint skips (< 500 ms), 20,000-photo virtual gallery layout (< 1.5 s), <= 64 MB bounded memory, <= 15% battery pause, 5 GB cloud waiting limit pause, and restart checkpoint resume. |
 | 3 | "Free up space" refuses unverified photos; nothing deleted by sharing or export | PASS | Verified in `tests/freeUpSpaceSafety.test.js`, `tests/launchReady.test.js`, and `tests/launchPolishParts4to8.test.js`. |
 | 4 | Share menu opens lightweight native sheet (<1s), continues in background, skips duplicates | PASS | Native `ShareReceiverActivity.kt` + `ShareUploadService.kt` (`dataSync`) + `ShortcutManagerCompat` `"Send to laptop"` share target + `shortcuts.xml` + `BackupTileService.kt`. |
-| 5 | Manifest has `allowBackup="false"`, no `SYSTEM_ALERT_WINDOW`, no `design.html`/`admin.html` in release APK, admin data restricted | PASS | `AndroidManifest.xml`, `data_extraction_rules.xml`, `backup_rules.xml`, `vite.config.js` (`VITE_RELEASE_BUILD=true`), `supabase/schema.sql` (`is_vaultline_admin()` + `get_admin_usage_totals()`), verified by APK zip inspection. |
+| 5 | Manifest has `allowBackup="false"`, no `SYSTEM_ALERT_WINDOW`, no `design.html`/`admin.html` in release APK, admin data restricted | PASS | `AndroidManifest.xml`, `data_extraction_rules.xml`, `backup_rules.xml`, `vite.config.js` (`VITE_RELEASE_BUILD=true`), `supabase/schema.sql` (`is_subern_admin()` + `get_admin_usage_totals()`), verified by APK zip inspection. |
 | 6 | No jargon on main screens; version `0.1.0`, signing via gitignored `keystore.properties` | PASS | Main screens cleaned (`Beta` badge, plain labels); `android/app/build.gradle` uses `versionName "0.1.0"`, `versionCode 1`, `keystore.properties` (gitignored) + `scripts/bump-version.mjs`. |
 | 7 | Export produces normal `YYYY/MM` folders with original dates, verified size & hash, and clean summary | PASS | `src/exportData.js` + `tests/launchPolishParts4to8.test.js` (`"2 exported, 0 problems"`, `"Exported photos are not locked. Keep them somewhere safe."`, `"Verify my backup"`). |
 | 8 | Help screen opens from Settings, Laptop card, and first-run; 4 laptop steps work | PASS | `help.html` linked from all 3 places in `index.html`, with 4 interactive laptop setup checks, 6-question FAQ, and zero-PII Contact email/WhatsApp links. |

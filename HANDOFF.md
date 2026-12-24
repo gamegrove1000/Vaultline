@@ -1,11 +1,11 @@
-# Vaultline Hand-Off Guide
+# Subern Hand-Off Guide
 
 ## 1. Code Map
-- **Encryption & Key Derivation:** [src/crypto.js](file:///c:/Users/Param%20Turakhia/OneDrive/Desktop/Vaultline/src/crypto.js) (`Argon2id`, `VLT2` 4 MB `secretstream`, `VLT1` legacy, `wrapMasterKey`/`unwrapMasterKey`), [src/shamir.js](file:///c:/Users/Param%20Turakhia/OneDrive/Desktop/Vaultline/src/shamir.js) (2-of-3 trusted contacts).
-- **Key Storage:** In-memory session keys cleared via `sodium.memzero`; encrypted thumbnail cache in [src/thumbCache.js](file:///c:/Users/Param%20Turakhia/OneDrive/Desktop/Vaultline/src/thumbCache.js); device keypairs in [src/deviceCrypto.js](file:///c:/Users/Param%20Turakhia/OneDrive/Desktop/Vaultline/src/deviceCrypto.js); inactivity lock in [src/securityAuth.js](file:///c:/Users/Param%20Turakhia/OneDrive/Desktop/Vaultline/src/securityAuth.js).
-- **Delete & Safety Logic:** [src/restoreAndFreeSpace.js](file:///c:/Users/Param%20Turakhia/OneDrive/Desktop/Vaultline/src/restoreAndFreeSpace.js) (50-item batches, live uncached hash check, Trash), [src/cleanup.js](file:///c:/Users/Param%20Turakhia/OneDrive/Desktop/Vaultline/src/cleanup.js), [host-app/hostLibrary.js](file:///c:/Users/Param%20Turakhia/OneDrive/Desktop/Vaultline/host-app/hostLibrary.js).
-- **Host Confirmation & R2:** [worker/confirmHandler.js](file:///c:/Users/Param%20Turakhia/OneDrive/Desktop/Vaultline/worker/confirmHandler.js), [worker/retentionPolicy.js](file:///c:/Users/Param%20Turakhia/OneDrive/Desktop/Vaultline/worker/retentionPolicy.js), [worker/r2-worker.js](file:///c:/Users/Param%20Turakhia/OneDrive/Desktop/Vaultline/worker/r2-worker.js).
-- **Threat Model & Tests:** [THREAT_MODEL.md](file:///c:/Users/Param%20Turakhia/OneDrive/Desktop/Vaultline/THREAT_MODEL.md), [TEST_REPORT.md](file:///c:/Users/Param%20Turakhia/OneDrive/Desktop/Vaultline/TEST_REPORT.md).
+- **Encryption & Key Derivation:** [src/crypto.js](src/crypto.js) (`Argon2id`, `VLT2` 4 MB `secretstream`, `VLT1` legacy, `wrapMasterKey`/`unwrapMasterKey`), [src/shamir.js](src/shamir.js) (2-of-3 trusted contacts).
+- **Key Storage:** In-memory session keys cleared via `sodium.memzero`; encrypted thumbnail cache in [src/thumbCache.js](src/thumbCache.js); device keypairs in [src/deviceCrypto.js](src/deviceCrypto.js); inactivity lock in [src/securityAuth.js](src/securityAuth.js).
+- **Delete & Safety Logic:** [src/restoreAndFreeSpace.js](src/restoreAndFreeSpace.js) (50-item batches, live uncached hash check, Trash), [src/cleanup.js](src/cleanup.js), [host-app/hostLibrary.js](host-app/hostLibrary.js).
+- **Host Confirmation & R2:** [worker/confirmHandler.js](worker/confirmHandler.js), [worker/retentionPolicy.js](worker/retentionPolicy.js), [worker/r2-worker.js](worker/r2-worker.js).
+- **Threat Model & Tests:** [THREAT_MODEL.md](THREAT_MODEL.md), [TEST_REPORT.md](TEST_REPORT.md).
 
 ## 2. Known Weaknesses
 - Device private keys in web `localStorage` and `host-sign-key.json` are not yet wrapped with OS Keystore / Electron `safeStorage`.

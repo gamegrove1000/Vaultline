@@ -1,6 +1,6 @@
-# Vaultline — Moonlitt Design Specification
+# Subern — Moonlitt Design Specification
 
-Adapted from **Moonlitt** by Flipping Hues S.r.l.s. for Vaultline's personal end-to-end encrypted cloud & laptop vault.
+Adapted from **Moonlitt** by Flipping Hues S.r.l.s. for Subern's personal end-to-end encrypted cloud & laptop vault.
 
 ## 1. Visual Atmosphere & Colour System
 - **Continuous Midnight Canvas (Dark Mode):** Edge-to-edge radial + vertical atmospheric gradient from deep midnight blue (`#050816`) through rich indigo (`#0D1535`) to subtle twilight violet (`#181640`), with a soft radial lunar aura (`rgba(147, 179, 255, 0.14)`) behind the central sphere.

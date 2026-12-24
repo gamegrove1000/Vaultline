@@ -1,4 +1,4 @@
-# Vaultline Frontend Overhaul & Interaction Test Report
+# Subern Frontend Overhaul & Interaction Test Report
 
 ## Bugs Fixed
 1. **Removed 11 Duplicate HTML IDs in `index.html`:** Eliminated duplicated Home storage-selection and automatic-backup markup (`home-storage-choice`, `spa-partial-banner`, `btn-allow-all-photos`, `home-autobackup-card`, `home-autobackup-status`, `chk-auto-backup`, `chk-auto-wifi`, `chk-auto-charge`, `btn-backup-everything`, `btn-keep-running`, `home-backup-eta`). Every ID in `index.html` is now unique.

@@ -24,7 +24,24 @@
       <canvas id="vault-opening-canvas"></canvas>
 
       <div style="position:relative; z-index:2; text-align:center; padding-top:4px;">
-        <span class="v-label" style="color:#e6b15c;">Subern</span>
+        <svg viewBox="0 0 280 64" width="172" height="39" fill="none" role="img" aria-label="Subern" style="display:inline-block;">
+          <defs>
+            <linearGradient id="subernSplashSeal" x1="4" y1="8" x2="52" y2="56" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#8F2426"/>
+              <stop offset="100%" stop-color="#69181A"/>
+            </linearGradient>
+            <linearGradient id="subernSplashCream" x1="68" y1="12" x2="68" y2="50" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#F5EFE6"/>
+              <stop offset="100%" stop-color="#F4ECE1"/>
+            </linearGradient>
+          </defs>
+          <rect x="6" y="10" width="44" height="44" rx="13" fill="url(#subernSplashSeal)" stroke="#F4ECE1" stroke-opacity="0.72" stroke-width="1.6"/>
+          <circle cx="28" cy="32" r="14" stroke="#F4ECE1" stroke-width="1.75" stroke-opacity="0.9"/>
+          <circle cx="28" cy="28" r="3.6" fill="#F4ECE1"/>
+          <path d="M25.6 32.5 L24.5 40.5 L31.5 40.5 L30.4 32.5 Z" fill="#F4ECE1"/>
+          <text x="66" y="42" fill="url(#subernSplashCream)" font-family="'Fraunces', Georgia, serif" font-size="34" font-weight="600" letter-spacing="-0.8">Subern</text>
+          <rect x="68" y="49" width="48" height="3" rx="1.5" fill="#8F2426"/>
+        </svg>
       </div>
 
       <!-- 2D Layered SVG Door Fallback (LOW tier / WebGL blocked / Reduce motion) -->
@@ -111,7 +128,26 @@
                 <circle cx="130" cy="130" r="62" fill="url(#loginOrbGlow)" />
               </svg>
             </div>
-            <h1 id="login-hero-title" class="v-display-xl" style="font-size:1.75rem;">Subern</h1>
+            <h1 id="login-hero-title" style="margin:0; line-height:0;">
+              <svg viewBox="0 0 280 64" width="184" height="42" fill="none" role="img" aria-label="Subern" style="display:inline-block;">
+                <defs>
+                  <linearGradient id="subernLoginSeal" x1="4" y1="8" x2="52" y2="56" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#8F2426"/>
+                    <stop offset="100%" stop-color="#69181A"/>
+                  </linearGradient>
+                  <linearGradient id="subernLoginCream" x1="68" y1="12" x2="68" y2="50" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#F5EFE6"/>
+                    <stop offset="100%" stop-color="#F4ECE1"/>
+                  </linearGradient>
+                </defs>
+                <rect x="6" y="10" width="44" height="44" rx="13" fill="url(#subernLoginSeal)" stroke="#F4ECE1" stroke-opacity="0.72" stroke-width="1.6"/>
+                <circle cx="28" cy="32" r="14" stroke="#F4ECE1" stroke-width="1.75" stroke-opacity="0.9"/>
+                <circle cx="28" cy="28" r="3.6" fill="#F4ECE1"/>
+                <path d="M25.6 32.5 L24.5 40.5 L31.5 40.5 L30.4 32.5 Z" fill="#F4ECE1"/>
+                <text x="66" y="42" fill="url(#subernLoginCream)" font-family="'Fraunces', Georgia, serif" font-size="34" font-weight="600" letter-spacing="-0.8">Subern</text>
+                <rect x="68" y="49" width="48" height="3" rx="1.5" fill="#8F2426"/>
+              </svg>
+            </h1>
             <p id="login-hero-sub" class="v-muted" style="margin:0; max-width:300px;">Your private space for personal and family photos</p>
           </div>
 
@@ -691,7 +727,31 @@
           </details>
         </div>
 
-        <!-- 7. Delete My Account at Bottom -->
+        <!-- 7. About Subern -->
+        <div id="settings-about-card" class="v-card" style="display:flex; flex-direction:column; gap:10px; align-items:center; text-align:center;">
+          <div style="display:flex; align-items:center; justify-content:center; gap:12px;">
+            <img src="/logo.svg" alt="Subern door logo" width="44" height="44" style="border-radius:12px;" />
+            <svg viewBox="0 0 180 56" width="136" height="42" fill="none" role="img" aria-label="Subern">
+              <defs>
+                <linearGradient id="subernAboutCream" x1="0" y1="8" x2="0" y2="44" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#F5EFE6"/>
+                  <stop offset="100%" stop-color="#F4ECE1"/>
+                </linearGradient>
+              </defs>
+              <text x="4" y="38" fill="url(#subernAboutCream)" font-family="'Fraunces', Georgia, serif" font-size="34" font-weight="600" letter-spacing="-0.8">Subern</text>
+              <rect x="4" y="45" width="48" height="3" rx="1.5" fill="#8F2426"/>
+            </svg>
+          </div>
+          <p class="v-muted" style="margin:0; font-size:0.84rem;">Version 0.1.0 &middot; Beta</p>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center; width:100%;">
+            <a href="/privacy.html" class="v-btn v-btn--ghost v-btn--sm">Privacy</a>
+            <a href="/terms.html" class="v-btn v-btn--ghost v-btn--sm">Terms</a>
+            <a href="/contact.html" class="v-btn v-btn--ghost v-btn--sm">Contact</a>
+            <a href="/help.html" class="v-btn v-btn--ghost v-btn--sm">Help</a>
+          </div>
+        </div>
+
+        <!-- 8. Delete My Account at Bottom -->
         <div class="v-card" style="display:flex; flex-direction:column; gap:8px;">
           <button id="settings-delete-account" class="v-btn v-btn--danger v-btn--sm" type="button">Delete my account and all my data</button>
           <a href="/delete-account.html" class="v-btn v-btn--ghost v-btn--sm">Account deletion web page</a>

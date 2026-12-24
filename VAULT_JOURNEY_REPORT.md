@@ -1,4 +1,4 @@
-# Vaultline 3D Vault Journey Report (`VAULT_JOURNEY_REPORT.md`)
+# Subern 3D Vault Journey Report (`VAULT_JOURNEY_REPORT.md`)
 
 **Date:** 2026-12-22  
 **Design Principle:** *Cinematic at the doors, calm in the rooms.*  

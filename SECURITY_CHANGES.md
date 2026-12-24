@@ -1,4 +1,4 @@
-# Vaultline Security Changes — Key Handling Review
+# Subern Security Changes — Key Handling Review
 
 This document explains the Part 1 key-derivation upgrade in plain language for a human security reviewer.
 

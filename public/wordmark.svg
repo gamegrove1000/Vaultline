@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 64" width="280" height="64" fill="none" role="img" aria-label="Subern">
+  <defs>
+    <linearGradient id="subernSealBg" x1="4" y1="8" x2="52" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8F2426"/>
+      <stop offset="100%" stop-color="#69181A"/>
+    </linearGradient>
+    <linearGradient id="subernCreamText" x1="68" y1="12" x2="68" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F5EFE6"/>
+      <stop offset="100%" stop-color="#F4ECE1"/>
+    </linearGradient>
+  </defs>
+  <!-- Deep red vault seal accent matching the vault door palette -->
+  <rect x="6" y="10" width="44" height="44" rx="13" fill="url(#subernSealBg)" stroke="#F4ECE1" stroke-opacity="0.72" stroke-width="1.6"/>
+  <circle cx="28" cy="32" r="14" stroke="#F4ECE1" stroke-width="1.75" stroke-opacity="0.9"/>
+  <circle cx="28" cy="28" r="3.6" fill="#F4ECE1"/>
+  <path d="M25.6 32.5 L24.5 40.5 L31.5 40.5 L30.4 32.5 Z" fill="#F4ECE1"/>
+  <!-- Fraunces serif wordmark -->
+  <text x="66" y="42" fill="url(#subernCreamText)" font-family="'Fraunces', Georgia, 'Times New Roman', serif" font-size="34" font-weight="600" letter-spacing="-0.8">Subern</text>
+  <!-- Subtle deep red underline accent -->
+  <rect x="68" y="49" width="48" height="3" rx="1.5" fill="#8F2426"/>
+</svg>

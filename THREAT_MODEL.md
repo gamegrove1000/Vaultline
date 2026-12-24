@@ -1,4 +1,4 @@
-# Vaultline Threat Model
+# Subern Threat Model
 
 ## 1. Trust Boundaries & Cryptography
 - **Client-side only encryption:** All photos, videos, documents, metadata, album names, and embeddings are encrypted in the browser/device using `libsodium-wrappers-sumo` (`Argon2id`, `XChaCha20-Poly1305`, `crypto_secretstream_xchacha20poly1305`, `crypto_box_seal`, `crypto_sign_detached`).
@@ -15,8 +15,8 @@
 - **Cannot do:** Decrypt any media or metadata, or forge valid ciphertext (detected via Poly1305 authentication tags and SHA-256 verification).
 
 ### C. Attacker with a Stolen Phone
-- **If phone is locked / Vaultline is locked:** IndexedDB thumbnails (`thumb_cache`) are encrypted with `XChaCha20-Poly1305`; memory keys are cleared on lock/inactivity (`sodium.memzero`).
-- **If phone is unlocked and Vaultline is open:** Attacker can view already-unlocked media until auto-lock triggers or another device revokes the stolen phone.
+- **If phone is locked / Subern is locked:** IndexedDB thumbnails (`thumb_cache`) are encrypted with `XChaCha20-Poly1305`; memory keys are cleared on lock/inactivity (`sodium.memzero`).
+- **If phone is unlocked and Subern is open:** Attacker can view already-unlocked media until auto-lock triggers or another device revokes the stolen phone.
 
 ## 3. Security Controls Implemented
 - Supabase RLS (`supabase/schema.sql`) locking every table to `auth.uid() = user_id`.

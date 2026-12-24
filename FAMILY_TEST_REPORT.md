@@ -1,9 +1,9 @@
-# Vaultline Family & Multi-Device Test Report (`FAMILY_TEST_REPORT.md`)
+# Subern Family & Multi-Device Test Report (`FAMILY_TEST_REPORT.md`)
 
 **Date:** 2026-12-21  
 **Release Gate Command:** `npm run release:check`  
 **Live Supabase Project:** `https://gspbrggtqdnbnrlzibbx.supabase.co`  
-**Live Cloudflare R2 Worker:** `https://vaultline-r2-worker.gamegroveparam.workers.dev` (Version `3ed5ad42-2b76-40d6-bd90-5746a5169a62`)  
+**Live Cloudflare R2 Worker:** `<STORAGE_API_URL>` (Version `3ed5ad42-2b76-40d6-bd90-5746a5169a62`)  
 **Unit Test Suite:** `111 / 111 PASS`  
 **Live 3-Account End-to-End Verification:** `PASS (0 failures)`
 
@@ -40,9 +40,9 @@
 ## 2. Exact Live 3-Account E2E Output (`scripts/e2e-real-family.mjs`)
 
 ```text
-=== VAULTLINE LIVE 3-ACCOUNT END-TO-END VERIFICATION ===
+=== SUBERN LIVE 3-ACCOUNT END-TO-END VERIFICATION ===
 Target Supabase: https://gspbrggtqdnbnrlzibbx.supabase.co
-Target R2 Worker: https://vaultline-r2-worker.gamegroveparam.workers.dev
+Target R2 Worker: <STORAGE_API_URL>
 [PASS] Created & signed in 3 real Supabase accounts: owner (1cc73bf4), member (22e863e1), stranger (10e5ae27)
 [PASS] Connection check & live device registration passed
 [PASS] Unambiguous FAM- code (FAM-5P2Y-4ZNM) generated & old code revocation verified
@@ -66,20 +66,20 @@ Target R2 Worker: https://vaultline-r2-worker.gamegroveparam.workers.dev
 ## 3. Step-by-Step Test on Two Real Phones + Your Laptop
 
 ### Test A: Family Group (`FAM-XXXX-YYYY`, Phone → Phone)
-1. **On your phone:** Open Vaultline → **Settings** → **Account** → sign in with your email and password.
+1. **On your phone:** Open Subern → **Settings** → **Account** → sign in with your email and password.
 2. Go to **Devices** → tap **Family** at the top.
 3. Under **Family Group**, type a group name (e.g. `Our Family`) and tap **Create family group**, then tap **Get family group code**.
 4. You will see a large code like `FAM-5P2Y-4ZNM` (valid 7 days, up to 10 people) with **Copy**, **Share on WhatsApp**, and a QR code.
-5. **On your mother's phone:** Open Vaultline → **Settings** → **Account** → create/sign in to her own account (different email!).
+5. **On your mother's phone:** Open Subern → **Settings** → **Account** → create/sign in to her own account (different email!).
 6. Go to **Devices** → **Family** → under **Family Group**, tap **Join a family group**, type the `FAM-` code (lowercase or without dashes also works), type `Mom`, and tap **Join**. Her screen says: *"Waiting for Param to allow you."*
 7. **On your phone:** Under **Family Group**, you will see *"Mom wants to join"* → tap **Allow**.
 8. **Result:** Both phones now show `Our Family (Active)` and can share photos into the **Family Album** while each person's private **My photos** stay completely private.
 
 ### Test B: Family Laptop (`LAP-XXXX-YYYY`, Laptop → Each Phone)
-1. **On your Windows laptop:** Open the **Vaultline Laptop** app and sign in with your email and password.
+1. **On your Windows laptop:** Open the **Subern Laptop** app and sign in with your email and password.
 2. Under **Connect family phones**, click **Get family laptop code**.
 3. Your laptop screen displays a large code starting with **`LAP-`** (for example `LAP-4YA8-VPSD`, valid 24 hours, up to 10 phones).
-4. **On your mother's phone (and your phone):** Open Vaultline → **Devices** → **Family** → scroll to **Family Laptop** → tap **Connect to a family laptop**.
+4. **On your mother's phone (and your phone):** Open Subern → **Devices** → **Family** → scroll to **Family Laptop** → tap **Connect to a family laptop**.
 5. Type the `LAP-` code shown on the laptop screen and tap **Connect**.
 6. **On your laptop:** A request appears (*"Mom wants to connect"*) → click **Allow**.
-7. **Result:** Mom's phone now shows *"Connected to family laptop"*. When she taps **Send to laptop**, her locked photos are saved inside `Desktop\Vaultline Photos\Family\Mom\` on your laptop — safely backed up, and unreadable without her own password/keys.
+7. **Result:** Mom's phone now shows *"Connected to family laptop"*. When she taps **Send to laptop**, her locked photos are saved inside `Desktop\Subern Photos\Family\Mom\` on your laptop — safely backed up, and unreadable without her own password/keys.
