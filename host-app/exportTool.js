@@ -48,7 +48,7 @@ async function decryptV2FileToDisk(srcPath, destPath, masterKey) {
 /**
  * "Export my data":
  * Decrypts the entire Host library into normal, readable YYYY/MM/ folders
- * with original capture dates restored, usable without Vaultline.
+ * with original capture dates restored, usable without Subern.
  */
 async function exportLibraryToPlainFolders({
   records,

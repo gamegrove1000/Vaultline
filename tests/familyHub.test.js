@@ -45,7 +45,7 @@ test('Family Check 1 & 2: Create 4-digit OTP code, whole family joins with same 
   assert.equal(approved.status, 'active');
 
   // Locked folder path & sync
-  const tmpHost = fs.mkdtempSync(path.join(os.tmpdir(), 'vaultline-fam-'));
+  const tmpHost = fs.mkdtempSync(path.join(os.tmpdir(), 'subern-fam-'));
   const memberDir = getMemberLockedFolder(tmpHost, 'Mom');
   assert.ok(memberDir.endsWith(path.join('Family', 'Mom')));
   assert.equal(canOwnerPreviewMemberFile(), false);
@@ -163,7 +163,7 @@ test('Family Check 7, 8, 9, 10, 11: Quota stop, 2-copy rule, 30-day removal, man
   assert.equal(flag.recopiedFromSecondCopy, true);
 
   // Missing file scanner on disk
-  const tmpHost = fs.mkdtempSync(path.join(os.tmpdir(), 'vaultline-scan-'));
+  const tmpHost = fs.mkdtempSync(path.join(os.tmpdir(), 'subern-scan-'));
   fs.mkdirSync(getMemberLockedFolder(tmpHost, 'Mom'), { recursive: true });
   assert.deepEqual(scanMemberFolderForMissingFiles({ storageFolder: tmpHost, memberName: 'Mom', expectedItemIds: ['m1'] }), ['m1']);
   fs.rmSync(tmpHost, { recursive: true, force: true });

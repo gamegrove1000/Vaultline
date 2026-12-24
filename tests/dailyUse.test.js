@@ -74,7 +74,7 @@ test('Daily Check 5 & 6: Free up space only deletes 2+ copy verified photos and 
 });
 
 test('Daily Check 8 & 10: HostTransferManager tracks sleep/wake blocker and status state', () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vaultline-daily-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'subern-daily-'));
   let wakeLock = false;
   const tm = new HostTransferManager({
     storageFolder: tmpDir,
@@ -88,7 +88,7 @@ test('Daily Check 8 & 10: HostTransferManager tracks sleep/wake blocker and stat
 });
 
 test('Daily Check 9 & 11: Crash guard logs sanitized entries without photo names, paths, or keys', () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vaultline-crash-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'subern-crash-'));
   const rawErr = new Error(
     'Failed reading C:\\Users\\Param\\Pictures\\IMG_2026_secret.jpg with key 0123456789abcdef0123456789abcdef'
   );

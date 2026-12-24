@@ -7,6 +7,7 @@ const { importFromFolder } = require('./importEngine.js');
 const { HostTransferManager } = require('./transferManager.js');
 const { installCrashGuard } = require('./crashGuard.js');
 const { initAutoUpdater } = require('./autoUpdate.js');
+const { loadLegacyConstants, migrateLegacyHostData, NEW_DEFAULT_PHOTOS_DIR_NAME } = require('./migration.js');
 
 let mainWindow = null;
 let tray = null;
@@ -31,10 +32,86 @@ if (!gotSingleInstanceLock) {
   });
 }
 
-const SUPABASE_URL = process.env.VITE_SUPABASE_URL || 'https://gspbrggtqdnbnrlzibbx.supabase.co';
-const SUPABASE_ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_GkS0YmvmitBT-7sAMJ9XeA_SbRGvccI';
-const WORKER_URL = (process.env.VITE_WORKER_URL || 'https://vaultline-r2-worker.gamegroveparam.workers.dev').replace(/\/$/, '');
-const WORKER_TOKEN = process.env.VITE_WORKER_TOKEN || '78fe10497af84f2a88e7520568b1b2d4adc31553c81c46de853625d6d7d227c2';
+function parseDotEnvFile(filePath) {
+  const out = {};
+  try {
+    if (!fs.existsSync(filePath)) return out;
+    const lines = fs.readFileSync(filePath, 'utf8').split(/\r?\n/);
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith('#')) continue;
+      const eq = line.indexOf('=');
+      if (eq <= 0) continue;
+      const key = line.slice(0, eq).trim();
+      let val = line.slice(eq + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      out[key] = val;
+    }
+  } catch {
+    // ignore
+  }
+  return out;
+}
+
+function loadLocalEnvDefaults() {
+  const merged = {};
+  for (const filePath of [path.join(__dirname, '.env'), path.resolve(__dirname, '../.env')]) {
+    Object.assign(merged, parseDotEnvFile(filePath));
+  }
+  return merged;
+}
+
+function getRuntimeConfig(cfg = null) {
+  const localEnv = loadLocalEnvDefaults();
+  const activeCfg = cfg || (() => {
+    try {
+      return JSON.parse(fs.readFileSync(getConfigPath(), 'utf8'));
+    } catch {
+      return {};
+    }
+  })();
+
+  const storageApiUrl = String(
+    process.env.STORAGE_API_URL
+      || process.env.VITE_STORAGE_API_URL
+      || process.env.VITE_WORKER_URL
+      || localEnv.STORAGE_API_URL
+      || localEnv.VITE_STORAGE_API_URL
+      || localEnv.VITE_WORKER_URL
+      || activeCfg.storageApiUrl
+      || ''
+  ).trim().replace(/\/$/, '');
+
+  const supabaseUrl = String(
+    process.env.SUPABASE_URL
+      || process.env.VITE_SUPABASE_URL
+      || localEnv.SUPABASE_URL
+      || localEnv.VITE_SUPABASE_URL
+      || activeCfg.supabaseUrl
+      || ''
+  ).trim().replace(/\/$/, '');
+
+  const supabaseAnonKey = String(
+    process.env.SUPABASE_ANON_KEY
+      || process.env.VITE_SUPABASE_ANON_KEY
+      || localEnv.SUPABASE_ANON_KEY
+      || localEnv.VITE_SUPABASE_ANON_KEY
+      || activeCfg.supabaseAnonKey
+      || ''
+  ).trim();
+
+  const workerToken = String(
+    process.env.WORKER_TOKEN
+      || process.env.VITE_WORKER_TOKEN
+      || localEnv.WORKER_TOKEN
+      || localEnv.VITE_WORKER_TOKEN
+      || ''
+  ).trim();
+
+  return { storageApiUrl, supabaseUrl, supabaseAnonKey, workerToken };
+}
 
 function getSessionPath() {
   return path.join(app.getPath('userData'), 'host-session.enc');
@@ -83,8 +160,12 @@ async function callHostEdgeRpc(action, payload = {}) {
   const sess = loadEncryptedSession();
   if (!sess?.accessToken) return { ok: false, error: 'Not signed in' };
   const cfg = loadConfig();
+  const { storageApiUrl } = getRuntimeConfig(cfg);
+  if (!storageApiUrl) {
+    return { ok: false, error: 'Storage server URL (STORAGE_API_URL) is not configured.' };
+  }
   const devId = getOrCreateLaptopDeviceId(cfg);
-  const res = await fetch(`${WORKER_URL}/api/rpc/${action}`, {
+  const res = await fetch(`${storageApiUrl}/api/rpc/${action}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -99,6 +180,8 @@ async function callHostEdgeRpc(action, payload = {}) {
 async function fetchCloudPendingItems(storageFolder) {
   const sess = loadEncryptedSession();
   if (!sess?.accessToken) return [];
+  const { storageApiUrl } = getRuntimeConfig();
+  if (!storageApiUrl) return [];
   const existingNames = new Set(listVaultItems(storageFolder).map((it) => path.basename(it.name)));
   const results = [];
 
@@ -116,7 +199,7 @@ async function fetchCloudPendingItems(storageFolder) {
             encryptedSha256: r.sha256,
             dateTaken: r.created_at,
             sizeBytes: r.size_bytes || 0,
-            downloadUrl: `${WORKER_URL}/object?key=${encodeURIComponent(r.r2_key)}`,
+            downloadUrl: `${storageApiUrl}/object?key=${encodeURIComponent(r.r2_key)}`,
           });
         }
       }
@@ -134,7 +217,7 @@ async function fetchCloudPendingItems(storageFolder) {
             dateTaken: m.created_at,
             sizeBytes: m.size_bytes || 0,
             lockedOnly: true,
-            downloadUrl: `${WORKER_URL}/object?key=${encodeURIComponent(m.r2_key)}`,
+            downloadUrl: `${storageApiUrl}/object?key=${encodeURIComponent(m.r2_key)}`,
           });
         }
       }
@@ -145,7 +228,7 @@ async function fetchCloudPendingItems(storageFolder) {
 
 function getDefaultDesktopFolder() {
   try {
-    return path.join(app.getPath('desktop'), 'Vaultline Photos');
+    return path.join(app.getPath('desktop'), NEW_DEFAULT_PHOTOS_DIR_NAME);
   } catch {
     return '';
   }
@@ -219,7 +302,7 @@ function createWindow({ hidden = false } = {}) {
     width: 680,
     height: 600,
     show: !hidden,
-    title: 'Vaultline Laptop',
+    title: 'Subern Laptop',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -264,13 +347,13 @@ function updateTrayHealth(status) {
   if (!tray) return;
   const health = getTrayHealthSummary(status);
   const dot = health.level === 'green' ? '●' : health.level === 'yellow' ? '◐' : '▲';
-  tray.setToolTip(`Vaultline Laptop — ${health.label}`);
+  tray.setToolTip(`Subern Laptop — ${health.label}`);
   const contextMenu = Menu.buildFromTemplate([
     { label: `${dot} ${health.label}`, enabled: false },
     { label: health.detail, enabled: false },
     { type: 'separator' },
     {
-      label: 'Open Vaultline Laptop',
+      label: 'Open Subern Laptop',
       click: () => {
         if (mainWindow) {
           mainWindow.show();
@@ -284,7 +367,7 @@ function updateTrayHealth(status) {
     },
     { type: 'separator' },
     {
-      label: 'Quit Vaultline Laptop',
+      label: 'Quit Subern Laptop',
       click: () => {
         isQuitting = true;
         app.quit();
@@ -347,8 +430,10 @@ function ensureTransferManager() {
       },
       downloadChunk: async (item, offset) => {
         const sess = loadEncryptedSession();
-        const token = sess?.accessToken || WORKER_TOKEN;
-        const headers = { Authorization: `Bearer ${token}` };
+        const { workerToken } = getRuntimeConfig();
+        const token = sess?.accessToken || workerToken;
+        const headers = {};
+        if (token) headers.Authorization = `Bearer ${token}`;
         if (offset > 0) headers.Range = `bytes=${offset}-`;
         const res = await fetch(item.downloadUrl, { headers });
         if (!res.ok) throw new Error(`Download failed (${res.status})`);
@@ -359,10 +444,12 @@ function ensureTransferManager() {
         const sess = loadEncryptedSession();
         if (!sess?.accessToken || !itemId) return;
         await callHostEdgeRpc('confirm_vault_item', { item_id: itemId, verified_sha256: sha256 }).catch(() => {});
-        await fetch(`${SUPABASE_URL}/rest/v1/vault_items?id=eq.${encodeURIComponent(itemId)}`, {
+        const { supabaseUrl, supabaseAnonKey } = getRuntimeConfig();
+        if (!supabaseUrl || !supabaseAnonKey) return;
+        await fetch(`${supabaseUrl}/rest/v1/vault_items?id=eq.${encodeURIComponent(itemId)}`, {
           method: 'PATCH',
           headers: {
-            apikey: SUPABASE_ANON_KEY,
+            apikey: supabaseAnonKey,
             Authorization: `Bearer ${sess.accessToken}`,
             'Content-Type': 'application/json',
           },
@@ -429,15 +516,35 @@ function sendHeartbeat() {
   }
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   if (!gotSingleInstanceLock) return;
+  try {
+    const legacy = await loadLegacyConstants();
+    migrateLegacyHostData({
+      userDataDir: app.getPath('userData'),
+      desktopDir: app.getPath('desktop'),
+      legacy,
+    });
+  } catch {
+    // Continue startup even if legacy migration fails
+  }
+
   installCrashGuard({ app, userDataDir: app.getPath('userData') });
   initAutoUpdater({ isPackaged: app.isPackaged });
 
   const config = loadConfig();
   try {
+    if (typeof app.setAppUserModelId === 'function') {
+      app.setAppUserModelId('com.subern.host');
+    }
+    app.setAsDefaultProtocolClient('subern');
+  } catch {
+    // Ignore on unsupported dev platforms
+  }
+  try {
     app.setLoginItemSettings({
       openAtLogin: config.launchAtStartup !== false,
+      name: 'Subern Laptop',
       args: ['--hidden'],
     });
   } catch {
@@ -472,27 +579,40 @@ ipcMain.handle('get-host-state', () => {
 
 ipcMain.handle('login-host', async (_event, { email, password, mode = 'signin' }) => {
   const cleanEmail = String(email || '').trim().toLowerCase();
+  const { storageApiUrl, supabaseUrl, supabaseAnonKey } = getRuntimeConfig(loadConfig());
+  if (!storageApiUrl && (!supabaseUrl || !supabaseAnonKey)) {
+    return { error: 'Storage server URL (STORAGE_API_URL) is not configured.' };
+  }
   try {
-    const endpoint = mode === 'signup' ? '/api/auth/signup' : '/api/auth/signin';
-    const workerAuthRes = await fetch(`${WORKER_URL}${endpoint}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: cleanEmail, password: String(password || '') }),
-    });
-    const workerData = await workerAuthRes.json().catch(() => null);
-    if (workerData?.ok && workerData?.session?.access_token) {
-      saveEncryptedSession({
-        accessToken: workerData.session.access_token,
-        refreshToken: workerData.session.refresh_token,
-        userId: workerData.user?.id,
+    let signedIn = false;
+    if (storageApiUrl) {
+      const endpoint = mode === 'signup' ? '/api/auth/signup' : '/api/auth/signin';
+      const workerAuthRes = await fetch(`${storageApiUrl}${endpoint}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail, password: String(password || '') }),
       });
-    } else if (workerData?.message) {
-      return { error: workerData.message };
-    } else {
-      const authRes = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+      const workerData = await workerAuthRes.json().catch(() => null);
+      if (workerData?.ok && workerData?.session?.access_token) {
+        saveEncryptedSession({
+          accessToken: workerData.session.access_token,
+          refreshToken: workerData.session.refresh_token,
+          userId: workerData.user?.id,
+        });
+        signedIn = true;
+      } else if (workerData?.message) {
+        return { error: workerData.message };
+      }
+    }
+
+    if (!signedIn) {
+      if (!supabaseUrl || !supabaseAnonKey) {
+        return { error: 'Storage server URL (STORAGE_API_URL) is not configured.' };
+      }
+      const authRes = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
         method: 'POST',
         headers: {
-          apikey: SUPABASE_ANON_KEY,
+          apikey: supabaseAnonKey,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ email: cleanEmail, password: String(password || '') }),
@@ -541,7 +661,7 @@ ipcMain.handle('logout-host', () => {
 ipcMain.handle('choose-storage-folder', async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
     properties: ['openDirectory', 'createDirectory'],
-    title: 'Choose Vaultline Storage Folder',
+    title: 'Choose Subern Storage Folder',
   });
   if (result.canceled || !result.filePaths.length) {
     return null;
@@ -623,7 +743,7 @@ ipcMain.handle('import-from-folder', async () => {
 
   const pick = await dialog.showOpenDialog(mainWindow, {
     properties: ['openDirectory'],
-    title: 'Choose Folder to Import Into Host Library',
+    title: 'Choose Folder to Import Into Subern Library',
   });
   if (pick.canceled || !pick.filePaths.length) {
     return null;
@@ -714,6 +834,7 @@ ipcMain.handle('update-host-settings', (_event, partial) => {
     try {
       app.setLoginItemSettings({
         openAtLogin: config.launchAtStartup,
+        name: 'Subern Laptop',
         args: ['--hidden'],
       });
     } catch {

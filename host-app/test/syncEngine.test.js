@@ -15,7 +15,7 @@ async function getSodium() {
 test('syncVaultItems downloads, verifies SHA-256, saves to YYYY/MM, and sends signed confirmed', async () => {
   const sodium = await getSodium();
   const { publicKey, privateKey } = sodium.crypto_sign_keypair();
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vaultline-host-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'subern-host-'));
 
   const encryptedBytes = new Uint8Array([86, 76, 84, 50, 1, 2, 3, 4, 5]);
   const expectedSha = sodium.to_hex(sodium.crypto_hash_sha256(encryptedBytes));
@@ -63,7 +63,7 @@ test('syncVaultItems downloads, verifies SHA-256, saves to YYYY/MM, and sends si
 test('syncVaultItems retries on SHA-256 mismatch, logs error, and never marks confirmed', async () => {
   const sodium = await getSodium();
   const { privateKey } = sodium.crypto_sign_keypair();
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vaultline-host-bad-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'subern-host-bad-'));
 
   let attempts = 0;
   const confirmations = [];

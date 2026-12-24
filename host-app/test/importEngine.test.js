@@ -16,8 +16,8 @@ test('importFromFolder skips duplicates, encrypts photo & video locally, and upl
   const sodium = await getSodium();
   const masterKey = sodium.randombytes_buf(32);
 
-  const srcDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vaultline-src-'));
-  const hostDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vaultline-lib-'));
+  const srcDir = fs.mkdtempSync(path.join(os.tmpdir(), 'subern-src-'));
+  const hostDir = fs.mkdtempSync(path.join(os.tmpdir(), 'subern-lib-'));
 
   fs.writeFileSync(path.join(srcDir, 'photo1.jpg'), Buffer.from([1, 2, 3, 4]));
   fs.writeFileSync(path.join(srcDir, 'photo1-dup.jpg'), Buffer.from([1, 2, 3, 4]));

@@ -1,8 +1,8 @@
 {
-  "name": "vaultline-host-app",
+  "name": "subern-host-app",
   "version": "0.1.0",
   "private": true,
-  "description": "Vaultline desktop host app (Electron + plain JavaScript)",
+  "description": "Subern desktop host app (Electron + plain JavaScript)",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -10,8 +10,8 @@
     "dist:mac": "electron-builder --mac dmg"
   },
   "build": {
-    "appId": "com.vaultline.host",
-    "productName": "Vaultline Laptop",
+    "appId": "com.subern.host",
+    "productName": "Subern Laptop",
     "directories": {
       "output": "dist"
     },
@@ -25,13 +25,30 @@
       "importEngine.js",
       "transferManager.js",
       "crashGuard.js",
-      "autoUpdate.js"
+      "autoUpdate.js",
+      "migration.js",
+      "familySync.js",
+      "hostLibrary.js",
+      "exportTool.js",
+      {
+        "from": "../src",
+        "to": ".",
+        "filter": [
+          "legacyCrypto.js"
+        ]
+      }
     ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "artifactName": "Subern-Laptop-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "shortcutName": "Subern Laptop",
+      "uninstallDisplayName": "Subern Laptop"
     },
     "mac": {
-      "target": "dmg"
+      "target": "dmg",
+      "artifactName": "Subern-Laptop-${version}.${ext}"
     }
   },
   "devDependencies": {
