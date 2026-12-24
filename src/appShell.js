@@ -1,5 +1,5 @@
 import './styles/base.css';
-import { applyTheme, getSavedTheme } from './theme.js';
+import { applyTheme, getSavedTheme, applyAppearance, getAppearanceSetting, startLivingSkyClock } from './theme.js';
 import { initSharedRuntime, appState } from './appState.js';
 import { SpaRouter } from './spaRouter.js';
 import { initNativeChrome, hideSplashWhenReady, hapticLight, hapticSuccess, hapticWarning } from './nativeBridge.js';
@@ -662,7 +662,7 @@ function initPhotosView() {
   });
   document.getElementById('spa-sel-share')?.addEventListener('click', async () => {
     if (navigator.share) {
-      await navigator.share({ title: 'Vaultline Photos', text: `${selectedIds.size} photos` }).catch(() => {});
+      await navigator.share({ title: 'Subern Photos', text: `${selectedIds.size} photos` }).catch(() => {});
     } else {
       showToast('Selected photos ready to share');
     }
@@ -1493,17 +1493,15 @@ function initSettingsAndAuthUI(router) {
     showToast('Thumbnail cache cleared');
   });
 
-  const themeBtn = document.getElementById('settings-theme-toggle');
-  const syncThemeBtnLabel = (theme) => {
-    if (themeBtn) themeBtn.textContent = theme === 'light' ? 'Light mode' : 'Dark mode';
-  };
-  syncThemeBtnLabel(getSavedTheme());
-  themeBtn?.addEventListener('click', async () => {
-    const next = getSavedTheme() === 'light' ? 'dark' : 'light';
-    await applyTheme(next);
-    syncThemeBtnLabel(next);
-    hapticLight();
-  });
+  const appearanceSelect = document.getElementById('settings-appearance-select');
+  if (appearanceSelect) {
+    appearanceSelect.value = getAppearanceSetting();
+    appearanceSelect.addEventListener('change', async () => {
+      await applyAppearance(appearanceSelect.value);
+      hapticLight();
+      showToast(`Appearance: ${appearanceSelect.value}`);
+    });
+  }
 
   // Parts 1, 3, 4, 8, 9: Vault Door Gate, Opening Mode, Mechanical Sounds, Haptics, Lock Reverse & 3D Recorder
   const gatePwIn = document.getElementById('vault-gate-pw');
@@ -1663,8 +1661,8 @@ function initSettingsAndAuthUI(router) {
   });
 
   document.getElementById('settings-send-feedback')?.addEventListener('click', () => {
-    const body = encodeURIComponent('Feedback for Vaultline Beta (v0.1.0, no photo names or personal data):\n\n');
-    window.location.href = `mailto:support@vaultline.app?subject=Vaultline%20Beta%20Feedback&body=${body}`;
+    const body = encodeURIComponent('Feedback for Subern Beta (v0.1.0, no photo names or personal data):\n\n');
+    window.location.href = `mailto:support@subern.app?subject=Subern%20Beta%20Feedback&body=${body}`;
   });
 
   document.getElementById('settings-share-crash')?.addEventListener('click', async () => {
