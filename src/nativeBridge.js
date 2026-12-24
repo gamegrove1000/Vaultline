@@ -46,6 +46,18 @@ export async function hapticSuccess() {
   }
 }
 
+export async function hapticHeavy() {
+  try {
+    if (Capacitor.isNativePlatform()) {
+      await Haptics.impact({ style: ImpactStyle.Heavy });
+    } else if (navigator.vibrate) {
+      navigator.vibrate(42);
+    }
+  } catch {
+    // ignore
+  }
+}
+
 export async function hapticWarning() {
   try {
     if (Capacitor.isNativePlatform()) {
