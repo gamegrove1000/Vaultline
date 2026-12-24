@@ -10,4 +10,4 @@ ALLOWED_ORIGINS = "https://subern.app,https://www.subern.app,https://localhost,c
 
 [[r2_buckets]]
 binding = "VAULT_BUCKET"
-bucket_name = "subern-vault"
+bucket_name = "vaultline-vault"
