@@ -220,3 +220,12 @@
 - **3D Vault Journey — Parts 5, 6 & 7 (Calm Home Depth Scene, Shared-Renderer 3D Figurines, Milestone Moments & ASSETS.md):** Added `src/homeDepthScene.js` (single background WebGL canvas behind normal HTML with 150 dust motes on `HIGH`, 40 on `MEDIUM`, 0 on `LOW`, soft light shafts, `<= 12px` tilt/touch parallax, and automatic background/battery pause), `src/figurines.js` (5 procedural low-poly figurines — `key`, `depositBox`, `laptop`, `shield`, `familyFigures` — rendered via ONE shared offscreen WebGLRenderer capped at 3 live figurines on screen with tap spin + haptic and 2D fallback), `src/milestones.js` (4 skippable `<= 1.4s` milestone moments capped at once per day), and `ASSETS.md`.
 
 - **3D Vault Journey — Parts 8, 9, 10 & Final Checks (Mechanical Sounds, Perf/Memory Recorder, Accessibility & VAULT_JOURNEY_REPORT.md):** Wired `Opening animation` (`Auto`/`Full`/`Quick`/`Off`), `Mechanical sounds` (OFF by default), `Haptic feedback`, `Lock door now` (0.8s closing sequence + `InactivityAutoLock`), `3D graphics tier` override (`Auto`/`High`/`Medium`/`Low`), `3D & motion recorder` under `Settings > Advanced`, TalkBack live announcements (`"Vault unlocked"` / `"Vault locked"`), Android `enableOnBackInvokedCallback="true"`, `tests/vaultJourney.test.js`, and `VAULT_JOURNEY_REPORT.md`.
+
+## Subern Rename Progress
+- **Part 1 (Baseline Fix & Inventory) — Complete:**
+  - Completed case-insensitive repo-wide inventory across code, configs, Android, iOS, Electron laptop app, Cloudflare Worker, SQL, docs, scripts, package names, and folders (3 matching paths; 131 raw matched files / 512 lines; 341 primary non-derived lines excluding logs & Capacitor synced `assets/public/` copies).
+  - Created `RENAME_PLAN.md` grouping every occurrence into `user-visible text`, `identifier`, `storage key`, `URL`, `document`, and `DO-NOT-CHANGE`, plus edge-case notes.
+  - Preserved the pre-existing `src/vaultDoorScene.js` improvements and aligned `tests/vaultJourney.test.js:49,51` (`0.92` -> `0.90`, `1.15` -> `1.18`) to match `bolt.userData.retractedRadius = 0.90`.
+  - Removed obsolete tracked log files `crash.log` and `phone_launch.log` via `git rm` (leaving `Vaultline-Release.apk` until Part 3).
+  - Verified `npm.cmd test` passes **117/117** tests (0 failures).
+- **Next:** Part 2 (`src/legacyCrypto.js` centralization + `tests/legacyCrypto.test.js` regression proof).

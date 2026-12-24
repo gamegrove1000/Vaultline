@@ -46,9 +46,9 @@ test('Vault Check 1 & 9: Procedural 3D Vault Door has 12 bolts, 6-spoke wheel, <
   const gpuMb = estimateSceneGpuMemoryMb(rig.scene);
   assert.ok(gpuMb < 8, `Expected <8 MB GPU memory, got ${gpuMb} MB`);
 
-  // Retract bolt 0 -> radius shrinks from 1.15 to 0.92
+  // Retract bolt 0 -> radius shrinks from 1.18 to 0.90
   rig.setBoltExtension(0, 0);
-  assert.ok(Math.abs(rig.bolts[0].position.x - 0.92) < 0.01);
+  assert.ok(Math.abs(rig.bolts[0].position.x - 0.90) < 0.01);
 
   const disp = disposeThreeSceneGraph({ scene: rig.scene });
   assert.ok(disp.disposedGeometries >= 10, 'All BufferGeometries disposed');
