@@ -11,7 +11,7 @@ import {
   wrapGroupKeyForMember,
 } from './familyBackend.js';
 import { showToast } from './uiFeedback.js';
-import { triggerMilestoneMoment } from './milestones.js';
+import { triggerMilestoneMoment, playWelcomeToTheFamily } from './milestones.js';
 
 function formatBytesPlain(bytes) {
   if (bytes === null || bytes === undefined) return 'Unlimited';
@@ -250,7 +250,7 @@ export function initFamilyUi({ familyClient = new RealFamilyClient(), onDestinat
 
   shareBtn?.addEventListener('click', async () => {
     if (!currentGroupCode) return;
-    const text = `Join our family on Vaultline. Open Vaultline, go to Devices > Family > Join a family group and enter: ${currentGroupCode}`;
+    const text = `Join our family on Subern. Open Subern, go to Devices > Family > Join a family group and enter: ${currentGroupCode}`;
     if (navigator.share) {
       try { await navigator.share({ text }); return; } catch { /* ignore */ }
     }
@@ -272,7 +272,13 @@ export function initFamilyUi({ familyClient = new RealFamilyClient(), onDestinat
     });
     if (joinStatusEl) joinStatusEl.textContent = res.message || '';
     showToast(res.message || (res.ok ? "You're in" : 'That code did not work. Check it and try again.'));
-    if (res.ok) await refreshFamilyState();
+    if (res.ok) {
+      await refreshFamilyState();
+      playWelcomeToTheFamily({
+        joinId: res.group_id || rawCode.trim(),
+        familyName: res.group_name || 'Your Family',
+      }).catch(() => {});
+    }
   });
 
   chkAutoShare?.addEventListener('change', async () => {
@@ -339,7 +345,13 @@ export function initFamilyUi({ familyClient = new RealFamilyClient(), onDestinat
     });
     if (laptopJoinStatus) laptopJoinStatus.textContent = res.message || '';
     showToast(res.message || 'That code did not work. Check it and try again.');
-    if (res.ok) await refreshFamilyState();
+    if (res.ok) {
+      await refreshFamilyState();
+      playWelcomeToTheFamily({
+        joinId: res.group_id || rawCode.trim(),
+        familyName: res.group_name || 'Your Family',
+      }).catch(() => {});
+    }
   });
 
   downloadBackBtn?.addEventListener('click', () => {

@@ -22,6 +22,8 @@ import { buildFigurineMesh, FIGURINE_TYPES, MAX_LIVE_FIGURINES } from '../src/fi
 import {
   canPlayMilestoneToday,
   triggerMilestoneMoment,
+  playWelcomeToTheFamily,
+  evaluateWelcomeTimeline,
   MAX_MILESTONE_DURATION_MS,
 } from '../src/milestones.js';
 import { isVaultSoundEnabled, setVaultSoundEnabled, VaultHapticScore, MAX_HAPTIC_CALLS_PER_SEQUENCE } from '../src/vaultAudio.js';
@@ -167,6 +169,17 @@ test('Vault Check 6, 7 & 8: Home motes (150/40/0), <=12px parallax, 5 figurines,
   assert.equal(repeatSameDay.reason, 'already_played_today');
   const nextDayPlay = await triggerMilestoneMoment('first_backup_complete', { storage: mStore, now: day2 });
   assert.equal(nextDayPlay.played, true);
+
+  // Welcome to the Family plays once per join (~2.5s) and does not repeat for same joinId
+  const wStore = makeStore();
+  const w1 = await playWelcomeToTheFamily({ joinId: 'fam-join-1', familyName: 'Turakhia Family', storage: wStore });
+  assert.equal(w1.played, true);
+  assert.equal(w1.durationMs, 2500);
+  const w1Repeat = await playWelcomeToTheFamily({ joinId: 'fam-join-1', familyName: 'Turakhia Family', storage: wStore });
+  assert.equal(w1Repeat.played, false);
+  const w2 = await playWelcomeToTheFamily({ joinId: 'fam-join-2', familyName: 'Other Family', storage: wStore });
+  assert.equal(w2.played, true);
+  assert.ok(evaluateWelcomeTimeline(2.5).done === true);
 
   // Mechanical sound is OFF by default per Part 3.5 and can be toggled on/off
   const sStore = makeStore();

@@ -1,6 +1,6 @@
-# Vaultline 3D, Audio, Font & Brand Assets Inventory (`ASSETS.md`)
+# Subern 3D, Audio, Font & Brand Assets Inventory (`ASSETS.md`)
 
-Every visual, 3D, audio, and font asset in Vaultline is either **100% built procedurally in code** (zero third-party 3D model files) or uses **permissive open-source / project-owned licenses**.
+Every visual, 3D, audio, and font asset in Subern is either **100% built procedurally in code** (zero third-party 3D model files) or uses **permissive open-source / project-owned licenses**.
 
 | Asset / Component | Source File | Type | Size | License |
 | --- | --- | --- | --- | --- |
