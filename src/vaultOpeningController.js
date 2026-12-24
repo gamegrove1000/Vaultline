@@ -620,7 +620,11 @@ export class VaultOpeningController {
     els.skipHint?.classList.remove('hidden');
 
     const onTapSkip = () => this.skipToHome150ms();
-    els.overlay.addEventListener('pointerdown', onTapSkip, { once: true });
+    const skipBindTimer = setTimeout(() => {
+      if (!this.isOpen && !this.skipRequested) {
+        els.overlay.addEventListener('pointerdown', onTapSkip, { once: true });
+      }
+    }, 280);
 
     warmUpVaultAudio();
     const reduced = isReducedMotionPreferred() || isBatterySaverActive();
@@ -628,6 +632,7 @@ export class VaultOpeningController {
     const effectiveMode = reduced && !modeOverride ? 'reduced_2d' : baseMode;
 
     const finishAndClean = () => {
+      clearTimeout(skipBindTimer);
       els.overlay?.removeEventListener('pointerdown', onTapSkip);
       if (els.overlay) {
         els.overlay.classList.add('hidden');

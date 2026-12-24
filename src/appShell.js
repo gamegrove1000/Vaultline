@@ -811,31 +811,21 @@ function initDevicesAndHomeActions(router) {
   document.getElementById('home-send-laptop-btn')?.addEventListener('click', triggerSendAll);
   document.getElementById('spa-send-laptop-btn')?.addEventListener('click', triggerSendAll);
 
-  // Interactive Home Vault Door Wheel: tap to rotate wheel with synced ratchet ticks, bolt clunk & vibration
+  // Interactive Home Vault Door: tap to play the full face-on 3D vault opening sequence with haptics & sound
   const homeOrbWrap = document.querySelector('#view-home .moon-orb-wrap');
-  const homeOrbWheel = document.querySelector('#view-home .moon-orbit-inner');
-  let homeWheelAngle = 0;
   let homeWheelSpinning = false;
   if (homeOrbWrap) {
     homeOrbWrap.style.cursor = 'pointer';
-    homeOrbWrap.addEventListener('click', () => {
+    homeOrbWrap.addEventListener('click', async () => {
       warmUpVaultAudio();
       if (homeWheelSpinning) return;
       homeWheelSpinning = true;
-      homeWheelAngle += 180;
-      if (homeOrbWheel) {
-        homeOrbWheel.style.transformOrigin = '130px 130px';
-        homeOrbWheel.style.transition = 'transform 540ms cubic-bezier(0.22, 1, 0.36, 1)';
-        homeOrbWheel.style.transform = `rotate(${homeWheelAngle}deg)`;
-      }
-      playWheelTickSound(1);
-      setTimeout(() => playWheelTickSound(2), 130);
-      setTimeout(() => playWheelTickSound(3), 260);
-      setTimeout(() => playWheelTickSound(4), 390);
-      setTimeout(() => {
-        playBoltClunkSound({ boltIndex: 0, fireMediumHaptic: true });
+      try {
+        await vaultOpening.mountColdStartGate({ forceShow: true, hideControls: true });
+        await vaultOpening.playUnlockOpening({ modeOverride: 'full' });
+      } finally {
         homeWheelSpinning = false;
-      }, 520);
+      }
     });
   }
   document.getElementById('spa-get-laptop-btn')?.addEventListener('click', () => {

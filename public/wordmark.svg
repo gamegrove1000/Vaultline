@@ -5,8 +5,8 @@
       <stop offset="100%" stop-color="#69181A"/>
     </linearGradient>
     <linearGradient id="subernCreamText" x1="68" y1="12" x2="68" y2="50" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#F5EFE6"/>
-      <stop offset="100%" stop-color="#F4ECE1"/>
+      <stop offset="0%" stop-color="#5B7846"/>
+      <stop offset="100%" stop-color="#3E5630"/>
     </linearGradient>
   </defs>
   <!-- Deep red vault seal accent matching the vault door palette -->
