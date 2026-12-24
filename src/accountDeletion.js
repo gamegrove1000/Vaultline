@@ -113,7 +113,7 @@ export function buildSanitizedCrashReport(errors = []) {
   }));
   return JSON.stringify(
     {
-      app: 'Vaultline',
+      app: 'Subern',
       version: '0.1.0-beta',
       platform: typeof navigator !== 'undefined' ? navigator.platform || 'android' : 'node',
       errors: safeErrors,

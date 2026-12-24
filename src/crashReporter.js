@@ -4,7 +4,7 @@
  * - Rate-limited per session
  * - Opt-out toggle ON by default
  */
-const OPT_IN_KEY = 'vaultline_crash_reports_enabled_v1';
+const OPT_IN_KEY = 'subern_crash_reports_enabled_v1';
 const MAX_REPORTS_PER_WINDOW = 5;
 const WINDOW_MS = 60 * 1000;
 

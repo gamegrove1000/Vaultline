@@ -1,7 +1,10 @@
-const DB_NAME = 'vaultline_db_v1';
+import { migrateAsyncStorage } from './storageMigration.js';
+
+const DB_NAME = 'subern_db_v1';
 const DB_VERSION = 3;
 
-function openDb() {
+async function openDb() {
+  await migrateAsyncStorage();
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {

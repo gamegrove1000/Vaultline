@@ -16,7 +16,7 @@ import { buildFigurineMesh } from './figurines.js';
 import { playLatchClickSound, playBoltClunkSound } from './vaultAudio.js';
 import { disposeThreeSceneGraph } from './vaultPerfRecorder.js';
 
-const MILESTONE_DAILY_KEY = 'vaultline_milestones_daily_v1';
+const MILESTONE_DAILY_KEY = 'subern_milestones_daily_v1';
 export const MAX_MILESTONE_DURATION_MS = 1400; // Strictly <= 1.5s (1500ms)
 
 export const MILESTONE_CAPTIONS = {

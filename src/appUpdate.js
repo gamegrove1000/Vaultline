@@ -2,7 +2,7 @@
  * App update & minimum-supported-version checker (Part 7).
  */
 export const CURRENT_APP_VERSION = '0.1.0';
-export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.vaultline.app';
+export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.subern.app';
 
 export function compareSemver(a, b) {
   const pa = String(a || '0.0.0').split('.').map((n) => Number(n) || 0);

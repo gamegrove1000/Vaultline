@@ -1,5 +1,5 @@
 /**
- * Stage-by-stage performance monitor for Vaultline batches.
+ * Stage-by-stage performance monitor for Subern batches.
  * Tracks: readFile, hash, makePreview, encrypt, upload, download, decrypt, render.
  */
 export const PERF_STAGES = [

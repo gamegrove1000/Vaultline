@@ -1,7 +1,7 @@
 import sodium from 'libsodium-wrappers-sumo';
 
-const TRANSFER_QUEUE_KEY = 'vaultline_laptop_transfer_requests_v1';
-const TRANSFER_STATUS_KEY = 'vaultline_laptop_transfer_status_v1';
+const TRANSFER_QUEUE_KEY = 'subern_laptop_transfer_requests_v1';
+const TRANSFER_STATUS_KEY = 'subern_laptop_transfer_status_v1';
 
 /**
  * Create a signed command for the Laptop Host using this paired device's Ed25519 key.

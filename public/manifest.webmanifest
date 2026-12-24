@@ -1,6 +1,6 @@
 {
-  "name": "Vaultline",
-  "short_name": "Vaultline",
+  "name": "Subern",
+  "short_name": "Subern",
   "description": "Private end-to-end encrypted photo and video archive.",
   "start_url": "/index.html",
   "display": "standalone",

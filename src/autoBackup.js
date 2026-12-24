@@ -1,25 +1,25 @@
-const AUTO_BACKUP_KEY = 'vaultline_autobackup_settings_v1';
+const AUTO_BACKUP_KEY = 'subern_autobackup_settings_v1';
 
 export const BRAND_BATTERY_GUIDES = [
   {
     brand: 'Xiaomi / Redmi / POCO',
-    steps: 'Settings → Apps → Manage apps → Vaultline → Battery saver → No restrictions, and turn on Autostart.',
+    steps: 'Settings → Apps → Manage apps → Subern → Battery saver → No restrictions, and turn on Autostart.',
   },
   {
     brand: 'Samsung',
-    steps: 'Settings → Apps → Vaultline → Battery → Unrestricted (remove from Sleeping apps).',
+    steps: 'Settings → Apps → Subern → Battery → Unrestricted (remove from Sleeping apps).',
   },
   {
     brand: 'Oppo / Realme',
-    steps: 'Settings → Battery → More battery settings → Optimize battery use → Vaultline → Don’t optimize, and allow Auto-launch.',
+    steps: 'Settings → Battery → More battery settings → Optimize battery use → Subern → Don’t optimize, and allow Auto-launch.',
   },
   {
     brand: 'Vivo',
-    steps: 'Settings → Battery → Background power consumption management → Vaultline → Allow high background power usage.',
+    steps: 'Settings → Battery → Background power consumption management → Subern → Allow high background power usage.',
   },
   {
     brand: 'OnePlus',
-    steps: 'Settings → Apps → Vaultline → Battery usage → Allow background activity & Allow auto-launch.',
+    steps: 'Settings → Apps → Subern → Battery usage → Allow background activity & Allow auto-launch.',
   },
 ];
 

@@ -12,8 +12,8 @@ import {
   vibrateMechanicalPattern,
 } from './nativeBridge.js';
 
-const SOUND_ENABLED_KEY = 'vaultline_vault_sound_v2';
-const HAPTICS_ENABLED_KEY = 'vaultline_vault_haptics_v1';
+const SOUND_ENABLED_KEY = 'subern_vault_sound_v2';
+const HAPTICS_ENABLED_KEY = 'subern_vault_haptics_v1';
 
 let audioCtx = null;
 let gestureHookBound = false;

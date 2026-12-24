@@ -24,7 +24,7 @@ export function createNewLaptopSecurityNotice(email, laptopName = 'New Laptop') 
   return {
     to: email,
     subject: 'A new laptop was added to your account',
-    body: `A new laptop (${laptopName}) signed into your Vaultline account.`,
+    body: `A new laptop (${laptopName}) signed into your Subern account.`,
     disconnectActionLabel: "This wasn't me",
   };
 }
@@ -35,7 +35,7 @@ const authLimiter = new RateLimiter({
   lockoutMs: 15 * 60 * 1000,
 });
 
-const STORAGE_KEY = 'vaultline_accounts_v1';
+const STORAGE_KEY = 'subern_accounts_v1';
 
 function loadAccounts() {
   try {

@@ -25,9 +25,9 @@ import {
 } from './vaultAudio.js';
 import { vaultPerfRecorder } from './vaultPerfRecorder.js';
 
-const LAUNCH_COUNT_KEY = 'vaultline_vault_launch_count_v1';
-const LAST_ACTIVE_MS_KEY = 'vaultline_vault_last_active_ms_v1';
-const OPENING_SETTING_KEY = 'vaultline_opening_anim_setting_v1'; // 'auto' | 'full' | 'quick' | 'off'
+const LAUNCH_COUNT_KEY = 'subern_vault_launch_count_v1';
+const LAST_ACTIVE_MS_KEY = 'subern_vault_last_active_ms_v1';
+const OPENING_SETTING_KEY = 'subern_opening_anim_setting_v1'; // 'auto' | 'full' | 'quick' | 'off'
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
 
 const scheduleFrame =

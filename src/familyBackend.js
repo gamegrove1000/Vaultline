@@ -47,7 +47,7 @@ export function formatMemberBackupStatus(lastBackupAt, nowMs = Date.now()) {
  */
 export async function getOrCreateMemberBoxKeypair(storage = typeof localStorage !== 'undefined' ? localStorage : null) {
   await sodium.ready;
-  const KEY = 'vaultline_member_box_kp_v1';
+  const KEY = 'subern_member_box_kp_v1';
   try {
     const raw = storage?.getItem(KEY);
     if (raw) {

@@ -1,7 +1,7 @@
-const ONBOARDING_DONE_KEY = 'vaultline_onboarding_done_v1';
-const FIRST_RUN_AT_KEY = 'vaultline_first_run_at_v1';
-const LAST_KEYS_CHECK_KEY = 'vaultline_last_keys_check_v1';
-const TEST_RESTORE_PASSED_KEY = 'vaultline_test_restore_passed_v1';
+const ONBOARDING_DONE_KEY = 'subern_onboarding_done_v1';
+const FIRST_RUN_AT_KEY = 'subern_first_run_at_v1';
+const LAST_KEYS_CHECK_KEY = 'subern_last_keys_check_v1';
+const TEST_RESTORE_PASSED_KEY = 'subern_test_restore_passed_v1';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

@@ -239,4 +239,10 @@
   - Updated `ios/App/App/Info.plist` (`Subern`) and `ios/App/App.xcodeproj/project.pbxproj` (`PRODUCT_BUNDLE_IDENTIFIER = com.subern.app`).
   - Updated `tests/launchReady.test.js` paths (`com/subern/app/`) and `"Open Subern to sign in"`.
   - Verified `npm.cmd test` (**119/119** pass), `npm.cmd run android:sync`, `gradlew.bat assembleDebug assembleRelease` (`app-debug.apk` & `app-release.apk`), and ADB side-by-side co-installation (`com.vaultline.app` + `com.subern.app`) & crash-free launch on `Medium_Phone_API_37.0`.
-- **Next:** Part 4 (Web App, PWA & Storage Migration).
+- **Part 4 (Web App, PWA & Storage Migration) — Complete:**
+  - Created `src/storageMigration.js` with synchronous `migrateSyncStorage` (all `localStorage`/`sessionStorage` keys -> `subern_*` without overwriting newer values, setting `subern_storage_migrated_v1`) and asynchronous `migrateAsyncStorage` (safe IDB probe that aborts missing DBs, multi-version `vaultline_db_v1` -> `subern_db_v1`, `vaultline_keystore_v1` -> `subern_keystore_v1`, and `CacheStorage` migration).
+  - Wired `migrateSyncStorage()` synchronously before reads in `theme.js`, `appShell.js`, `devices.js`, `main.js`, `cleanupPage.js`, `shareViewer.js`, and `admin.html`, and `await migrateAsyncStorage()` before IndexedDB opens in `queueStorage.js`, `deviceKeyStore.js`, and `bootApp()`.
+  - Added `tests/storageMigration.test.js` (3 tests) verifying sync non-overwrite/idempotency, safe IDB probe, IDB v2/v3 + CryptoKey migration, and CacheStorage migration.
+  - Updated `index.html` (`<title>Subern</title>`, `application-name`, `apple-mobile-web-app-title`, UI copy), `public/manifest.webmanifest`, redirect/admin/design HTML pages, and all Part 4 `src/*.js` storage keys, Realtime channels (`subern_host_commands`, `subern-family-live`), and UI strings (plus wired `LEGACY_RECOVERY_AUTH_PREFIX` in `src/appShell.js`).
+  - Verified `npm.cmd test` (**122/122** pass), `npm.cmd run build`, and `VITE_RELEASE_BUILD=true` build.
+- **Next:** Part 5 (Laptop App & Browser Laptop Mode).

@@ -3,10 +3,13 @@
  * non-extractable WebCrypto AES-GCM key, keeping privateKeyB64 out of localStorage.
  */
 
-const DB_NAME = 'vaultline_keystore_v1';
+import { migrateAsyncStorage } from './storageMigration.js';
+
+const DB_NAME = 'subern_keystore_v1';
 const STORE_NAME = 'keys';
 
-function openKeyDb() {
+async function openKeyDb() {
+  await migrateAsyncStorage();
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, 1);
     req.onupgradeneeded = () => {

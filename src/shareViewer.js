@@ -1,4 +1,7 @@
 import { openEncryptedShare } from './sharing.js';
+import { migrateSyncStorage } from './storageMigration.js';
+
+migrateSyncStorage();
 
 const shareTitle = document.getElementById('share-title');
 const shareStatus = document.getElementById('share-status');
@@ -14,7 +17,7 @@ const fragmentKey = hashParams.get('key');
 
 function loadShareRecord(id) {
   try {
-    const all = JSON.parse(localStorage.getItem('vaultline_shares_v1') || '{}');
+    const all = JSON.parse(localStorage.getItem('subern_shares_v1') || '{}');
     return all[id] || null;
   } catch {
     return null;

@@ -6,8 +6,8 @@
  * - Enforces a hard 2.5-second watchdog timeout so animations can NEVER block entry to the app.
  */
 
-const DETECTED_TIER_KEY = 'vaultline_vault3d_detected_tier_v1';
-const OVERRIDE_TIER_KEY = 'vaultline_vault3d_tier_override_v1'; // 'auto' | 'high' | 'medium' | 'low'
+const DETECTED_TIER_KEY = 'subern_vault3d_detected_tier_v1';
+const OVERRIDE_TIER_KEY = 'subern_vault3d_tier_override_v1'; // 'auto' | 'high' | 'medium' | 'low'
 
 let cachedThreeModule = null;
 let webglForcedBlockedForTest = false;

@@ -39,7 +39,7 @@ export class NotificationCenter {
     if (this.isAndroidFn() && this.androidPushFn) {
       await this.androidPushFn({ type, message });
     } else if (this.isAndroidFn() && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      new Notification('Vaultline', { body: message });
+      new Notification('Subern', { body: message });
     } else {
       this.webNoticeFn(message);
     }

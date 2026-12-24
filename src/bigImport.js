@@ -1,7 +1,7 @@
 import { runFastUploadPipeline } from './fastUploadPipeline.js';
 
 export const DEFAULT_CLOUD_LIMIT_BYTES = 5 * 1024 * 1024 * 1024; // 5 GB waiting safety limit
-const CHECKPOINT_KEY = 'vaultline_big_import_checkpoint_v1';
+const CHECKPOINT_KEY = 'subern_big_import_checkpoint_v1';
 
 export function formatDurationPlain(seconds) {
   if (!seconds || seconds <= 60) return 'under 1 minute';

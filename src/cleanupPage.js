@@ -1,5 +1,8 @@
 import { findDuplicateGroups, moveToTrash, emptyTrash } from './cleanup.js';
 import { showToast } from './uiFeedback.js';
+import { migrateSyncStorage } from './storageMigration.js';
+
+migrateSyncStorage();
 
 const dupsListEl = document.getElementById('dups-list');
 const trashListEl = document.getElementById('trash-list');
@@ -8,13 +11,13 @@ const emptyTrashBtn = document.getElementById('empty-trash-btn');
 
 let localIndex = [];
 try {
-  localIndex = JSON.parse(localStorage.getItem('vaultline_cleanup_index_v1') || '[]');
+  localIndex = JSON.parse(localStorage.getItem('subern_cleanup_index_v1') || '[]');
 } catch {
   localIndex = [];
 }
 
 function saveIndex() {
-  localStorage.setItem('vaultline_cleanup_index_v1', JSON.stringify(localIndex));
+  localStorage.setItem('subern_cleanup_index_v1', JSON.stringify(localIndex));
 }
 
 function render() {

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Vaultline — Admin Usage Totals</title>
+    <title>Subern — Admin Usage Totals</title>
     <link rel="stylesheet" href="/src/styles/base.css" />
   </head>
   <body>
@@ -14,10 +14,12 @@
       <div id="admin-totals" class="v-card v-mono-data">Loading totals...</div>
     </main>
     <script type="module">
+      import { migrateSyncStorage } from '/src/storageMigration.js';
+      migrateSyncStorage();
       import { UsageCounter } from '/src/usageCounter.js';
       const counter = new UsageCounter({
-        async load() { return JSON.parse(localStorage.getItem('vaultline_usage_v1') || '{}'); },
-        async save(v) { localStorage.setItem('vaultline_usage_v1', JSON.stringify(v)); },
+        async load() { return JSON.parse(localStorage.getItem('subern_usage_v1') || '{}'); },
+        async save(v) { localStorage.setItem('subern_usage_v1', JSON.stringify(v)); },
       });
       (async () => {
         const totals = await counter.getTotals();

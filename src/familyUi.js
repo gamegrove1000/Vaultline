@@ -31,7 +31,7 @@ async function renderQrInto(el, text) {
 
 function getLocalGroupKeyMap() {
   try {
-    return JSON.parse(localStorage.getItem('vaultline_group_raw_keys_v1') || '{}');
+    return JSON.parse(localStorage.getItem('subern_group_raw_keys_v1') || '{}');
   } catch {
     return {};
   }
@@ -41,7 +41,7 @@ function saveLocalGroupKey(groupId, rawKeyB64) {
   try {
     const map = getLocalGroupKeyMap();
     map[groupId] = rawKeyB64;
-    localStorage.setItem('vaultline_group_raw_keys_v1', JSON.stringify(map));
+    localStorage.setItem('subern_group_raw_keys_v1', JSON.stringify(map));
   } catch {
     // ignore
   }
@@ -250,7 +250,7 @@ export function initFamilyUi({ familyClient = new RealFamilyClient(), onDestinat
 
   shareBtn?.addEventListener('click', async () => {
     if (!currentGroupCode) return;
-    const text = `Join our family on Vaultline. Open Vaultline, go to Devices > Family > Join a family group and enter: ${currentGroupCode}`;
+    const text = `Join our family on Subern. Open Subern, go to Devices > Family > Join a family group and enter: ${currentGroupCode}`;
     if (navigator.share) {
       try { await navigator.share({ text }); return; } catch { /* ignore */ }
     }
@@ -558,7 +558,7 @@ export function initFamilyUi({ familyClient = new RealFamilyClient(), onDestinat
   if (familyClient.supabase?.channel) {
     try {
       familyClient.supabase
-        .channel('vaultline-family-live')
+        .channel('subern-family-live')
         .on('postgres_changes', { event: '*', schema: 'public', table: 'family_group_members' }, () => refreshFamilyState())
         .on('postgres_changes', { event: '*', schema: 'public', table: 'family_laptop_members' }, () => refreshFamilyState())
         .subscribe();

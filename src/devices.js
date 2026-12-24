@@ -19,6 +19,9 @@ import {
 } from './transferCommands.js';
 import { supabase } from './supabaseClient.js';
 import { initFriendlyInteractions, animateScreenEntrance } from './smoothMotion.js';
+import { migrateSyncStorage } from './storageMigration.js';
+
+migrateSyncStorage();
 
 initFriendlyInteractions();
 animateScreenEntrance('.v-stagger');
@@ -31,7 +34,7 @@ document.getElementById('get-from-laptop-btn')?.addEventListener('click', async 
   const laptopOnly = items.filter((i) => i.storageStatus === ITEM_STATUSES.HOST_ONLY);
 
   if (!hostOnline) {
-    const msg = 'Your laptop is off. Turn on the Vaultline Laptop app on your computer to fetch photos.';
+    const msg = 'Your laptop is off. Turn on the Subern Laptop app on your computer to fetch photos.';
     const onlineEl = document.getElementById('laptop-online-label');
     const curEl = document.getElementById('tr-current-line');
     if (onlineEl) onlineEl.textContent = 'Your laptop is off';
@@ -48,8 +51,8 @@ document.getElementById('get-from-laptop-btn')?.addEventListener('click', async 
   showToast(`Getting ${laptopOnly.length} photo(s) from your laptop...`);
 });
 
-const LOCAL_DEVICE_KEY = 'vaultline_this_device_v1';
-const SERVER_DEVICES_KEY = 'vaultline_devices_server_v1';
+const LOCAL_DEVICE_KEY = 'subern_this_device_v1';
+const SERVER_DEVICES_KEY = 'subern_devices_server_v1';
 
 const store = new DevicePairingStore({
   async load() {
@@ -109,7 +112,7 @@ const recentOriginalsText = document.getElementById('recent-originals-text');
 const capGbInput = document.getElementById('cap-gb-input');
 const saveCapBtn = document.getElementById('save-cap-btn');
 
-const CAP_STORAGE_KEY = 'vaultline_recent_cap_gb_v1';
+const CAP_STORAGE_KEY = 'subern_recent_cap_gb_v1';
 capGbInput.value = localStorage.getItem(CAP_STORAGE_KEY) || '5';
 
 saveCapBtn.addEventListener('click', () => {
@@ -316,7 +319,7 @@ createPairingBtn?.addEventListener('click', async () => {
   activePairingCode = session.code;
   pairingCodeText.textContent = session.code;
 
-  const qrPayload = JSON.stringify({ code: session.code, app: 'vaultline' });
+  const qrPayload = JSON.stringify({ code: session.code, app: 'subern' });
   await QRCode.toCanvas(qrCanvas, qrPayload, {
     width: 170,
     color: { dark: '#C9A96A', light: '#070706' },
@@ -417,13 +420,13 @@ const notifCenter = new NotificationCenter({
   storage: {
     async load() {
       try {
-        return JSON.parse(localStorage.getItem('vaultline_notif_prefs_v1') || 'null');
+        return JSON.parse(localStorage.getItem('subern_notif_prefs_v1') || 'null');
       } catch {
         return null;
       }
     },
     async save(prefs) {
-      localStorage.setItem('vaultline_notif_prefs_v1', JSON.stringify(prefs));
+      localStorage.setItem('subern_notif_prefs_v1', JSON.stringify(prefs));
     },
   },
 });
@@ -563,7 +566,7 @@ document.getElementById('transfer-now-btn')?.addEventListener('click', async () 
     hostOnline,
     sendRealtime: async (req) => {
       if (supabase) {
-        const ch = supabase.channel('vaultline_host_commands');
+        const ch = supabase.channel('subern_host_commands');
         await ch.send({ type: 'broadcast', event: 'transfer_now', payload: req });
       }
     },

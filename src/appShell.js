@@ -1,4 +1,7 @@
 import './styles/base.css';
+import { migrateSyncStorage, migrateAsyncStorage } from './storageMigration.js';
+migrateSyncStorage();
+import { LEGACY_RECOVERY_AUTH_PREFIX } from './legacyCrypto.js';
 import { applyTheme, getSavedTheme } from './theme.js';
 import { initSharedRuntime, appState } from './appState.js';
 import { SpaRouter } from './spaRouter.js';
@@ -93,11 +96,11 @@ const WORKER_BASE_URL =
   (typeof import.meta !== 'undefined' && import.meta.env?.VITE_WORKER_URL
     ? String(import.meta.env.VITE_WORKER_URL)
     : 'https://vaultline-r2-worker.gamegroveparam.workers.dev').replace(/\/$/, '');
-const GUEST_SKIP_KEY = 'vaultline_guest_skip_v1';
+const GUEST_SKIP_KEY = 'subern_guest_skip_v1';
 let isSignedInUser = false;
-const DEST_STORAGE_KEY = 'vaultline_storage_dest_v1';
-const DEST_CHOSEN_KEY = 'vaultline_storage_dest_chosen_v1';
-const DEVICE_ID_KEY = 'vaultline_this_device_id_v1';
+const DEST_STORAGE_KEY = 'subern_storage_dest_v1';
+const DEST_CHOSEN_KEY = 'subern_storage_dest_chosen_v1';
+const DEVICE_ID_KEY = 'subern_this_device_id_v1';
 const thumbCache = new EncryptedThumbCache({ storage: appState.queueStorage });
 const familyClient = new RealFamilyClient({ supabaseClient: supabase });
 const vaultOpening = new VaultOpeningController();
@@ -208,7 +211,7 @@ async function refreshSingleHomeBanner() {
   if (!banner || !textEl || !actBtn || !disBtn) return;
 
   // Priority 1: App Update
-  const minVer = localStorage.getItem('vaultline_min_supported_version') || '0.1.0';
+  const minVer = localStorage.getItem('subern_min_supported_version') || '0.1.0';
   const upd = evaluateAppUpdate({ minSupportedVersion: minVer });
   uploadBlockedByUpdate = upd.blockUploads;
   if (upd.status !== 'up_to_date') {
@@ -371,14 +374,14 @@ async function unlockPhotosSession(password) {
 
   let savedSalt = null;
   try {
-    const rawSalt = localStorage.getItem('vaultline_account_salt_v3');
+    const rawSalt = localStorage.getItem('subern_account_salt_v3');
     if (rawSalt) savedSalt = appState.sodium.from_base64(rawSalt);
   } catch {
     savedSalt = null;
   }
   const { accountKey, salt } = await unlockAccountKey(password, savedSalt);
   try {
-    if (!savedSalt) localStorage.setItem('vaultline_account_salt_v3', appState.sodium.to_base64(salt));
+    if (!savedSalt) localStorage.setItem('subern_account_salt_v3', appState.sodium.to_base64(salt));
   } catch {}
 
   appState.accountKey = accountKey;
@@ -662,7 +665,7 @@ function initPhotosView() {
   });
   document.getElementById('spa-sel-share')?.addEventListener('click', async () => {
     if (navigator.share) {
-      await navigator.share({ title: 'Vaultline Photos', text: `${selectedIds.size} photos` }).catch(() => {});
+      await navigator.share({ title: 'Subern Photos', text: `${selectedIds.size} photos` }).catch(() => {});
     } else {
       showToast('Selected photos ready to share');
     }
@@ -689,7 +692,7 @@ function initPhotosView() {
     if (img?.src) {
       const a = document.createElement('a');
       a.href = img.src;
-      a.download = appState.decryptedPhotos[viewerPhotoIndex]?.filename || 'vaultline-photo.jpg';
+      a.download = appState.decryptedPhotos[viewerPhotoIndex]?.filename || 'subern-photo.jpg';
       a.click();
     }
   });
@@ -999,7 +1002,7 @@ function initFreeUpSpaceUI() {
 
 async function computeRecoveryAuthHash(masterKeyBytes) {
   const hex = [...masterKeyBytes].map((b) => b.toString(16).padStart(2, '0')).join('');
-  const buf = new TextEncoder().encode(`vaultline-recovery-auth-v1:${hex}`);
+  const buf = new TextEncoder().encode(`${LEGACY_RECOVERY_AUTH_PREFIX}${hex}`);
   const dig = await crypto.subtle.digest('SHA-256', buf);
   return [...new Uint8Array(dig)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
@@ -1041,7 +1044,7 @@ function initSettingsAndAuthUI(router) {
   const settingsBadge = document.getElementById('settings-account-badge');
   const settingsOpenLoginBtn = document.getElementById('settings-open-login-btn');
 
-  const PHRASE_CACHE_KEY = 'vaultline_my_12_keys_v1';
+  const PHRASE_CACHE_KEY = 'subern_my_12_keys_v1';
   let authMode = 'signin';
   let authBusy = false;
   let currentPhrase = (() => {
@@ -1663,8 +1666,8 @@ function initSettingsAndAuthUI(router) {
   });
 
   document.getElementById('settings-send-feedback')?.addEventListener('click', () => {
-    const body = encodeURIComponent('Feedback for Vaultline Beta (v0.1.0, no photo names or personal data):\n\n');
-    window.location.href = `mailto:support@vaultline.app?subject=Vaultline%20Beta%20Feedback&body=${body}`;
+    const body = encodeURIComponent('Feedback for Subern Beta (v0.1.0, no photo names or personal data):\n\n');
+    window.location.href = `mailto:support@subern.app?subject=Subern%20Beta%20Feedback&body=${body}`;
   });
 
   document.getElementById('settings-share-crash')?.addEventListener('click', async () => {
@@ -1772,6 +1775,7 @@ function initSettingsAndAuthUI(router) {
 }
 
 async function bootApp() {
+  try { await migrateAsyncStorage(); } catch (e) { recordSafeError(e); }
   try { applyTheme(getSavedTheme()); } catch (e) { recordSafeError(e); }
   try { initNativeChrome(); } catch (e) { recordSafeError(e); }
   try { bindVaultAudioGestureUnlock(); } catch (e) { recordSafeError(e); }

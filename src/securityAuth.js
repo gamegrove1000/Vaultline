@@ -41,7 +41,7 @@ export async function registerPasskey({ email }) {
   return navigator.credentials.create({
     publicKey: {
       challenge,
-      rp: { name: 'Vaultline' },
+      rp: { name: 'Subern' },
       user: { id: userId, name: email, displayName: email },
       pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
       authenticatorSelection: { userVerification: 'required' },

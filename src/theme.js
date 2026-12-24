@@ -1,8 +1,11 @@
 import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
+import { migrateSyncStorage } from './storageMigration.js';
 
-const THEME_KEY = 'vaultline_theme_v1';
-const APPEARANCE_KEY = 'vaultline_appearance_v1'; // 'auto' | 'day' | 'night'
+migrateSyncStorage();
+
+const THEME_KEY = 'subern_theme_v1';
+const APPEARANCE_KEY = 'subern_appearance_v1'; // 'auto' | 'day' | 'night'
 
 export const PHASE_CHROME_COLORS = {
   dawn: { bg: '#F3E4D4', isLight: true },

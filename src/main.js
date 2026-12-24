@@ -36,7 +36,9 @@ import {
   saveBiometricPassword,
   unlockWithBiometricPrompt,
 } from './biometricUnlock.js';
+import { migrateSyncStorage } from './storageMigration.js';
 
+migrateSyncStorage();
 initFriendlyInteractions();
 import {
   getFreeUpSpaceCandidates,
@@ -159,19 +161,19 @@ let chromeHideTimer = null;
 const fetchRequestStore = new FetchRequestStore({
   async load() {
     try {
-      return JSON.parse(localStorage.getItem('vaultline_fetch_requests_v1') || '[]');
+      return JSON.parse(localStorage.getItem('subern_fetch_requests_v1') || '[]');
     } catch {
       return [];
     }
   },
   async save(list) {
-    localStorage.setItem('vaultline_fetch_requests_v1', JSON.stringify(list));
+    localStorage.setItem('subern_fetch_requests_v1', JSON.stringify(list));
   },
 });
 
 function getPairedDevices() {
   try {
-    const state = JSON.parse(localStorage.getItem('vaultline_devices_server_v1') || 'null');
+    const state = JSON.parse(localStorage.getItem('subern_devices_server_v1') || 'null');
     return state?.devices || [];
   } catch {
     return [];
@@ -873,7 +875,7 @@ async function unlockGallery(password) {
     }
 
     unlockedPassword = password;
-    try { sessionStorage.setItem('vaultline_session_unlock_v1', password); } catch {}
+    try { sessionStorage.setItem('subern_session_unlock_v1', password); } catch {}
     await saveBiometricPassword(password);
     const pwField = document.getElementById('upload-password-field');
     if (pwField) pwField.classList.add('hidden');
@@ -917,7 +919,7 @@ if (biometricUnlockBtn) {
 }
 
 lockGalleryBtn.addEventListener('click', async () => {
-  try { sessionStorage.removeItem('vaultline_session_unlock_v1'); } catch {}
+  try { sessionStorage.removeItem('subern_session_unlock_v1'); } catch {}
   await sodium.ready;
   if (sessionCacheKey) {
     sodium.memzero(sessionCacheKey);
@@ -1342,7 +1344,7 @@ clearBtn.addEventListener('click', () => queue.clearFinished());
 (async () => {
   await queue.init();
   try {
-    const sessPw = sessionStorage.getItem('vaultline_session_unlock_v1');
+    const sessPw = sessionStorage.getItem('subern_session_unlock_v1');
     if (sessPw && !unlockedPassword) {
       await unlockGallery(sessPw);
     }
@@ -1392,16 +1394,16 @@ if (shareSelectedBtn) {
       items,
       baseUrl: `${window.location.origin}/share.html`,
     });
-    const allShares = JSON.parse(localStorage.getItem('vaultline_shares_v1') || '{}');
+    const allShares = JSON.parse(localStorage.getItem('subern_shares_v1') || '{}');
     allShares[shareRecord.id] = shareRecord;
-    localStorage.setItem('vaultline_shares_v1', JSON.stringify(allShares));
+    localStorage.setItem('subern_shares_v1', JSON.stringify(allShares));
     await navigator.clipboard?.writeText(url).catch(() => {});
     showToast('Encrypted share link copied');
   });
 }
 
 async function triggerTransferToLaptop(itemIds = []) {
-  const devicesState = JSON.parse(localStorage.getItem('vaultline_devices_server_v1') || 'null');
+  const devicesState = JSON.parse(localStorage.getItem('subern_devices_server_v1') || 'null');
   const hostOnline = Boolean(
     devicesState?.devices?.some((d) => d.type === 'host' && !d.revoked && isDeviceOnline(d.lastSeen))
   );
@@ -1411,7 +1413,7 @@ async function triggerTransferToLaptop(itemIds = []) {
     hostOnline,
     sendRealtime: async (req) => {
       if (supabase) {
-        const ch = supabase.channel('vaultline_host_commands');
+        const ch = supabase.channel('subern_host_commands');
         await ch.send({ type: 'broadcast', event: 'transfer_now', payload: req });
       }
     },
