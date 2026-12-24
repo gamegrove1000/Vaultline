@@ -43,6 +43,7 @@ import { RealFamilyClient } from './familyBackend.js';
 import { sendItemsToDestination } from './shareSender.js';
 import { deleteAccountAndAllData, buildSanitizedCrashReport } from './accountDeletion.js';
 import { perfTracker } from './perfMonitor.js';
+import { runUploadCheck, formatUploadCheckResult } from './uploadCheck.js';
 import { buildBigImportPlan } from './bigImport.js';
 import { verifyBackupSample, EXPORT_SAFETY_NOTE } from './exportData.js';
 import { PrivateCrashReporter, isCrashReportingEnabled, setCrashReportingEnabled } from './crashReporter.js';
@@ -1477,6 +1478,28 @@ function initSettingsAndAuthUI(router) {
         line('Device registered', res.deviceRegistered),
       ].join('\n');
     }
+  });
+
+  // Upload check (256 KB locked test blob: PUT -> GET -> verify -> DELETE)
+  document.getElementById('settings-upload-check-btn')?.addEventListener('click', async () => {
+    const out = document.getElementById('settings-upload-check-output');
+    if (out) out.textContent = 'Running 256 KB upload check...';
+    let accessToken = null;
+    let userId = null;
+    if (supabase?.auth) {
+      const { data } = await supabase.auth.getSession().catch(() => ({ data: null }));
+      accessToken = data?.session?.access_token || null;
+      userId = data?.session?.user?.id || null;
+    }
+    const res = await runUploadCheck({
+      workerUrl: WORKER_BASE_URL,
+      accessToken,
+      userId,
+      accountKey: appState.accountKey,
+    });
+    if (out) out.textContent = formatUploadCheckResult(res);
+    const perfOut = document.getElementById('settings-perf-output');
+    if (perfOut) perfOut.textContent = perfTracker.formatPlainSummary();
   });
 
   document.getElementById('settings-check-keys-btn')?.addEventListener('click', () => {
