@@ -268,8 +268,9 @@ export function createSessionManager(client = supabase) {
   }
 
   async function waitForInitialSession() {
-    if (!initialized) return init();
-    return initialSessionPromise;
+    if (!initialized) await init();
+    else await initialSessionPromise;
+    return currentSession;
   }
 
   function subscribe(fn) {

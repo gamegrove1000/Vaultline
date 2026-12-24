@@ -1352,8 +1352,13 @@ function initSettingsAndAuthUI(router) {
   }
 
   async function syncAuthUi({ autoRouteIfGuest = false } = {}) {
-    // PART 2: Never redirect to login before getSession() finishes!
-    const session = await sessionManager.waitForInitialSession().catch(() => null);
+    // PART 2: Never redirect to login before getSession() finishes, and always read the LIVE session!
+    await sessionManager.waitForInitialSession().catch(() => null);
+    let session = sessionManager.getSession();
+    if (!session && supabase?.auth?.getSession) {
+      const res = await supabase.auth.getSession().catch(() => null);
+      session = res?.data?.session || null;
+    }
     initialSessionResolved = true;
     const user = session?.user || null;
     isSignedInUser = Boolean(user);
@@ -1396,6 +1401,10 @@ function initSettingsAndAuthUI(router) {
         await vaultOpening.mountColdStartGate({ forceShow: true }).catch(() => {});
       } else if (screenState === 'lock') {
         document.getElementById('vault-repair-box')?.classList.add('hidden');
+        const gateMsgEl = document.getElementById('vault-gate-msg');
+        if (gateMsgEl && !gateMsgEl.textContent) {
+          gateMsgEl.textContent = `Signed in as ${emailStr} · Unlock to view your photos`;
+        }
         if (localStorage.getItem('subern_pending_reset_rewrap_v1') === '1') {
           const box = document.getElementById('vault-reset-rewrap-box');
           box?.classList.remove('hidden');
@@ -1416,7 +1425,7 @@ function initSettingsAndAuthUI(router) {
           if (typeof window !== 'undefined' && (window.location.search.includes('debugDoor=1') || window.location.hash.startsWith('#/debug-door'))) {
             return true;
           }
-          return sessionStorage.getItem(GUEST_SKIP_KEY) === '1';
+          return localStorage.getItem(GUEST_SKIP_KEY) === '1' || sessionStorage.getItem(GUEST_SKIP_KEY) === '1';
         } catch { return false; }
       })();
       if (autoRouteIfGuest && initialSessionResolved && !skipped && router && appState.activeTab !== 'login') {
@@ -1708,7 +1717,10 @@ function initSettingsAndAuthUI(router) {
   });
 
   skipLocalBtn?.addEventListener('click', () => {
-    try { sessionStorage.setItem(GUEST_SKIP_KEY, '1'); } catch {}
+    try {
+      localStorage.setItem(GUEST_SKIP_KEY, '1');
+      sessionStorage.setItem(GUEST_SKIP_KEY, '1');
+    } catch {}
     setStorageDestination('phone');
     hapticLight();
     router?.navigate('home');
@@ -1786,6 +1798,10 @@ function initSettingsAndAuthUI(router) {
 
   document.getElementById('account-signout-btn')?.addEventListener('click', async () => {
     lockSessionKeys();
+    try {
+      localStorage.removeItem(GUEST_SKIP_KEY);
+      sessionStorage.removeItem(GUEST_SKIP_KEY);
+    } catch {}
     await clearBiometricMasterKey();
     await sessionManager.explicitSignOut();
     if (emailIn) emailIn.value = '';
