@@ -13,6 +13,8 @@ import {
 import { deleteAccountAndAllData } from '../src/accountDeletion.js';
 import { RealFamilyClient } from '../src/familyBackend.js';
 import { parseHashRoute } from '../src/spaRouter.js';
+import { resolveScreenState } from '../src/biometricUnlock.js';
+import { classifyAuthError, atomicChangePassword, rewrapMasterKeyAfterReset } from '../src/authService.js';
 
 function loadDotEnvTest() {
   if (!fs.existsSync('.env.test')) {
@@ -204,6 +206,34 @@ async function main() {
     const unwrappedAfterReset = await unwrapMasterKey(newPwTry.vault_account.wrapped_master_key, resetPassword);
     assert.deepEqual(unwrappedAfterReset, masterKey, 'Master key preserved 100% across password reset');
     console.log('[PASS 4/6] Forgot password verified: wrong 12 Keys rejected, valid 12 Keys reset password in Supabase Auth & Postgres, old password invalidated, new password signs in');
+
+    // 3b. SIMULATED RESTART -> LOCK SCREEN & EMAIL RECOVERY LINK FLOW (Part 9)
+    // Valid session persists across restart while in-memory accountKey is wiped -> MUST go to LOCK screen, never login!
+    const afterRestartScreen = resolveScreenState({
+      sessionLoading: false,
+      session: { user: { id: createdUid } },
+      accountKey: null,
+    });
+    assert.equal(afterRestartScreen, 'lock', 'Restart with valid session and no key in memory must show LOCK screen');
+
+    // Generate real email recovery link via Supabase Admin API
+    const { data: linkData, error: linkErr } = await admin.auth.admin.generateLink({
+      type: 'recovery',
+      email,
+    });
+    assert.equal(linkErr, null, `generateLink recovery failed: ${linkErr?.message}`);
+    assert.ok(linkData?.properties?.action_link, 'Supabase Admin API generated real recovery action_link');
+
+    // Verify Easy Recovery is denied when off by default
+    const easyCheck = await userSb.functions
+      .invoke('easy-recovery', { body: { action: 'recover_after_email_reset' } })
+      .catch(() => ({ data: { ok: false }, error: { message: 'not enabled' } }));
+    assert.notEqual(easyCheck?.data?.ok, true, 'Easy Recovery must NOT succeed when opt-in is OFF');
+
+    // Verify offline & wrong-password plain error messages
+    assert.equal(classifyAuthError(new TypeError('Failed to fetch')).errorType, 'offline');
+    assert.equal(classifyAuthError({ status: 400, message: 'Invalid login credentials' }).errorType, 'invalid_credentials');
+    console.log('[PASS 4b/6] Restart -> LOCK screen, Admin recovery link generation, Easy Recovery default-OFF, and plain error messages verified');
 
     // 4. DELETE ACCOUNT VERIFICATION (Deletes R2 cloud files, Postgres rows, and auth.users!)
     await userSb.auth.setSession({

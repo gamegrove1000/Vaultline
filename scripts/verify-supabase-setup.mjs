@@ -26,6 +26,7 @@ const REQUIRED_TABLES = [
   'join_attempts',
   'crash_reports',
   'app_config',
+  'easy_recovery_audit_log',
 ];
 
 const REQUIRED_RPCS = [
@@ -65,7 +66,7 @@ async function main() {
   // Verify code tables are NOT readable by anon key!
   const anonKey = env.SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY;
   if (anonKey) {
-    for (const secretTable of ['family_group_codes', 'family_laptop_codes', 'private_server_secrets']) {
+    for (const secretTable of ['family_group_codes', 'family_laptop_codes', 'private_server_secrets', 'easy_recovery_keys']) {
       const r = await fetch(`${url}/rest/v1/${secretTable}?limit=1`, {
         headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` },
       });
