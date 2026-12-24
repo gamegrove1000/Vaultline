@@ -156,8 +156,36 @@ function getFreeDiskBytes(folder) {
   return null;
 }
 
+async function refreshHostSession(sess, cfg) {
+  if (!sess?.refreshToken) return null;
+  const { supabaseUrl, supabaseAnonKey } = getRuntimeConfig(cfg);
+  if (!supabaseUrl || !supabaseAnonKey) return null;
+  try {
+    const res = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=refresh_token`, {
+      method: 'POST',
+      headers: {
+        apikey: supabaseAnonKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ refresh_token: sess.refreshToken }),
+    });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    if (!data?.access_token) return null;
+    const refreshed = {
+      accessToken: data.access_token,
+      refreshToken: data.refresh_token || sess.refreshToken,
+      userId: data.user?.id || sess.userId,
+    };
+    saveEncryptedSession(refreshed);
+    return refreshed;
+  } catch {
+    return null;
+  }
+}
+
 async function callHostEdgeRpc(action, payload = {}) {
-  const sess = loadEncryptedSession();
+  let sess = loadEncryptedSession();
   if (!sess?.accessToken) return { ok: false, error: 'Not signed in' };
   const cfg = loadConfig();
   const { storageApiUrl } = getRuntimeConfig(cfg);
@@ -165,16 +193,26 @@ async function callHostEdgeRpc(action, payload = {}) {
     return { ok: false, error: 'Storage server URL (STORAGE_API_URL) is not configured.' };
   }
   const devId = getOrCreateLaptopDeviceId(cfg);
-  const res = await fetch(`${storageApiUrl}/api/rpc/${action}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${sess.accessToken}`,
-      'X-Device-Id': devId,
-    },
-    body: JSON.stringify(payload),
-  });
-  return res.json();
+  const doCall = (token) =>
+    fetch(`${storageApiUrl}/api/rpc/${action}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        'X-Device-Id': devId,
+      },
+      body: JSON.stringify(payload),
+    });
+
+  let res = await doCall(sess.accessToken);
+  if (res.status === 401 && sess.refreshToken) {
+    const refreshed = await refreshHostSession(sess, cfg);
+    if (refreshed?.accessToken) {
+      sess = refreshed;
+      res = await doCall(sess.accessToken);
+    }
+  }
+  return res.json().catch(() => ({ ok: false, message: `Server returned HTTP ${res.status}` }));
 }
 
 async function fetchCloudPendingItems(storageFolder) {

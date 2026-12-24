@@ -334,7 +334,8 @@ async function refreshHomeAndDevices() {
   const destDone = localStorage.getItem(DEST_CHOSEN_KEY) === '1';
   const gsCard = document.getElementById('home-getting-started');
   if (gsCard) {
-    gsCard.classList.toggle('hidden', permDone && keysDone && destDone);
+    // Once all photo permissions are granted, remove/hide the Getting Started card immediately
+    gsCard.classList.toggle('hidden', permDone);
     const s1 = document.getElementById('gs-allow-status');
     const s2 = document.getElementById('gs-keys-status');
     const s3 = document.getElementById('gs-dest-status');
@@ -1056,13 +1057,16 @@ function initMediaAndAutoBackupUI() {
   document.getElementById('btn-grant-media-perm')?.addEventListener('click', async () => {
     const res = await requestMediaPermissions();
     if (res === 'denied') {
+      hapticWarning();
       const t = document.getElementById('perm-modal-title');
       const b = document.getElementById('perm-modal-body');
-      if (t) t.textContent = 'Photo access is off';
-      if (b) b.textContent = 'To back up your photos, please turn on photo access in Android settings.';
+      if (t) t.textContent = 'Photo access is required';
+      if (b) b.textContent = 'For Subern to work, you need to allow photo access. Tap below to allow it or open Android settings.';
       document.getElementById('btn-open-android-settings')?.classList.remove('hidden');
+      showToast('For Subern to work, you need to allow photo access.');
     } else {
       document.getElementById('spa-perm-modal')?.classList.add('hidden');
+      document.getElementById('home-getting-started')?.classList.add('hidden');
       await syncSchedule();
       await refreshHomeAndDevices();
     }
